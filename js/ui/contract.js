@@ -34,14 +34,14 @@ export class Contract {
   open(g) {
     this.g = g; const d = describe(g), deed = this.game.deed(g.id);
     this.stage = deed ? 2 : 0;
-    $('#c-title').textContent = d.name; $('#c-code').textContent = `${d.code}, ${d.family.toLowerCase()} ${d.hubble}`;
+    $('#c-title').textContent = d.name; $('#c-code').textContent = `${d.code}, ${d.family.toLowerCase()}${d.real ? '' : ' ' + d.hubble}`;
     $('#c-price').textContent = money(deed?.price ?? d.price);
     $('#c-raw').textContent = `US$ ${sci(deed?.price ?? d.price)}`;
     const top = [...d.resources].sort((a, b) => b.value - a.value).slice(0, 4).map((r) => r.name.toLowerCase());
     $('#c-text').innerHTML = `
       <p>O <b>Registro Geral do Universo Observável</b> transfere ao comprador a posse plena da galáxia <b>${esc(d.name)}</b>, situada a ${d.earthDistance ? dist(d.earthDistance) : '0 ano-luz'} da Terra.</p>
       <ol><li>A propriedade abrange ${bigOf(d.starCount, 'estrelas')}, um diâmetro de ${dist(d.diameter)} e todo o gás, poeira e matéria escura que as acompanham.</li>
-      <li>Inclui o buraco negro central, de ${bigOf(d.bh.mass, 'massas solares')} e spin ${num(d.bh.spin, 2)}. O vendedor não recupera bens que cruzem o horizonte de eventos.</li>
+      <li>${d.bh.none ? 'Nenhum buraco negro central é conhecido nesta galáxia. Se um for descoberto, ele pertence ao comprador.' : `Inclui o buraco negro central, de ${bigOf(d.bh.mass, 'massas solares')} e spin ${num(d.bh.spin, 2)}. O vendedor não recupera bens que cruzem o horizonte de eventos.`}</li>
       <li>O preço corresponde ao valor de mercado dos recursos naturais, com destaque para ${top.slice(0, -1).join(', ')} e ${top.at(-1)}.</li>
       <li>A entrega é imediata, em qualquer referencial.</li></ol>`;
     $('#c-owner').value = deed?.by ?? this.game.data.owner; this.clearPad();

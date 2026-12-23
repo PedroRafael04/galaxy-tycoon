@@ -43,3 +43,43 @@ test('compra debita, registra e impede repetição ou saldo negativo', () => {
 test('formatação de valores', () => {
   assert.equal(money(1e43), 'US$ 10 tredecilhões'); assert.equal(money(1.5e42), 'US$ 1,5 tredecilhão'); assert.equal(money(999.9e36), 'US$ 1 duodecilhão');
 });
+
+// ---- Atlas de objetos reais ----
+import { ATLAS, COMPASS } from '../js/universe/atlas.js';
+import { getCell } from '../js/universe/cells.js';
+import { frame, sky } from '../js/universe/sky.js';
+
+const real = (id) => galaxyById('@' + id);
+test('o Atlas é fixo: ids únicos, valores finitos e objetos presentes no mapa', () => {
+  assert.equal(new Set(ATLAS.map((g) => g.id)).size, ATLAS.length);
+  assert.ok(ATLAS.length > 170);
+  for (const g of ATLAS) {
+    const d = describe(g), f = 4 ** g.level;
+    for (const v of [d.price, d.total, d.halo, d.diameter, d.lum, d.age, ...g.quat]) assert.ok(Number.isFinite(v) && (v > 0 || g.quat.includes(v)), `${g.id}: ${v}`);
+    assert.ok(getCell(g.level, ...g.pos.c.map((c) => Math.floor(c / f))).includes(g), g.id);
+    assert.equal(galaxyById(g.id), g);
+  }
+});
+test('distâncias batem com a literatura', () => {
+  const near = (id, ly, tol = 0.03) => assert.ok(Math.abs(describe(real(id)).earthDistance / ly - 1) < tol, `${id}: ${describe(real(id)).earthDistance}`);
+  near('m31', 2.5e6); near('lmc', 1.6e5); near('m87', 53.5e6); near('ton618', 18.2e9); near('momz14', 33.8e9); near('ic1101', 1.15e9, 0.05);
+  assert.ok(Math.abs(describe(galaxyById('0.0.0.0.0')).earthDistance - 26670) < 1);
+});
+test('orientação: vista da Terra, a inclinação observada é respeitada', () => {
+  for (const [id, inc] of [['m31', 77], ['m51', 22], ['m104', 84], ['ngc4565', 88]]) {
+    const g = real(id), [x, y, z, w] = g.quat, axis = [2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)], u = sky(g.over.rec.ra, g.over.rec.dec).u;
+    const angle = Math.acos(-(axis[0] * u[0] + axis[1] * u[1] + axis[2] * u[2])) * 180 / Math.PI;
+    assert.ok(Math.abs(angle - inc) < 0.01, `${id}: ${angle}`);
+  }
+  assert.deepEqual(frame([1, 0, 0], [0, 0, 1]).map(Math.round), [0, 0, 0, 1]);
+});
+test('o Grupo Local só tem galáxias reais', () => {
+  for (const { g } of COMPASS.filter((c) => c.group === 'lg')) assert.ok(describe(g).earthDistance < 5.6e6);
+  for (let k = 0; k < 4; k++) for (const x of [-1, 0]) for (const y of [-1, 0]) for (const z of [-1, 0]) for (const g of getCell(k, x, y, z))
+    if (len(relative(g.pos, EARTH)) < 5.6e6) assert.ok(describe(g).real, g.id);
+});
+test('redefinir progresso zera saldo e propriedades, preservando nome e posição', () => {
+  const game = new Game(); game.buy(real('segue1'), 'Teste'); game.data.ship = { x: 1 };
+  assert.ok(game.hasProgress); game.resetProgress();
+  assert.ok(!game.hasProgress && game.owned.length === 0 && game.data.owner === 'Teste' && game.data.ship.x === 1);
+});

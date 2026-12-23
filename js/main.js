@@ -11,6 +11,8 @@ import { Dossier } from './ui/dossier.js';
 import { Contract } from './ui/contract.js';
 import { Drawer } from './ui/drawer.js';
 import { Hud } from './ui/hud.js';
+import { START_BALANCE } from './config.js';
+import { money } from './core/format.js';
 
 const $ = (s) => document.querySelector(s);
 const narrow = () => innerWidth < 760;
@@ -28,7 +30,7 @@ function start() {
   const act = {
     select(g) { selected = g; dossier.show(g); if (g && narrow()) drawer.mode && drawer.open(drawer.mode); document.body.classList.toggle('has-dossier', !!g); },
     visit(g) { act.select(g); ship.travel(g); closeSmall(); },
-    dive(g) { act.select(g); ship.travel(g, 'hole'); closeSmall(); },
+    dive(g) { act.select(g); if (describe(g).bh.none) return; ship.travel(g, 'hole'); closeSmall(); },
     close() { act.select(null); },
     contract(g) { contract.open(g); },
     thumb(g, c) { engine.galaxies.thumbnail(g, c); },
@@ -83,6 +85,7 @@ function start() {
       if (code === 'Space') { ship.vel.set(0, 0, 0); ship.trip = null; }
       if (code === 'KeyG' && selected) act.visit(selected);
       if (code === 'KeyB' && (selected || near)) act.dive(selected ?? near.g);
+      if (code === 'KeyC') drawer.open('compass');
       if (code === 'KeyT') drawer.open('radar');
       if (code === 'KeyP') drawer.open('catalog');
       if (code === 'KeyV') toggleAssist();
@@ -96,19 +99,21 @@ function start() {
   const toggleOrbit = () => { orbitMode = !orbitMode; $('#b-orbit').setAttribute('aria-pressed', orbitMode); };
   $('#b-assist').onclick = toggleAssist; $('#b-orbit').onclick = toggleOrbit;
   $('#b-stop').onclick = () => { ship.vel.set(0, 0, 0); ship.trip = null; };
-  $('#b-radar').onclick = () => drawer.open('radar'); $('#b-catalog').onclick = () => drawer.open('catalog');
+  $('#b-compass').onclick = () => drawer.open('compass'); $('#b-radar').onclick = () => drawer.open('radar'); $('#b-catalog').onclick = () => drawer.open('catalog');
   $('#b-help').onclick = () => $('#help').showModal();
   $('#h-close').onclick = () => $('#help').close();
-  $('#h-reset').onclick = (e) => {
-    if (e.target.dataset.sure) { game.reset(); ship.travel(galaxyById('0.0.0.0.0')); act.select(null); delete e.target.dataset.sure; e.target.textContent = 'Recomeçar partida'; $('#help').close(); }
-    else { e.target.dataset.sure = '1'; e.target.textContent = 'Confirmar: apagar saldo e propriedades'; }
-  };
-  $('#help').addEventListener('close', () => { delete $('#h-reset').dataset.sure; $('#h-reset').textContent = 'Recomeçar partida'; });
-
   // ---- Tela de abertura ----
   const home = galaxyById('0.0.0.0.0');
   const canContinue = () => { $('#t-play').textContent = game.hasSave() ? 'Continuar' : 'Começar a explorar'; };
   canContinue();
+  const askReset = (on) => { $('#t-reset').classList.toggle('sure', on); $('#t-reset').textContent = on ? 'Confirmar redefinição' : 'Redefinir Meu Progresso';
+    $('#t-msg').textContent = on ? `Isso apaga ${game.owned.length === 1 ? 'sua única propriedade' : `suas ${game.owned.length} propriedades`} e devolve o saldo a ${money(START_BALANCE)}. Não dá para desfazer.` : ''; };
+  $('#t-reset').onclick = () => {
+    if (!game.hasProgress) { $('#t-msg').textContent = 'Nada a redefinir: seu caixa está intacto e você ainda não tem propriedades.'; return; }
+    if (!$('#t-reset').classList.contains('sure')) return askReset(true);
+    askReset(false); game.resetProgress(); canContinue(); $('#t-msg').textContent = `Progresso redefinido. Seu caixa voltou a ${money(START_BALANCE)}.`;
+  };
+  $('#t-reset').onblur = () => $('#t-reset').classList.contains('sure') && setTimeout(() => askReset(false), 200);
   ship.reanchor(home.pos);
   $('#t-play').onclick = () => {
     playing = true; input.enabled = true; document.body.classList.remove('title');

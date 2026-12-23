@@ -25,7 +25,9 @@ export class Game {
     this.commit();
   }
 
-  reset() { this.data = fresh(); this.commit(); }
+  /** Zera saldo e propriedades. Mantém o nome do comprador e a posição da nave. */
+  resetProgress() { this.data.balance = START_BALANCE; this.data.owned = []; this.commit(); }
+  get hasProgress() { return this.data.owned.length > 0 || this.data.balance !== START_BALANCE; }
   hasSave() { return this.data.commitAt > 0 || !!this.data.ship; }
 
   // ---- Persistência: navegador na hora, nuvem do artefato quando disponível ----
