@@ -2,6 +2,7 @@
 import { hash, makeRng } from '../core/rng.js';
 import { STAR_CATALOG } from '../data/stars-catalog.js';
 import { OVERRIDES, SPECIALS, HOME } from '../data/stars-famous.js';
+import { EXOPLANETS } from '../data/exoplanets.js';
 import { MILKY_WAY, atlasById, CON } from '../universe/atlas.js';
 import { EARTH, offset, relative, len } from '../universe/position.js';
 import { sky } from '../universe/sky.js';
@@ -10,7 +11,7 @@ import { bolometric, evolve, lifeMS, lifePost, radiusOf, teff, visible, starColo
 
 export const STAR_GROUPS = {
   sun: 'Vizinhança do Sol, até 20 anos-luz', bright: 'As mais brilhantes do céu', named: 'Estrelas com nome próprio', giant: 'Gigantes e hipergigantes', hot: 'Massivas e escaldantes',
-  dead: 'Restos estelares: anãs brancas, pulsares e magnetares', odd: 'Singulares e históricas', core: 'Ao redor de Sagittarius A*', extra: 'Em outras galáxias',
+  dead: 'Restos estelares: anãs brancas, pulsares e magnetares', odd: 'Singulares e históricas', host: 'Com planetas conhecidos', core: 'Ao redor de Sagittarius A*', extra: 'Em outras galáxias',
 };
 const CLASS_T = { O: [52000, 31500], B: [31000, 10200], A: [9900, 7450], F: [7300, 6000], G: [5930, 5350], K: [5270, 3950], M: [3850, 2350], C: [3300, 2400], S: [3400, 2700], L: [2300, 1500] };
 const AU = 1 / 63241.1;
@@ -72,6 +73,10 @@ function build() {
     if (!o.near) continue;
     const [who, au] = o.near, base = who === 'core' ? MILKY_WAY.pos : all.find((s) => s.id.endsWith('*' + who)).pos, r = makeRng(hash(...[...o.id].map((c) => c.charCodeAt(0)))), v = [r.gauss(), r.gauss(), r.gauss()], l = len(v) || 1;
     add({ ...o, ly: 1000 }, MILKY_WAY, offset(base, v.map((x) => x / l * au * AU)), o.id);
+  }
+  for (const o of EXOPLANETS) { // estrelas que só estão aqui por causa dos seus planetas
+    if (o.s) continue; const blank = !o.sp && !o.T && o.M ? evolve(o.M, Math.min(o.age ?? 4, lifeMS(o.M) * 0.8)) : null, dead = /^PSR/.test(o.n);
+    add({ name: o.n, alias: o.al, g: 'host', late: true, sp: dead ? undefined : o.sp?.split(/[+\s]/)[0], kind: dead ? 'ns' : undefined, period: dead ? 0.0058 : undefined, M: o.M, R: o.R ?? blank?.R, T: o.T ?? blank?.T, age: o.age, feh: o.feh, m: o.m, ly: o.ly, est: blank ? ['T', 'R'] : [] }, MILKY_WAY, at(o.ra, o.dec, o.ly), slug(o.n));
   }
   for (const s of all) { if (!lists.has(s.g.id)) lists.set(s.g.id, []); lists.get(s.g.id).push(s); }
   for (const list of lists.values()) { list.sort((a, b) => a.late - b.late || a.ly - b.ly); const first = list.findIndex((s) => s.late), total = describe(list[0].g).starCount;
