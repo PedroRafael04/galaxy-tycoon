@@ -39,10 +39,10 @@ body:not(.title) #opening{opacity:0;visibility:hidden;transition:opacity .6s,vis
 #needle span{position:absolute;top:22px;transform:translateX(-50%);white-space:nowrap}
 
 /* Letreiro de chegada: nome da galáxia e número de estrelas */
-#arrival{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;padding:0 20px;text-align:center;pointer-events:none;opacity:0}
-#arrival b{font:400 clamp(44px,8vw,112px)/1 "Abril Fatface","Bodoni 72",Georgia,serif;text-shadow:0 0 40px #000,0 0 8px #000;overflow-wrap:anywhere}#arrival span{font-size:clamp(17px,2vw,24px);color:var(--mint);text-shadow:0 0 14px #000,0 0 4px #000}
+#arrival{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;text-align:center;pointer-events:none;opacity:0}
+#arrival b{font:400 44px/1.02 "Abril Fatface","Bodoni 72",Georgia,serif;text-shadow:0 0 40px #000,0 0 8px #000;text-wrap:balance}#arrival span{white-space:nowrap;color:var(--mint);text-shadow:0 0 14px #000,0 0 4px #000}
 #arrival.show{animation:arrive 5.6s ease-in-out both}@keyframes arrive{0%{opacity:0}22%,62%{opacity:1}100%{opacity:0}}
-.title #arrival,.bare #arrival{display:none}.has-dossier #arrival{right:386px}
+.title #arrival,.bare #arrival{display:none}
 
 /* Painéis laterais */
 aside{position:fixed;top:84px;bottom:16px;width:min(370px,calc(100vw - 32px));display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:hidden}
@@ -103,7 +103,7 @@ dialog{border:0;padding:0;color:var(--ink);background:var(--panel);max-width:non
 @media(max-width:759px){
   #opening{justify-content:flex-start;padding-top:9vh;gap:14px}#opening p{font-size:16px}
   #bar{flex-wrap:wrap;gap:6px}#bar nav{width:100%}#bar nav button{flex:auto;padding:0 4px;white-space:nowrap;font-size:14px}
-  #helm,.has-dossier #helm{left:12px;right:12px;grid-template-columns:minmax(0,1fr);gap:8px}#modes,.has-dossier #modes{display:flex;order:3}#modes button{flex:1;padding:0 4px}#place{text-align:center}#place #where{width:100%;text-align:center}.has-dossier #arrival{right:0}#earth{display:none!important}
+  #helm,.has-dossier #helm{left:12px;right:12px;grid-template-columns:minmax(0,1fr);gap:8px}#modes,.has-dossier #modes{display:flex;order:3}#modes button{flex:1;padding:0 4px}#place{text-align:center}#place #where{width:100%;text-align:center}#earth{display:none!important}
   aside,#drawer,#dossier{left:0;right:0;bottom:0;top:auto;width:100%;height:68dvh;border-radius:10px 10px 0 0;border-width:1px 0 0;z-index:3;padding-bottom:env(safe-area-inset-bottom)}
   .stamp{font-size:30px;bottom:170px}
 }

@@ -14,11 +14,13 @@ import { Dossier } from './ui/dossier.js';
 import { Contract } from './ui/contract.js';
 import { Drawer } from './ui/drawer.js';
 import { Hud } from './ui/hud.js';
+import { Arrival } from './ui/arrival.js';
 import { START_BALANCE } from './config.js';
 import { money, num } from './core/format.js';
 
 const $ = (s) => document.querySelector(s);
 const narrow = () => innerWidth < 760;
+const tight = () => innerWidth < 960; // sem espaço útil entre dois painéis abertos: um substitui o outro
 
 function start() {
   const canvas = $('#space'), game = new Game(), ship = new Ship();
@@ -32,7 +34,7 @@ function start() {
 
   // ---- Ações compartilhadas pela interface ----
   const act = {
-    select(g) { selected = g; dossier.show(g); if (g && narrow()) drawer.mode && drawer.open(drawer.mode); document.body.classList.toggle('has-dossier', !!g); },
+    select(g) { selected = g; dossier.show(g); if (g && tight()) drawer.mode && drawer.open(drawer.mode); document.body.classList.toggle('has-dossier', !!g); },
     visit(g) { act.select(g); if (g.star) ship.travelStar(g); else ship.travel(g); closeSmall(); },
     enter(g) { act.select(null); ship.travel(g, 'inside'); closeSmall(); },
     host(s) { act.select(s.g); },
@@ -45,7 +47,7 @@ function start() {
     thumb(g, c) { if (g.star) starThumb(g, c); else engine.galaxies.thumbnail(g, c); },
     distance: (g) => len(ship.vectorTo(g)),
     throttle: (x) => ship.setThrottle(x),
-    opened() { if (narrow()) act.select(null); },
+    opened() { if (tight()) act.select(null); },
     scan() {
       const seen = new Map();
       for (const l of engine.field.levels) if (l.center) for (const g of l.items) { const ly = act.distance(g); if (ly < l.size * 4.5) seen.set(g, ly); }
@@ -53,7 +55,7 @@ function start() {
     },
   };
   const closeSmall = () => { if (narrow()) { if (drawer.mode) drawer.open(drawer.mode); $('#dossier').hidden = true; } };
-  const dossier = new Dossier(game, act), contract = new Contract(game, act), drawer = new Drawer(game, act, byId), hud = new Hud(game, act);
+  const dossier = new Dossier(game, act), contract = new Contract(game, act), drawer = new Drawer(game, act, byId), hud = new Hud(game, act), arrival = new Arrival();
 
   // ---- Seleção: a galáxia visível mais próxima do cursor ----
   const v = new THREE.Vector3();
@@ -143,9 +145,8 @@ function start() {
     const r = near ? near.d / near.g.R : Infinity;
     if (inside && (near?.g !== inside || r > 1.08)) inside = null;
     if (!inside && r < 0.95) {
-      inside = near.g; const d = describe(inside), el = $('#arrival');
-      $('#a-name').textContent = d.name; $('#a-count').textContent = `${num(d.starCount, 0)} ${d.starCount === 1 ? 'estrela' : 'estrelas'}`;
-      el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+      inside = near.g; const d = describe(inside);
+      arrival.show(d.name, `${num(d.starCount, 0)} ${d.starCount === 1 ? 'estrela' : 'estrelas'}`);
     }
   }
 
