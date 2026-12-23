@@ -1,6 +1,6 @@
 # Galaxy Tycoon
 
-Jogo de magnata em escala cósmica. Voo livre por um universo observável procedural (93 bilhões de anos-luz de diâmetro), galáxias em que se pode entrar, estrelas, nebulosas e supernovas com ficha técnica própria, buracos negros centrais e compra por contrato, com preço baseado nos recursos naturais.
+Jogo de magnata em escala cósmica. Voo livre por um universo observável procedural (93 bilhões de anos-luz de diâmetro), galáxias em que se pode entrar, estrelas, planetas, luas, asteroides, nebulosas e supernovas com ficha técnica própria, buracos negros centrais e compra por contrato, com preço baseado nos recursos naturais.
 
 | Andrômeda | Sombrero |
 |---|---|
@@ -18,6 +18,10 @@ Sol, Betelgeuse, Naos, Eta Carinae, Pulsar do Caranguejo e La Superba:
 
 ![Quatro nebulosas](docs/nebulosas.jpg)
 
+Terra, Júpiter, Saturno, um mundo de lava, um planeta com oceanos e o Sistema Solar visto de cima:
+
+![Planetas reais e gerados](docs/planetas.jpg)
+
 ## Rodar
 
 Não há etapa de build: são módulos ES e Three.js 0.170 via CDN.
@@ -34,12 +38,14 @@ Não há etapa de build: são módulos ES e Three.js 0.170 via CDN.
 | `js/data/` | Banco fixo de objetos reais (Atlas) |
 | `js/universe/` | Células, galáxias, Atlas, nomes, recursos, cosmologia, posições |
 | `js/stellar/` | Censo das estrelas, densidade, evolução estelar, estrelas reais, ficha |
+| `js/planet/` | Sistemas estelares: gerador, física, aparência, ficha e banco de mundos reais |
 | `js/nebula/` | Catálogo de nebulosas de cada galáxia, aparência e ficha |
 | `js/render/` | Campo de pontos, galáxias volumétricas, céu interno, estrelas de perto, buraco negro, shaders |
 | `js/flight/` | Nave, assistência, viagem automática, entrada |
 | `js/game/` | Saldo, propriedades, salvamento |
 | `js/ui/` | HUD, ficha, contrato, Bússola Cósmica, radar e catálogo |
-| `tools/` | Geradores do banco do Grupo Local, do catálogo de estrelas e das formas das nebulosas |
+| `assets/maps/` | Mapas reais da Terra, da Lua, de Marte, de Júpiter e de três luas de Júpiter |
+| `tools/` | Geradores do banco do Grupo Local, do catálogo de estrelas, das formas das nebulosas, dos exoplanetas e das luas |
 
 `universe`, `stellar` e `game` não dependem de Three.js nem do DOM. Novas regras de economia entram em `js/game/`; preços por kg, em `js/universe/resources.js`.
 
@@ -75,7 +81,7 @@ O identificador salvo continua sendo `galáxia*número`; o nome é só apresenta
 
 ## Estrelas reais
 
-São 615, em `js/data/stars-catalog.js` e `js/data/stars-famous.js`:
+São cerca de mil, em `js/data/stars-catalog.js` e `js/data/stars-famous.js`:
 
 - O catálogo é **gerado** por `tools/build_stars.py` a partir do [HYG Database v4.1](https://github.com/astronexus/HYG-Database) e mantém a licença CC BY-SA 4.0 da fonte: estrelas com nome próprio, vizinhas a menos de 20 anos-luz, as mais brilhantes do céu e as 27 da bandeira do Brasil.
 - A curadoria traz medidas da literatura e objetos fora do HYG: hipergigantes, Wolf-Rayet, pulsares, magnetares, estrelas S de Sagittarius A* e estrelas de outras galáxias.
@@ -83,6 +89,20 @@ São 615, em `js/data/stars-catalog.js` e `js/data/stars-famous.js`:
 A menos de 25 anos-luz do Sol só existem estrelas reais, e nenhuma sorteada é mais brilhante que a magnitude 3,3 vista da Terra. Por isso as constelações aparecem com o desenho certo.
 
 Pulsares e magnetares acrescentados depois levam `late: true` e ocupam os últimos números do censo, no lugar de estrelas sorteadas. Assim, nenhuma outra estrela muda de número, lugar ou nome. Faça o mesmo com qualquer estrela real nova.
+
+## Sistemas estelares, planetas, luas e asteroides
+
+- **Sistema Solar** (`js/data/solar-system.js` e `solar-moons.js`): 145 corpos. Os planetas estão na posição do dia em que a página foi aberta; nos corpos menores ela é aproximada.
+- **Exoplanetas** (`js/data/exoplanets.js`): 948 planetas de 407 sistemas, gerados por `tools/build_exoplanets.py` a partir do [Open Exoplanet Catalogue](https://github.com/OpenExoplanetCatalogue/open_exoplanet_catalogue) (MIT). `planet-notes.js` traz a curadoria dos célebres. Órbita, massa e raio são medidos quando a ficha não diz "estimado"; aparência, atmosfera e clima são hipóteses do modelo.
+- **Estrela real sem planeta conhecido** não ganha planetas inventados.
+- **Sorteados** (`js/planet/system.js`): cerca de 70% das estrelas têm sistema. Tipo e metalicidade da estrela, linha do gelo, luz recebida e gravidade decidem o que se forma, quem segura atmosfera e qual das 24 classes resulta (`physics.js`). O sorteio usa a semente da estrela e não toca no RNG do censo.
+- **Nomes:** planeta `HZS KQ4827-M7B3 b`, lua `… b II`, asteroide `A/QX214`, planeta anão `D/QX214`.
+- **Precisão:** a posição de um corpo é a da estrela mais um vetor local `d` (`position.js`), o que dá centímetros a qualquer distância da Terra. O id é `estrela/corpo`, ou `estrela/planeta-lua`.
+- **Desenho** (`js/render/planets.js`, `glsl-planet.js`): a placa de vídeo assa a superfície em mapas de 256 a 2048 pontos, em fatias. A esfera recebe relevo, oceano com reflexo, nuvens que giram à parte, atmosfera com espalhamento de luz, anéis com sombra mútua e eclipses. Corpos irregulares são formas 3D deformadas, sem mapa.
+- **Órbitas paradas:** os corpos não andam durante a sessão. A rotação aparece 60 vezes mais rápida.
+- **Licença poética:** as atmosferas são mais espessas que na realidade, e a exposição se ajusta para que Netuno não fique escuro.
+
+Os mapas vêm do [NASA 3D Resources](https://github.com/nasa/NASA-3D-Resources) (NASA/JPL-Caltech/USGS, sem direitos autorais), do [three-globe](https://github.com/vasturiano/three-globe) (Terra, MIT) e dos exemplos do [Three.js](https://github.com/mrdoob/three.js) (Lua, MIT). Onde o mapa oficial tem falhas ou é fictício (luas de Saturno e de Urano, Plutão), o corpo é gerado com as suas feições conhecidas.
 
 ## Nebulosas, restos de supernova e supernovas
 

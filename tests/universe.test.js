@@ -138,8 +138,9 @@ test('a vizinhança do Sol só tem estrelas reais', () => {
 import * as glsl from '../js/render/glsl.js';
 import * as glslStars from '../js/render/glsl-stars.js';
 import * as glslNebula from '../js/render/glsl-nebula.js';
+import * as glslPlanet from '../js/render/glsl-planet.js';
 test('shaders não elevam a potência uma base que pode ser negativa, o que deixaria a tela preta', () => {
-  for (const [name, src] of Object.entries({ ...glsl, ...glslStars, ...glslNebula })) if (typeof src === 'string') {
+  for (const [name, src] of Object.entries({ ...glsl, ...glslStars, ...glslNebula, ...glslPlanet })) if (typeof src === 'string') {
     assert.doesNotMatch(src, /pow\([^;]*?,2\.\)/, name); assert.doesNotMatch(src, /pow\(\.5\+\.5\*(cos|sin)/, name);
     if (/^(bake|vol|nuc|body|neb)Frag$/.test(name)) assert.match(src, /gl_FragColor=safe\(/, name);
   }
@@ -213,4 +214,36 @@ test('nebulosas vizinhas são variadas em tipo, forma e cor', async () => {
     }
     assert.ok(sum / 40 > 0.85, `${id}: ${sum / 40}`); assert.ok(red / all < 0.35, `${id}: ${red / all}`);
   }
+});
+
+// ---- Planetas, luas e asteroides ----
+import { bodyById, countOf, EXOPLANETS, hostSlug, systemOf } from '../js/planet/system.js';
+import { describeBody } from '../js/planet/describe.js';
+import { worldCompass } from '../js/planet/atlas.js';
+import { airOf, lookOf } from '../js/planet/looks.js';
+import { CLASSES } from '../js/planet/physics.js';
+const starFor = (id) => starById(id, galaxyById), sound = (b) => {
+  for (const [k, v] of Object.entries({ ...describeBody(b), T: b.T, R: b.R })) if (typeof v === 'number') assert.ok(!Number.isNaN(v), `${b.id} ${k}`);
+  assert.ok(b.M > 0 && b.r > 0 && b.T > 0 && b.density > 0.02 && b.density < 130, `${b.id} ${b.density}`); assert.ok(b.cls in CLASSES, b.cls);
+  const o = lookOf(b); assert.equal(o.pal.length, 5); for (const c of o.pal) assert.match(c, /^#[0-9a-f]{6}$/); airOf(b);
+  for (const list of [b.air, b.core]) if (list?.length) assert.ok(list.reduce((s, x) => s + x[1], 0) < 1.06, b.id);
+};
+test('Sistema Solar: corpos únicos, ficha finita e lugares certos', () => {
+  const sys = systemOf(starFor('0.0.0.0.0*sol')), c = countOf(sys), at = (k) => sys.byId.get(`0.0.0.0.0*sol/${k}`), au = (b) => Math.hypot(...b.d) * 63241.1;
+  assert.equal(c.planet, 8); assert.ok(c.moon >= 80 && c.dwarf >= 10 && c.asteroid >= 25); assert.equal(sys.byId.size, sys.bodies.length); sys.bodies.forEach(sound);
+  assert.ok(Math.abs(au(at('terra')) - 1) < 0.02); assert.ok(Math.abs(at('terra').tilt - 23.44) < 0.1); assert.ok(Math.abs(at('urano').tilt - 97.8) < 0.5); assert.ok(at('venus').tilt > 170);
+  const moon = at('terra-lua'), km = len(relative(moon.pos, at('terra').pos)) * 9.4607e12; assert.ok(km > 355000 && km < 408000, String(km)); assert.ok(Math.abs(describeBody(at('marte')).solar - 24.66) < 0.05);
+});
+test('exoplanetas: todo sistema tem estrela, todo planeta tem ficha e id que leva a ele', () => {
+  let n = 0; for (const e of EXOPLANETS) { const s = starFor(`0.0.0.0.0*${hostSlug(e)}`); assert.ok(s, e.n); const sys = systemOf(s); assert.equal(sys.bodies.length, e.p.length, e.n); assert.equal(sys.byId.size, e.p.length, e.n); for (const b of sys.bodies) { n++; sound(b); assert.equal(bodyById(b.id, starFor), b); } }
+  assert.ok(n > 900); assert.equal(worldCompass().length, n + systemOf(starFor('0.0.0.0.0*sol')).bodies.length); assert.equal(systemOf(starFor('0.0.0.0.0*vega')).bodies.length, 0);
+});
+test('sistemas sorteados: repetíveis, variados e precisos longe da Terra', () => {
+  for (const id of ['0.0.0.0.0', '@m31', '@m87']) {
+    const c = censusOf(galaxyById(id)), kinds = new Set(); let none = 0, all = 0;
+    for (let i = 1; i <= 500; i++) { const s = c.byNumber(1e6 + i * 999983); if (s.real) continue; const sys = systemOf(s); all++; if (!sys.bodies.length) { none++; continue; } assert.equal(sys.byId.size, sys.bodies.length, s.id);
+      for (const b of sys.bodies) { sound(b); kinds.add(b.cls); assert.ok(b.name.length > 3); assert.ok(b.parent || b.orbit.a * (1 - b.orbit.e) > s.s.R * 0.00465, b.id); } }
+    assert.ok(none > all * 0.1 && none < all * 0.7, `${none}/${all}`); assert.ok(kinds.size >= 14, `${id}: ${kinds.size}`);
+  }
+  const s = [...Array(40)].map((_, i) => censusOf(galaxyById('@m87')).byNumber(5e6 + i)).find((x) => systemOf(x).bodies.length), b = systemOf(s).bodies[0], r = relative(b.pos, s.pos); r.forEach((x, i) => assert.equal(x, b.d[i])); // sem perda, a 54 milhões de anos-luz
 });
