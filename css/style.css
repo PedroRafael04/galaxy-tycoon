@@ -24,12 +24,12 @@ body:not(.title) #opening{opacity:0;visibility:hidden;transition:opacity .6s,vis
 
 /* Barra superior */
 #bar{position:fixed;inset:0 0 auto;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:max(14px,env(safe-area-inset-top)) 16px 0;pointer-events:none}
-#bar>*{pointer-events:auto}#cash small{display:block}#cash strong{font-size:clamp(21px,2.6vw,32px);color:var(--mint);text-shadow:0 0 12px #000,0 0 3px #000}
+#bar nav{pointer-events:auto}#cash small{display:block}#cash strong{font-size:clamp(21px,2.6vw,32px);color:var(--mint);text-shadow:0 0 12px #000,0 0 3px #000}
 #bar nav{display:flex;gap:6px}#count{font-weight:600;margin-left:4px}
 
 /* Marcadores */
 #marks{position:fixed;inset:0;overflow:hidden;pointer-events:none}
-#marks button{position:absolute;left:0;top:0;width:0;height:0;min-height:0;padding:0;border:0;background:none;pointer-events:auto;--c:var(--ink)}
+#marks button{position:absolute;left:0;top:0;width:0;height:0;min-height:0;padding:0;border:0;background:none;pointer-events:none;--c:var(--ink)}
 #marks i{position:absolute;left:calc(-1*var(--r));top:calc(-1*var(--r));width:calc(2*var(--r));height:calc(2*var(--r));border-radius:50%;border:1px solid var(--c);opacity:.6}
 #marks span{position:absolute;left:calc(var(--r)*.72 + 8px);top:calc(var(--r)*-.72 - 18px);white-space:nowrap;font-size:14px;color:var(--c);text-shadow:0 0 5px #000,0 0 2px #000}
 #marks .own{--c:var(--seal)}#marks .sel{--c:var(--mint)}#marks .own.sel{--c:var(--seal)}#marks .sel i{border-width:2px;opacity:.95}#marks .hov i{opacity:.4}

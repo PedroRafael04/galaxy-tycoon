@@ -23,7 +23,6 @@ export class Hud {
     this.game = game; this.layer = $('#marks'); this.marks = new Map(); this.v = new THREE.Vector3(); this.next = 0;
     $('#speed').min = SPEED_MIN; $('#speed').max = SPEED_MAX;
     $('#speed').addEventListener('input', (e) => act.throttle(+e.target.value));
-    this.layer.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) act.select(this.marks.get(b.dataset.id).g); });
     const money$ = () => { $('#balance').textContent = money(game.balance); $('#count').textContent = game.owned.length; };
     game.on(money$); money$();
   }
@@ -43,8 +42,19 @@ export class Hud {
     if (m.cls !== cls) m.el.className = m.cls = cls;
     m.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; m.el.style.setProperty('--r', r.toFixed(1) + 'px');
     m.el.style.opacity = r > (g.star ? 26 : Math.min(w, h) * 0.3) ? 0 : 1; // de perto a estrela dispensa o círculo
-    m.el.style.pointerEvents = r > 60 ? 'none' : '';
+    m.x = x; m.y = y; m.r = r;
     seen.add(g.id);
+  }
+
+  /** Objeto cujo marcador ou rótulo está sob o cursor. O marcador não captura o mouse: assim, arrastar sobre ele também gira a câmera. */
+  hit(x, y) {
+    let best = null, score = Infinity;
+    for (const m of this.marks.values()) {
+      if (m.r > 60) continue;
+      const d = Math.hypot(m.x - x, m.y - y), b = m.el.lastChild.getBoundingClientRect(), label = x >= b.left && x <= b.right && y >= b.top && y <= b.bottom, s = d <= m.r + 2 ? d : label ? m.r + 3 : Infinity;
+      if (s < score) { score = s; best = m.g; }
+    }
+    return best;
   }
 
   /** Agulha da bússola: aponta para a galáxia selecionada quando ela está fora da tela. */

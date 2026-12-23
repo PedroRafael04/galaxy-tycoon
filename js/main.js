@@ -86,13 +86,14 @@ function start() {
   let hoverAt = 0;
   const input = new Input(canvas, {
     drag(dx, dy, orbit) {
+      hovered = null; canvas.style.cursor = '';
       if (ship.trip) return;
       const k = 1.15 * Math.PI / 180 * engine.camera.fov / engine.h * 1;
       const c = engine.star && engine.star.d < engine.star.R * 400 ? engine.star.s : near && near.d < near.g.R * 30 ? near.g : selected;
       if ((orbit || orbitMode) && c) ship.orbit(c, -dx * 0.005, -dy * 0.005); else ship.rotate(dx * k, dy * k, 0);
     },
-    click(x, y) { if (playing) act.select(pick(x, y, 16)); },
-    hover(x, y) { if (playing && performance.now() - hoverAt > 90) { hoverAt = performance.now(); hovered = pick(x, y, 12); canvas.style.cursor = hovered ? 'pointer' : ''; } },
+    click(x, y) { if (playing) act.select(hud.hit(x, y) ?? pick(x, y, 16)); },
+    hover(x, y) { if (playing && performance.now() - hoverAt > 90) { hoverAt = performance.now(); hovered = hud.hit(x, y) ?? pick(x, y, 12); canvas.style.cursor = hovered ? 'pointer' : ''; } },
     wheel(d) { ship.setThrottle(ship.throttle + d); },
     key(code) {
       if (code === 'Space') { ship.vel.set(0, 0, 0); ship.trip = null; }
