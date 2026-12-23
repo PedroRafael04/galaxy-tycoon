@@ -10,6 +10,7 @@ import { censusOf, starById } from './stellar/census.js';
 import { describeStar } from './stellar/star.js';
 import { starThumb } from './render/star-body.js';
 import { len } from './universe/position.js';
+import { catalogOf, nebulaById } from './nebula/catalog.js';
 import { Dossier } from './ui/dossier.js';
 import { Contract } from './ui/contract.js';
 import { Drawer } from './ui/drawer.js';
@@ -27,7 +28,7 @@ function start() {
   game.loadLocal();
   const engine = new Engine(canvas);
   let selected = null, hovered = null, playing = false, orbitMode = false, near = null, owned = [], title = 0, inside = null;
-  const byId = (id) => (id.includes('*') ? starById(id, galaxyById) : galaxyById(id));
+  const byId = (id) => (id.includes('~') ? nebulaById(id, galaxyById) : id.includes('*') ? starById(id, galaxyById) : galaxyById(id));
 
   const refreshOwned = () => { owned = game.owned.map((o) => galaxyById(o.id)).filter(Boolean); };
   game.on(refreshOwned); refreshOwned();
@@ -35,16 +36,18 @@ function start() {
   // ---- Ações compartilhadas pela interface ----
   const act = {
     select(g) { selected = g; dossier.show(g); if (g && tight()) drawer.mode && drawer.open(drawer.mode); document.body.classList.toggle('has-dossier', !!g); },
-    visit(g) { act.select(g); if (g.star) ship.travelStar(g); else ship.travel(g); closeSmall(); },
+    visit(g) { act.select(g); if (g.neb) ship.travelNebula(g); else if (g.star) ship.travelStar(g); else ship.travel(g); closeSmall(); },
     enter(g) { act.select(null); ship.travel(g, 'inside'); closeSmall(); },
     host(s) { act.select(s.g); },
     current: () => inside,
     byNumber: (g, n) => censusOf(g).byNumber(n),
     byCode: (g, code) => censusOf(g).byCode(code),
+    nebulae: (g, ok) => { const c = catalogOf(g); if (!c.prepare(40)) return null; const eye = g === inside ? ship.vectorTo(g).map((x) => -x) : [0, 0, 0]; return { counts: c.counts, list: c.nearest(eye, 80, ok).map(([j]) => c.at(j)) }; },
+    nebulaByCode: (g, code) => catalogOf(g).search(code),
     dive(g) { act.select(g); if (describe(g).bh.none) return; ship.travel(g, 'hole'); closeSmall(); },
     close() { act.select(null); },
     contract(g) { contract.open(g); },
-    thumb(g, c) { if (g.star) starThumb(g, c); else engine.galaxies.thumbnail(g, c); },
+    thumb(g, c) { if (g.neb) engine.nebulae.thumbnail(g, c); else if (g.star) starThumb(g, c); else engine.galaxies.thumbnail(g, c); },
     distance: (g) => len(ship.vectorTo(g)),
     throttle: (x) => ship.setThrottle(x),
     opened() { if (tight()) act.select(null); },
@@ -64,7 +67,8 @@ function start() {
     const at = (rx, ry, rz) => { v.set(rx, ry, rz).applyQuaternion(inv); return v.z >= 0 ? null : [v.x / -v.z * H + engine.w / 2, engine.h / 2 - v.y / -v.z * H]; };
     if (inside) { // dentro de uma galáxia escolhem-se estrelas
       const n = engine.star; if (n) { const q = at(...n.rel); if (q && Math.hypot(q[0] - x, q[1] - y) < Math.min(n.R / n.d * H, 1e4)) return n.s; }
-      return engine.stars.pick(at, x, y, reach);
+      const s = engine.stars.pick(at, x, y, reach); let near = Infinity; if (s) { const q = at(...ship.vectorTo(s)); if (q) near = Math.hypot(q[0] - x, q[1] - y); }
+      return engine.nebulae.pick(at, x, y, reach, H, near) ?? s;
     }
     let best = null, score = Infinity;
     const test = (g, rx, ry, rz, d, faint) => {
@@ -140,7 +144,7 @@ function start() {
   game.connectCloud().then((r) => { if (r === 'loaded') { canContinue(); if (playing) ship.load(game.data.ship); } });
 
   // ---- Entrada na galáxia ----
-  $('#where').onclick = () => { const s = engine.star; act.select(s && s.d < s.R * 2000 ? s.s : near && near.d < near.g.R * 1.3 ? near.g : null); };
+  $('#where').onclick = () => { const s = engine.star, c = engine.nebulae.closest; if (inside && c && !(s && s.d < s.R * 2000) && act.distance(c) < c.R) return act.select(c); act.select(s && s.d < s.R * 2000 ? s.s : near && near.d < near.g.R * 1.3 ? near.g : null); };
   function crossing() { // com folga entre entrar e sair, para o letreiro não piscar na borda
     const r = near ? near.d / near.g.R : Infinity;
     if (inside && (near?.g !== inside || r > 1.08)) inside = null;
@@ -166,12 +170,12 @@ function start() {
       if (narrow()) ship.rotate(0, 0.3, 0); else ship.rotate(0.3, 0, 0);
     } else {
       const rel = selected && ship.vectorTo(selected);
-      ship.update(dt, input.read(), near, rel && { [selected.star ? 's' : 'g']: selected, rel, d: len(rel) }, engine.star);
+      ship.update(dt, input.read(), near, rel && { [selected.star || selected.neb ? 's' : 'g']: selected, rel, d: len(rel) }, engine.star);
     }
-    near = engine.frame(ship, dt, time, playing && selected?.star ? selected : null);
+    near = engine.frame(ship, dt, time, playing && (selected?.star || selected?.neb) ? selected : null);
     if (playing) {
       crossing();
-      hud.frame({ ship, cam: engine.camera, near, inside, star: engine.star, shown: engine.stars.shown, selected, hovered, ownedList: owned, w: engine.w, h: engine.h, now });
+      hud.frame({ ship, cam: engine.camera, near, inside, star: engine.star, cloud: engine.nebulae.closest, shown: engine.stars.shown, selected, hovered, ownedList: owned, w: engine.w, h: engine.h, now });
       if (selected) dossier.live(act.distance(selected));
     }
     drawer.tick();

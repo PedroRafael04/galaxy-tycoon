@@ -50,7 +50,7 @@ aside{position:fixed;top:84px;bottom:16px;width:min(370px,calc(100vw - 32px));di
 aside>header{display:flex;justify-content:space-between;gap:8px;padding:14px 6px 6px 16px}aside h2{font-size:27px;overflow-wrap:anywhere}aside header p{color:var(--dim);font-size:14px;margin-top:3px}
 #d-code{font-size:13px!important}
 #d-foot .trip{grid-template-columns:1fr 1fr}#d-enter{grid-column:1/-1;border-color:var(--mint);color:var(--mint)}#s-foot .trip{padding-bottom:14px}
-.swap{display:grid;grid-template-columns:1fr 1fr;padding:0 16px 10px}.swap button:first-child{border-radius:4px 0 0 4px}.swap button:last-child{border-radius:0 4px 4px 0;border-left:0}
+.swap{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:0 16px 10px}.swap button{padding:0 4px;border-radius:0}.swap button+button{border-left:0}.swap button:first-child{border-radius:4px 0 0 4px}.swap button:last-child{border-radius:0 4px 4px 0;border-left:0}
 .mix{padding:4px 0 12px}.mix h3{font-size:15px;font-weight:600;margin:10px 0 8px}.mix li{display:grid;grid-template-columns:1fr auto;padding:5px 0}.mix i{grid-column:1/-1;height:4px;margin-top:4px;background:var(--mint)}
 .arc{position:relative;height:6px;margin:6px 0 4px;background:var(--line)}.arc i{position:absolute;inset:0 auto 0 0;background:var(--mint)}
 .swatch{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:7px;vertical-align:-1px}

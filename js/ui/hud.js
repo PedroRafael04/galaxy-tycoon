@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { SPEED_MIN, SPEED_MAX, AU_PER_LY, C_KMS } from '../config.js';
 import { describe } from '../universe/galaxy.js';
 import { describeStar } from '../stellar/star.js';
+import { describeNebula } from '../nebula/describe.js';
 import { RSUN_LY } from '../render/glsl-stars.js';
 import { EARTH, relative, len } from '../universe/position.js';
 import { bigOf, dist, money, big, num } from '../core/format.js';
@@ -16,7 +17,7 @@ export const speedText = (v) => {
   return bigOf(v * SEC_PER_YEAR * C_KMS, 'km/s');
 };
 
-const nameOf = (o) => (o.star ? describeStar(o).name : describe(o).name), radiusOf = (o) => (o.star ? o.s.R * RSUN_LY : o.R);
+const nameOf = (o) => (o.neb ? describeNebula(o).name : o.star ? describeStar(o).name : describe(o).name), radiusOf = (o) => (o.neb ? o.R * 0.8 : o.star ? o.s.R * RSUN_LY : o.R);
 
 export class Hud {
   constructor(game, act) {
@@ -69,7 +70,7 @@ export class Hud {
     el.lastChild.textContent = `${nameOf(g)}, ${Math.round(Math.acos(Math.max(-1, Math.min(1, -v.z))) * 180 / Math.PI)}°`;
   }
 
-  frame({ ship, cam, near, inside: host, star, shown, selected, hovered, ownedList, w, h, now }) {
+  frame({ ship, cam, near, inside: host, star, cloud, shown, selected, hovered, ownedList, w, h, now }) {
     this.needle(selected, ship, cam, w, h);
     const seen = new Set();
     for (const g of ownedList) this.mark(g, g === selected ? 'own sel' : 'own', ship, cam, w, h, seen);
@@ -90,6 +91,9 @@ export class Hud {
       const close = star.d < star.R * 2000, n = describeStar(star.s).name;
       $('#where').textContent = close ? `${n}, ${describe(host).name}` : `${describe(host).name}, interior`;
       $('#near').textContent = close ? `a ${num(star.d / star.R - 1, star.d < star.R * 20 ? 1 : 0)} raios estelares da superfície` : `${num(shown, 0)} estrelas visíveis daqui. A mais próxima: ${n}, a ${dist(star.d)}`;
+    }
+    if (host && cloud && cloud.g === host && !(star && star.d < star.R * 2000)) { // dentro de uma nebulosa
+      const c = len(ship.vectorTo(cloud)); if (c < cloud.R) { $('#where').textContent = `${nameOf(cloud)}, ${describe(host).name}`; $('#near').textContent = `dentro da nebulosa, a ${dist(c)} do centro${star ? `. Estrela mais próxima: ${describeStar(star.s).name}` : ''}`; }
     }
     const e = len(relative(ship.position(), EARTH));
     $('#earth').textContent = `Terra a ${dist(e)}`;

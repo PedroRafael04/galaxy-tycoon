@@ -5,6 +5,9 @@ import { COMPASS, GROUPS } from '../universe/atlas.js';
 import { dist, esc, money, num } from '../core/format.js';
 import { STAR_GROUPS, starCompass } from '../stellar/famous.js';
 import { describeStar, starMag } from '../stellar/star.js';
+import { GROUPS_NEB } from '../data/nebulae.js';
+import { nebulaCompass, TYPES } from '../nebula/catalog.js';
+import { describeNebula } from '../nebula/describe.js';
 
 const $ = (s) => document.querySelector(s);
 const FILTERS = {
@@ -20,7 +23,12 @@ const STAR_FILTERS = { all: ['Todos os grupos', () => true], ...Object.fromEntri
   flag: ['Na bandeira do Brasil', (e) => e.g.uf], naked: ['Visíveis a olho nu da Terra', (e) => e.d.magEarth < 6], sunlike: ['Parecidas com o Sol', (e) => e.g.s.kind === 'ms' && e.d.T > 5300 && e.d.T < 6100] };
 Object.assign(SORT, { sgroup: ['Por grupo', () => 0], snear: ['Mais próximas', (a, b) => a.ly - b.ly], sbright: ['Mais brilhantes vistas da Terra', (a, b) => a.d.magEarth - b.d.magEarth], slum: ['Mais luminosas', (a, b) => b.d.L - a.d.L],
   ssize: ['Maior raio', (a, b) => b.d.radius - a.d.radius], smass: ['Maior massa', (a, b) => b.d.mass - a.d.mass], shot: ['Mais quentes', (a, b) => b.d.T - a.d.T], sold: ['Mais antigas', (a, b) => b.d.age - a.d.age] });
+const kinds = (t) => (e) => e.g.type === t;
+const NEB_FILTERS = { here: ['Perto de você, nesta galáxia', () => true, () => true], ...Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [`here-${k}`, [`Perto de você: ${v.many}`, () => true, (t) => t === k]])),
+  all: ['Todas as reais', () => true], ...Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [k, [`Reais: ${v.many}`, kinds(k)]])) };
+Object.assign(SORT, { ngroup: ['Por grupo', () => 0], nnear: ['Mais próximas', (a, b) => a.ly - b.ly], nsize: ['Maiores', (a, b) => b.d.diameter - a.d.diameter], nyoung: ['Mais jovens', (a, b) => a.d.age - b.d.age], nearth: ['Mais próximas da Terra', (a, b) => a.d.fromEarth - b.d.fromEarth] });
 const MODES = {
+  nebulae: { title: 'Bússola Cósmica', sorts: ['ngroup', 'nnear', 'nearth', 'nsize', 'nyoung'], filters: NEB_FILTERS },
   stars: { title: 'Bússola Cósmica', sorts: ['sgroup', 'snear', 'sbright', 'slum', 'ssize', 'smass', 'shot', 'sold'], filters: STAR_FILTERS },
   compass: { title: 'Bússola Cósmica', sorts: ['atlas', 'near', 'size', 'hole', 'rich', 'cheap'], filters: GROUP_FILTERS },
   radar: { title: 'Radar', sorts: ['near', 'cheap', 'rich', 'hole'], filters: FILTERS },
@@ -49,22 +57,23 @@ export class Drawer {
   }
 
   open(mode) {
-    const same = this.mode === mode || (mode === 'compass' && this.mode === 'stars');
-    if (!same && mode === 'compass') { this.set = this.act.current() ? 'stars' : this.set; mode = this.set; } // dentro de uma galáxia, a bússola abre nas estrelas
+    const same = this.mode === mode || (mode === 'compass' && ['stars', 'nebulae'].includes(this.mode));
+    if (!same && mode === 'compass') { this.set = this.act.current() && this.set === 'compass' ? 'stars' : this.set; mode = this.set; } // dentro de uma galáxia, a bússola abre nas estrelas
     this.show(same ? null : mode);
   }
 
   show(mode) {
     this.mode = mode; this.el.hidden = !mode;
-    for (const m of ['compass', 'radar', 'catalog']) $(`#b-${m}`).setAttribute('aria-pressed', mode === m || (m === 'compass' && mode === 'stars'));
+    for (const m of ['compass', 'radar', 'catalog']) $(`#b-${m}`).setAttribute('aria-pressed', mode === m || (m === 'compass' && ['stars', 'nebulae'].includes(mode)));
     if (!mode) return;
-    this.act.opened?.(); $('#w-swap').hidden = mode !== 'compass' && mode !== 'stars';
+    this.act.opened?.(); $('#w-swap').hidden = !['compass', 'stars', 'nebulae'].includes(mode);
     for (const b of $('#w-swap').children) b.setAttribute('aria-pressed', b.dataset.set === mode);
     const m = MODES[mode];
     $('#w-title').textContent = m.title; $('#w-scan').hidden = mode !== 'radar'; $('#w-search').value = '';
-    $('#w-search').placeholder = mode === 'compass' ? 'Andrômeda, M87, TON 618…' : mode === 'stars' ? 'Nome, código ou número' : 'Nome ou classe';
+    $('#w-search').placeholder = mode === 'compass' ? 'Andrômeda, M87, TON 618…' : mode === 'nebulae' ? 'Órion, M57, supernova…' : mode === 'stars' ? 'Nome, código ou número' : 'Nome ou classe';
     $('#w-filter').innerHTML = Object.entries(m.filters).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('');
     $('#w-sort').innerHTML = m.sorts.map((k) => `<option value="${k}">${SORT[k][0]}</option>`).join('');
+    if (mode === 'nebulae') { const cur = this.act.current(), real = !cur || nebulaCompass().some((n) => n.g === cur); $('#w-filter').value = real ? 'all' : 'here'; }
     if (mode === 'radar') this.scan();
     this.render(); $('#w-list').scrollTop = 0;
   }
@@ -81,6 +90,7 @@ export class Drawer {
 
   render() {
     if (this.mode === 'stars') return this.renderStars();
+    if (this.mode === 'nebulae') return this.renderNebulae();
     const { mode, game } = this, q = fold($('#w-search').value.trim()), all = this.entries(), total = all.length, sort = $('#w-sort').value;
     const ok = MODES[mode].filters[$('#w-filter').value][1];
     const list = all.filter((e) => ok(e, game) && (!q || fold(`${e.name} ${e.d.code} ${e.d.alias} ${e.d.hubble} ${e.d.family} ${e.d.con ?? ''}`).includes(q))).sort((a, b) => (q ? famous(b) - famous(a) : 0) || SORT[sort][1](a, b)).slice(0, mode === 'compass' ? 400 : 80);
@@ -113,10 +123,26 @@ export class Drawer {
     this.queue.clear(); this.watch.disconnect(); for (const c of $('#w-list').querySelectorAll('[data-thumb]')) this.watch.observe(c);
   }
 
+  renderNebulae() {
+    const raw = $('#w-search').value.trim(), q = fold(raw), sort = $('#w-sort').value, [, ok, here] = NEB_FILTERS[$('#w-filter').value], host = this.act.current() ?? galaxyById('0.0.0.0.0'), entry = (g) => { const d = describeNebula(g); return { g, d, name: d.name, group: g.group, ly: this.act.distance(g) }; };
+    const found = this.act.nebulae(host, here); this.host = host; this.waiting = !found; let list;
+    const text = (e) => fold(`${e.name} ${e.d.alias} ${e.d.kind} ${e.d.con} ${e.d.sn ? `supernova ${e.d.sn}` : ''}`);
+    if (here && !q) list = (found?.list ?? []).map(entry);
+    else { list = nebulaCompass().map(entry).filter((e) => (q || ok(e)) && (!q || text(e).includes(q))); if (q) list.unshift(...this.act.nebulaByCode(host, raw).map(entry)); }
+    list.sort((a, b) => (q ? fold(b.name).startsWith(q) - fold(a.name).startsWith(q) : 0) || SORT[here && sort === 'ngroup' ? 'nnear' : sort][1](a, b));
+    const c = found?.counts; $('#w-sum').textContent = `${nebulaCompass().length} objetos reais no banco.${c ? ` ${describe(host).name} tem ${num(c.total + nebulaCompass().filter((n) => n.g === host).length, 0)} ao todo: ${num(c.hii, 0)} berçários, ${num(c.pn, 0)} planetárias, ${num(c.snr, 0)} restos de supernova e ${num(c.sn, 0)} ${c.sn === 1 ? 'supernova' : 'supernovas'} entre as geradas.` : ' Mapeando esta galáxia…'}`;
+    let group = null;
+    $('#w-list').innerHTML = list.map(({ g, d, ly, name, group: own }) => `${sort === 'ngroup' && !q && !here && own !== group ? `<li class="group">${GROUPS_NEB[group = own]}</li>` : ''}<li><button class="card" data-id="${g.id}" data-act="select"><canvas width="96" height="96" data-thumb="${g.id}"></canvas>
+      <span><b>${esc(name)}</b><small>${esc(d.kind)}${d.sn ? `, tipo ${esc(d.sn)}` : ''}</small><small>a ${dist(ly)}</small><em>${dist(d.diameter)} de diâmetro</em></span></button>
+      <button class="go" data-id="${g.id}" data-act="visit">Viajar</button></li>`).join('') || `<li class="none">${this.waiting ? 'Mapeando as nebulosas desta galáxia…' : here && !q ? 'Nenhuma deste tipo nesta galáxia.' : 'Nenhuma nebulosa com esse nome. Tente o apelido, o número de catálogo, como M42 ou NGC 7293, ou o código de uma nebulosa desta galáxia.'}</li>`;
+    this.queue.clear(); this.watch.disconnect(); for (const x of $('#w-list').querySelectorAll('[data-thumb]')) this.watch.observe(x);
+  }
+
   /** Pinta uma miniatura por quadro para não travar a cena. */
   tick() {
     if (!this.mode) return;
     if (this.mode === 'stars' && this.act.current() && this.act.current() !== this.host) this.render(); // entrou em outra galáxia: a busca por número passa a valer nela
+    if (this.mode === 'nebulae' && (this.waiting || (this.act.current() && this.act.current() !== this.host))) this.render();
     const c = this.queue.values().next().value; if (!c) return;
     this.queue.delete(c); const g = this.byId(c.dataset.thumb); if (g && c.isConnected) this.act.thumb(g, c);
   }
