@@ -143,3 +143,24 @@ test('shaders não elevam a potência uma base que pode ser negativa, o que deix
     if (/^(bake|vol|nuc|body)Frag$/.test(name)) assert.match(src, /gl_FragColor=safe\(/, name);
   }
 });
+
+import { CATALOGS, Codes } from '../js/stellar/names.js';
+test('o código da estrela é único e reversível, do menor ao maior censo', () => {
+  for (const count of [1, 2, 1562, 10000, 10001, 50000]) {
+    const c = new Codes(7, 16, count), seen = new Set();
+    for (let n = 16; n < 16 + count; n++) { const s = c.encode(n); seen.add(s); assert.equal(c.decode(s), n); }
+    assert.equal(seen.size, count);
+  }
+  for (const count of [4840000, 4840001, 2e11, 1e14, 9e15]) { const c = new Codes(99, 1, count); for (let i = 0; i <= 500; i++) { const n = 1 + Math.floor((count - 1) * i / 500); assert.equal(c.decode(c.encode(n)), n); } }
+});
+test('a designação leva à estrela, e a sigla combina com o tipo', () => {
+  for (const id of ['0.0.0.0.0', '@m31', '@segue1', '@ic1101']) {
+    const c = censusOf(galaxyById(id));
+    for (const f of [0.02, 0.4, 0.8, 1]) {
+      const s = c.byNumber(Math.max(c.real.length + 1, Math.floor(c.total * f))), { name } = describeStar(s);
+      assert.match(name, /^[A-Z]{2,3} ([A-Z]{2})?\d{4}(-[A-Z0-9]+)?$/); assert.ok(name.split(' ')[0] in CATALOGS);
+      assert.equal(c.byCode(name), s); assert.equal(c.byCode(name.toLowerCase().replace('-', '')), s); assert.equal(c.byCode('XX ' + s.tag), null);
+    }
+  }
+  for (const junk of ['', 'sirius', 'HD 48915', 'KQ', '−']) assert.equal(censusOf(galaxyById('0.0.0.0.0')).byCode(junk), null);
+});

@@ -21,7 +21,7 @@ export const STAR_TABS = {
   star(s) {
     const d = describeStar(s), ns = s.s.kind === 'ns', tiny = d.km < 3e4;
     return `<p class="note">${esc(s.note ?? d.about)}</p>` + row(d, [
-      ['Classe espectral', esc(d.cls)], ['Fase', d.stage], s.alias && ['Outros nomes', esc(s.alias)], s.uf && ['Na bandeira do Brasil', esc(s.uf)],
+      ['Classe espectral', esc(d.cls)], ['Fase', d.stage], s.alias && ['Outros nomes', esc(s.alias)], d.catalog && ['Catálogo', d.catalog], s.uf && ['Na bandeira do Brasil', esc(s.uf)],
       ['Massa', `${fit(d.mass)} ${M}`, 'M'], ['Raio', ns ? `${num(d.km, 1)} km` : tiny ? `${num(d.km, 0)} km` : `${fit(d.radius)} ${R}`, 'R'], !ns && ['Diâmetro', bigOf(d.km * 2, 'km'), 'R'],
       ['Temperatura da superfície', d.T >= 1e5 ? bigOf(d.T, 'K') : `${num(Math.round(d.T / 10) * 10, 0)} K`, 'T'], ['Cor', `<i class="swatch" style="background:${css(d.color)}"></i>${d.hue}`], ['Luminosidade', `${fit(d.L)} ${L}`, 'L'],
       ['Idade', years(d.age), 'age'], ['Rotação', rot(d.rotation)], d.oblate > 0.02 && ['Achatamento nos polos', `${num(d.oblate * 100, 0)}%`],

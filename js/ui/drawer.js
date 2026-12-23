@@ -62,7 +62,7 @@ export class Drawer {
     for (const b of $('#w-swap').children) b.setAttribute('aria-pressed', b.dataset.set === mode);
     const m = MODES[mode];
     $('#w-title').textContent = m.title; $('#w-scan').hidden = mode !== 'radar'; $('#w-search').value = '';
-    $('#w-search').placeholder = mode === 'compass' ? 'Andrômeda, M87, TON 618…' : mode === 'stars' ? 'Sírio, Betelgeuse ou o número de uma estrela' : 'Nome ou classe';
+    $('#w-search').placeholder = mode === 'compass' ? 'Andrômeda, M87, TON 618…' : mode === 'stars' ? 'Nome, código ou número' : 'Nome ou classe';
     $('#w-filter').innerHTML = Object.entries(m.filters).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('');
     $('#w-sort').innerHTML = m.sorts.map((k) => `<option value="${k}">${SORT[k][0]}</option>`).join('');
     if (mode === 'radar') this.scan();
@@ -103,12 +103,13 @@ export class Drawer {
     const raw = $('#w-search').value.trim(), q = fold(raw), all = this.entries(), sort = $('#w-sort').value, ok = STAR_FILTERS[$('#w-filter').value][1], host = this.act.current() ?? galaxyById('0.0.0.0.0'), total = describe(host).starCount;
     const text = (e) => fold(`${e.name} ${e.g.alias} ${e.d.cls} ${e.d.title} ${e.g.con} ${e.g.uf ?? ''}`), list = all.filter((e) => ok(e) && (!q || text(e).includes(q))).sort((a, b) => (q ? fold(b.name).startsWith(q) - fold(a.name).startsWith(q) : 0) || SORT[sort][1](a, b));
     const n = /^[\d.\s]+$/.test(raw) ? +raw.replace(/\D/g, '') : 0; // um número leva direto à estrela correspondente da galáxia atual
-    if (n >= 1 && n <= total) { const g = this.act.byNumber(host, n), d = describeStar(g); list.unshift({ g, d, name: d.name, ly: this.act.distance(g), exact: true }); }
-    $('#w-sum').textContent = `${all.length} estrelas reais, no lugar certo do céu. Digite um número de 1 a ${num(total, 0)} para achar qualquer estrela desta galáxia: ${describe(host).name}.`;
+    const hit = n >= 1 && n <= total ? this.act.byNumber(host, n) : raw && this.act.byCode(host, raw);
+    if (hit) { const g = hit, d = describeStar(g); list.unshift({ g, d, name: d.name, ly: this.act.distance(g), exact: true }); }
+    $('#w-sum').textContent = `${all.length} estrelas reais, no lugar certo do céu. Para achar qualquer outra de ${describe(host).name}, digite o código dela ou um número de 1 a ${num(total, 0)}.`;
     this.host = host; let group = null;
     $('#w-list').innerHTML = list.map(({ g, d, ly, name, group: own, exact }) => `${sort === 'sgroup' && !q && own !== group ? `<li class="group">${STAR_GROUPS[group = own]}</li>` : ''}<li><button class="card" data-id="${g.id}" data-act="select"><canvas width="96" height="96" data-thumb="${g.id}"></canvas>
       <span><b>${esc(name)}</b><small>${esc(d.title)} ${esc(d.cls)}</small><small>a ${dist(ly)}</small><em>${exact ? `nº ${num(g.number, 0)} de ${num(total, 0)}` : g.uf ? `Bandeira: ${esc(g.uf)}` : g.con ? esc(g.con) : ''}</em></span></button>
-      <button class="go" data-id="${g.id}" data-act="visit">Viajar</button></li>`).join('') || '<li class="none">Nenhuma estrela real com esse nome no banco. Tente outro nome, a constelação ou um número de catálogo, como HD 48915.</li>';
+      <button class="go" data-id="${g.id}" data-act="visit">Viajar</button></li>`).join('') || '<li class="none">Nenhuma estrela real com esse nome no banco. Tente outro nome, a constelação ou um número de catálogo, como HD 48915. Códigos de estrelas geradas valem só na galáxia delas.</li>';
     this.queue.clear(); this.watch.disconnect(); for (const c of $('#w-list').querySelectorAll('[data-thumb]')) this.watch.observe(c);
   }
 

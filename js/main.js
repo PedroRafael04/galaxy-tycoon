@@ -38,6 +38,7 @@ function start() {
     host(s) { act.select(s.g); },
     current: () => inside,
     byNumber: (g, n) => censusOf(g).byNumber(n),
+    byCode: (g, code) => censusOf(g).byCode(code),
     dive(g) { act.select(g); if (describe(g).bh.none) return; ship.travel(g, 'hole'); closeSmall(); },
     close() { act.select(null); },
     contract(g) { contract.open(g); },

@@ -1,6 +1,6 @@
 // Ficha técnica completa de uma estrela, calculada só quando alguém olha para ela.
 import { hash, makeRng } from '../core/rng.js';
-import { num } from '../core/format.js';
+import { catalogOf, CATALOGS } from './names.js';
 import { EARTH, relative, len } from '../universe/position.js';
 import { bolometric, lifeMS, lifeTotal, M_NS, M_WD, starColor, visible } from './evolution.js';
 
@@ -70,7 +70,7 @@ export function describeStar(st) {
   const fate = dead ? (kind === 'wd' ? 'Esfriar por trilhões de anos até virar uma anã negra' : 'Perder rotação e esfriar no escuro') : st.M0 < 0.4 ? 'Anã branca de hélio, daqui a trilhões de anos' : st.M0 < M_WD ? 'Nebulosa planetária e anã branca' : st.M0 < M_NS ? 'Supernova e estrela de nêutrons' : 'Supernova ou colapso direto em buraco negro';
   const est = new Set(st.est ?? []);
   d = {
-    name: st.name ?? `Estrela ${num(st.number, 0)}`, title: title(st), cls: classify(st), stage: KIND[kind][0], about: st.sp && kind === 'bright' ? KIND.bright[1] : KIND[kind][1], color: starColor(T, kind), hue: kind === 'carbon' ? 'vermelho-escura' : hue(T),
+    name: st.name ?? `${catalogOf(st.s)} ${st.tag}`, catalog: st.name ? null : CATALOGS[catalogOf(st.s)], title: title(st), cls: classify(st), stage: KIND[kind][0], about: st.sp && kind === 'bright' ? KIND.bright[1] : KIND[kind][1], color: starColor(T, kind), hue: kind === 'carbon' ? 'vermelho-escura' : hue(T),
     mass: m, radius: R, km: R * 695700, T, L, Mv, age: st.age, left, dead, feh: st.feh, bv: kind === 'ns' ? null : Math.max(-0.33, Math.min(5, T > 9500 ? -0.33 + 2900 / T : 7090 / (T + 0) - 0.57 + (T < 4000 ? (4000 - T) / 1800 : 0))),
     density: 1.41 * m / R ** 3, gravity: 27.94 * m / R ** 2, escape: esc, rotation, oblate, coreT: dead ? (kind === 'wd' ? 1.2e7 * (L / 1e-3) ** 0.285 : 1e8) : big ? (kind === 'rgb' ? 6e7 : 1.7e8) : kind === 'wr' ? 2.5e8 : 15.7e6 * m ** (m < 1 ? 0.5 : 0.3),
     peak, band: peak < 10 ? 'raios X' : peak < 121 ? 'ultravioleta extremo' : peak < 380 ? 'ultravioleta' : peak < 450 ? 'violeta' : peak < 495 ? 'azul' : peak < 570 ? 'verde' : peak < 590 ? 'amarelo' : peak < 620 ? 'laranja' : peak < 750 ? 'vermelho' : 'infravermelho',

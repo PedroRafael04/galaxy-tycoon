@@ -55,6 +55,15 @@ O número de estrelas declarado na ficha é exato: a Via Láctea tem 200.000.000
 
 Massa e idade seguem a função de massa de Kroupa. `evolution.js` transforma as duas em fase, luminosidade, raio e temperatura com receitas aproximadas. Buracos negros estelares não entram na conta e estrelas duplas são tratadas como estrelas separadas.
 
+## Nomes das estrelas geradas
+
+`js/stellar/names.js` dá a cada estrela uma designação como `HZS KQ4827-M7B3`:
+
+- **Sigla:** o levantamento, conforme o tipo da estrela (`RDS` anãs vermelhas, `HZS` parecidas com o Sol, `OBA` quentes, `RGC` gigantes, `SGC` supergigantes, `WD`, `WR`, `PSR` e outras). HD, TOI e Kepler ficaram de fora porque pertencem a estrelas reais.
+- **Código:** o número da estrela embaralhado por uma conta reversível. É único na galáxia, tem só o comprimento de que ela precisa e funciona na busca da Bússola Cósmica.
+
+O identificador salvo continua sendo `galáxia*número`; o nome é só apresentação.
+
 ## Estrelas reais
 
 São 615, em `js/data/stars-catalog.js` e `js/data/stars-famous.js`:

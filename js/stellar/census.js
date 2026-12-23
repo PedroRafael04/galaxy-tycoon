@@ -10,6 +10,7 @@ import { turn } from '../universe/sky.js';
 import { evolve, population, visible, starColor, YOUNG_AGE } from './evolution.js';
 import { DEPTH, lift, paintDisc, spheroid } from './density.js';
 import { realStars } from './famous.js';
+import { catalogOf, Codes } from './names.js';
 
 const SHOW = 24, LEAF = 34;          // estrelas mostradas por caixa; caixas com até LEAF mostram todas
 const CLEAR = 25, NAKED = 3.3;       // perto do Sol só valem estrelas reais: raio (anos-luz) e magnitude em que o catálogo é completo
@@ -66,6 +67,7 @@ export class Census {
     this.feh = feh; this.trees = []; let base = this.real.length;
     const add = (key, n, disc, isYoung, h) => { if (n > 0) this.trees.push({ census: this, key, n, base, disc, young: isYoung, h, pop: population(isYoung, d.age, feh), seed: hash(g.seed, 0x7ee, base % 1e9, this.trees.length), root: null }); base += n; };
     add('young', nY, true, true, v.height * 0.8); add('old', nD, true, false, v.height * 1.5); add('bulge', left - nY - nD, false, false, 0);
+    this.codes = new Codes(g.seed, this.real.length + 1, left);
     this.balls = spheroid(v); if (disc && !v.plummer) this.balls.push([0.012, 0.5]);
     this.job = disc ? paintDisc(g, v) : null;
   }
@@ -146,7 +148,7 @@ export class Census {
   /** Objeto-estrela da posição i de uma caixa. */
   star(node, i) {
     const s = this.fill(node), number = node.base + i + 1, id = `${this.g.id}*${number}`; let st = pool.get(id);
-    if (!st) { const [M0, age, feh, k] = s.gen.subarray(i * 4, i * 4 + 4); st = { star: true, id, number, g: this.g, seed: hash(node.seed, i, 0x57a2), pos: offset(this.g.pos, s.pos.subarray(i * 3, i * 3 + 3)), rel: [...s.pos.subarray(i * 3, i * 3 + 3)], M0, age, feh, tree: node.tree.key, s: evolve(M0, age, this.feh, k) }; remember(id, st); }
+    if (!st) { const [M0, age, feh, k] = s.gen.subarray(i * 4, i * 4 + 4); st = { star: true, id, number, tag: this.codes.encode(number), g: this.g, seed: hash(node.seed, i, 0x57a2), pos: offset(this.g.pos, s.pos.subarray(i * 3, i * 3 + 3)), rel: [...s.pos.subarray(i * 3, i * 3 + 3)], M0, age, feh, tree: node.tree.key, s: evolve(M0, age, this.feh, k) }; remember(id, st); }
     return st;
   }
 
@@ -157,6 +159,13 @@ export class Census {
     this.prepare(); let node = this.trees.find((t) => n <= t.base + t.n).root; const i = n - 1;
     while (i >= node.base + node.k) node = this.split(node).find((c) => i < c.base + c.n);
     return this.star(node, i - node.base);
+  }
+
+  /** A estrela com esta designação, com ou sem a sigla: "HZS KQ4827-M7B3" ou "kq4827m7b3". */
+  byCode(text) {
+    const [, sigla, code] = /^\s*(?:([a-z]{2,3})\s+)?(\S.*?)\s*$/i.exec(text) ?? []; if (!code) return null;
+    const n = this.codes.decode(code), s = n && this.byNumber(n);
+    return s && (!sigla || catalogOf(s.s) === sigla.toUpperCase()) ? s : null;
   }
 
   /**
