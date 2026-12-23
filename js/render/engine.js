@@ -10,8 +10,9 @@ import { Galaxies } from './galaxies.js';
 import { Nucleus } from './nucleus.js';
 import { StarField, insideness } from './stars.js';
 import { censusOf } from '../stellar/census.js';
-import { StarBodies } from './star-body.js';
+import { StarBodies, starRadius } from './star-body.js';
 import { Nebulae } from './nebulae.js';
+import { Planets } from './planets.js';
 import { STRETCH, Warp } from './warp.js';
 
 export class Engine {
@@ -27,6 +28,7 @@ export class Engine {
     this.nebulae = new Nebulae(this.renderer, this.scene);
     this.nucleus = new Nucleus(this.scene);
     this.bodies = new StarBodies(this.scene);
+    this.planets = new Planets(this.renderer, this.scene);
     this.light = 1; this.star = null; // luz: a exposição cai quando uma estrela enche a tela
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
@@ -54,7 +56,7 @@ export class Engine {
   adapt(dt) {
     if (dt > 0.2) return;
     if (dt > 1 / 38) { this.slow += dt; this.calm = 0; } else { this.slow = Math.max(0, this.slow - dt * 2); this.calm += dt < 1 / 55 ? dt : 0; }
-    if (this.slow > 0.9 && this.scale > 0.45) { this.scale *= 0.82; this.slow = 0; this.nebulae.quality = Math.max(0.35, this.nebulae.quality * 0.75); this.stars.budget = Math.max(16000, this.stars.budget * 0.75); this.failed = this.scale; this.resize(); }
+    if (this.slow > 0.9 && this.scale > 0.45) { this.scale *= 0.82; this.slow = 0; this.nebulae.quality = Math.max(0.35, this.nebulae.quality * 0.75); this.stars.budget = Math.max(16000, this.stars.budget * 0.75); this.planets.quality = Math.max(0.3, this.planets.quality * 0.75); this.failed = this.scale; this.resize(); }
     else if (this.calm > 12 && this.scale < 1) { this.scale = Math.min(1, this.scale * 1.15); this.calm = 0; this.resize(); }
   }
 
@@ -75,11 +77,15 @@ export class Engine {
     const inside = this.inside = first ? insideness(first.d, first.g.R) : 0;
     this.stars.update(inside ? first.g : null, first?.rel.map((x) => -x), { px, dpr: this.dpr, dt, fade: inside, light: this.light });
     const see = (s) => { const rel = ship.vectorTo(s); return { s, rel, d: Math.hypot(rel[0], rel[1], rel[2]) }; };
-    const wanted = new Set(inside ? this.stars.largest() : []); if (chosen?.star) wanted.add(chosen);
+    const wanted = new Set(inside ? this.stars.largest() : []); if (chosen?.star === true) wanted.add(chosen);
+    this.star = inside && this.stars.near.length ? this.nearestStar(see) : null;
+    // Sistema estelar: o da estrela mais próxima, ou o do corpo escolhido quando a nave já está chegando nele
+    const target = ship.trip?.g?.body ? ship.trip.g : chosen?.body ? chosen : null, aim = target && see(target.star), host = this.host = inside ? (aim && !(this.star && this.star.d < aim.d) ? { ...aim, R: starRadius(aim.s) } : this.star) : null; if (host) wanted.add(host.s);
     const size = (e) => e.s.s.R / e.d, bodies = [...wanted].map(see).sort((a, b) => size(b) - size(a)).slice(0, 2);
     const big = this.bodies.update(bodies, cam, { px, time }) / (this.h * this.dpr * 0.5);
-    this.light += ((1 / (1 + 2.6 * Math.min(1.5, big))) - this.light) * Math.min(1, dt * 4);
-    this.star = inside && this.stars.near.length ? this.nearestStar(see) : null;
+    const worlds = this.planets.update(host, cam, { px, dpr: this.dpr, dt, time, light: this.light, ref: this.stars.mat.uniforms.uRef.value, selected: chosen?.body ? chosen : null, trip: !!ship.trip });
+    const stack = [...this.bodies.pool.filter((b) => b.mesh.visible), ...worlds].sort((a, b) => b.d - a.d); stack.forEach((e, i) => { e.mesh.renderOrder = 1100 + i; }); // o mais distante é pintado antes
+    this.light += ((1 / (1 + 2.6 * Math.min(1.5, big) + 0.7 * Math.min(1, this.planets.size / (this.h * this.dpr * 0.5)))) - this.light) * Math.min(1, dt * 4);
     this.nebulae.update(inside ? first.g : null, first?.rel.map((x) => -x), (n) => ship.vectorTo(n), chosen?.neb ? chosen : null, cam, { px, dpr: this.dpr, dt, time, fade: inside, light: this.light, ref: this.stars.mat.uniforms.uRef.value, w: this.w, h: this.h });
     const nucleus = this.nucleus.update(first, cam, { px, time });
     this.galaxies.update(near, { px, dpr: this.dpr, dt, time, nucleus, inside, light: this.light });
