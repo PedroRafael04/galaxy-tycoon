@@ -119,7 +119,7 @@ export function describe(g) {
   const baryons = stars + gas + dust;
   const haloGuess = stars * 22 * 10 ** (Math.abs(g.logM - 10.6) * 0.42) * Math.exp(rng.gauss() * 0.15);
   const halo = r.total ? r.total - baryons : haloGuess, total = baryons + halo;
-  const starCount = r.stars ?? stars / { E: 0.36, S0: 0.38, S: 0.42, SB: 0.42, R: 0.44, Irr: 0.4 }[f];
+  const starCount = Math.max(1, Math.round(r.stars ?? stars / { E: 0.36, S0: 0.38, S: 0.42, SB: 0.42, R: 0.44, Irr: 0.4 }[f]));
   const ageGuess = f === 'E' || f === 'S0' ? rng.range(11.2, 13.5) : f === 'Irr' ? rng.range(2.5, 12) : rng.range(8, 13.4), age = r.age ?? ageGuess;
   const sfrGuess = (f === 'E' ? 0.002 : f === 'S0' ? 0.05 : 1) * 0.6 * (gas / 1e9) ** 0.85 * Math.exp(rng.gauss() * 0.5), sfr = r.sfr ?? sfrGuess;
   const ml = f === 'E' ? 3.6 : f === 'S0' ? 2.9 : f === 'Irr' ? 0.8 : 2.4 - 1.1 * stage;

@@ -12,10 +12,13 @@ export const GROUPS = {
   mw: 'Via Láctea e satélites', m31: 'Andrômeda, Triângulo e satélites', lg: 'Grupo Local: isoladas e periferia', near: 'Galáxias célebres',
   giant: 'Gigantes', bh: 'Buracos negros extremos e quasares', edge: 'Fronteira do universo',
 };
-const CON = { And: 'Andrômeda', Ant: 'Máquina Pneumática', Aqr: 'Aquário', Boo: 'Boieiro', Cam: 'Girafa', Car: 'Quilha', Cas: 'Cassiopeia', Cen: 'Centauro', Cep: 'Cefeu', Cet: 'Baleia', Cnc: 'Câncer', Col: 'Pomba',
+export const CON = { And: 'Andrômeda', Ant: 'Máquina Pneumática', Aqr: 'Aquário', Boo: 'Boieiro', Cam: 'Girafa', Car: 'Quilha', Cas: 'Cassiopeia', Cen: 'Centauro', Cep: 'Cefeu', Cet: 'Baleia', Cnc: 'Câncer', Col: 'Pomba',
   Com: 'Cabeleira de Berenice', Crt: 'Taça', CVn: 'Cães de Caça', Cyg: 'Cisne', Dor: 'Dourado', Dra: 'Dragão', Eri: 'Erídano', For: 'Fornalha', Gru: 'Grou', Her: 'Hércules', Hor: 'Relógio', Hya: 'Hidra', Hyi: 'Hidra Macho',
   Lac: 'Lagarto', Leo: 'Leão', LMi: 'Leão Menor', Lyn: 'Lince', Oct: 'Oitante', Pav: 'Pavão', Peg: 'Pégaso', Per: 'Perseu', Phe: 'Fênix', Pic: 'Pintor', PsA: 'Peixe Austral', Psc: 'Peixes', Ret: 'Retículo', Scl: 'Escultor',
-  Ser: 'Serpente', Sex: 'Sextante', Sgr: 'Sagitário', Tri: 'Triângulo', Tuc: 'Tucano', UMa: 'Ursa Maior', UMi: 'Ursa Menor', Vir: 'Virgem', Ari: 'Áries', Ind: 'Índio' };
+  Ser: 'Serpente', Sex: 'Sextante', Sgr: 'Sagitário', Tri: 'Triângulo', Tuc: 'Tucano', UMa: 'Ursa Maior', UMi: 'Ursa Menor', Vir: 'Virgem', Ari: 'Áries', Ind: 'Índio',
+  Aps: 'Ave-do-Paraíso', Aql: 'Águia', Ara: 'Altar', Aur: 'Cocheiro', Cae: 'Buril', Cap: 'Capricórnio', Cha: 'Camaleão', Cir: 'Compasso', CMa: 'Cão Maior', CMi: 'Cão Menor', CrA: 'Coroa Austral', CrB: 'Coroa Boreal', Cru: 'Cruzeiro do Sul',
+  Crv: 'Corvo', Del: 'Delfim', Equ: 'Cavalo Menor', Gem: 'Gêmeos', Lep: 'Lebre', Lib: 'Balança', Lup: 'Lobo', Lyr: 'Lira', Men: 'Mesa', Mic: 'Microscópio', Mon: 'Unicórnio', Mus: 'Mosca', Nor: 'Esquadro', Oph: 'Ofiúco', Ori: 'Órion',
+  Pup: 'Popa', Pyx: 'Bússola', Sco: 'Escorpião', Sct: 'Escudo', Sge: 'Flecha', Tau: 'Touro', Tel: 'Telescópio', TrA: 'Triângulo Austral', Vel: 'Vela', Vol: 'Peixe Voador', Vul: 'Raposa' };
 
 const RAD = Math.PI / 180, LY_PER_PC = 3.26156;
 /** Orienta a galáxia para que, vista da Terra, tenha a inclinação e o ângulo de posição observados. */

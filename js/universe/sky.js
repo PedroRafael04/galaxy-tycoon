@@ -23,3 +23,9 @@ export function frame(x, z) {
   }
   return q;
 }
+
+/** Gira o vetor v pelo quaternion q. */
+export function turn([x, y, z, w], v) {
+  const a = 2 * (y * v[2] - z * v[1]), b = 2 * (z * v[0] - x * v[2]), c = 2 * (x * v[1] - y * v[0]);
+  return [v[0] + w * a + y * c - z * b, v[1] + w * b + z * a - x * c, v[2] + w * c + x * b - y * a];
+}

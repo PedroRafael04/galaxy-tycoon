@@ -83,3 +83,54 @@ test('redefinir progresso zera saldo e propriedades, preservando nome e posiçã
   assert.ok(game.hasProgress); game.resetProgress();
   assert.ok(!game.hasProgress && game.owned.length === 0 && game.data.owner === 'Teste' && game.data.ship.x === 1);
 });
+
+// ---- Estrelas ----
+import { Census, starById, censusOf } from '../js/stellar/census.js';
+import { starCompass, realStars } from '../js/stellar/famous.js';
+import { describeStar, starMag } from '../js/stellar/star.js';
+import { evolve } from '../js/stellar/evolution.js';
+
+const conta = (c, node) => c.split(node).reduce((s, k) => s + k.n, node.k);
+test('o censo tem exatamente o número de estrelas da ficha', () => {
+  for (const g of [...sample.slice(0, 60), ...['0.0.0.0.0', '@m31', '@m87', '@lmc', '@segue1'].map(galaxyById)]) {
+    const c = new Census(g); assert.ok(Number.isInteger(c.total));
+    assert.equal(c.real.length + c.trees.reduce((s, t) => s + t.n, 0), describe(g).starCount);
+  }
+});
+test('nenhuma estrela se perde na divisão das caixas, e a galáxia pequena é enumerada por inteiro', () => {
+  const big = new Census(galaxyById('0.0.0.0.0')); big.prepare();
+  for (const t of big.trees) { let n = t.root; for (let i = 0; i < 9; i++) { assert.equal(conta(big, n), n.n); n = big.split(n).sort((a, b) => b.n - a.n)[0]; if (!n) break; } }
+  const c = new Census(galaxyById('@segue1')), r = (c.prepare(), c.look([0, 0, 0], Infinity, Infinity));
+  const numbers = r.nodes.flatMap((n) => Array.from({ length: n.k }, (_, i) => n.base + i + 1)).sort((a, b) => a - b);
+  assert.ok(r.all); assert.equal(numbers.length, c.total); numbers.forEach((n, i) => assert.equal(n, i + 1));
+});
+test('cada número leva sempre à mesma estrela', () => {
+  for (const id of ['0.0.0.0.0', '@m31', '@m104']) {
+    const g = galaxyById(id), a = new Census(g), b = new Census(g), N = a.total;
+    for (const n of [1, 700, Math.floor(N / 3), Math.floor(N * 0.77), N]) {
+      const s = a.byNumber(n), t = b.byNumber(n); assert.deepEqual([s.id, s.pos, s.s], [t.id, t.pos, t.s]);
+      assert.equal(s.number, n); assert.equal(starById(s.id, galaxyById).id, s.id);
+      assert.ok(len(s.rel) < g.R * 2.5);
+    }
+    assert.equal(a.byNumber(N + 1), null); assert.equal(a.byNumber(0), null);
+  }
+});
+test('o modelo reproduz o Sol', () => {
+  const s = evolve(1, 4.57); assert.ok(Math.abs(s.L - 1) < 0.05 && Math.abs(s.R - 1) < 0.05 && Math.abs(s.T - 5772) < 60);
+});
+test('estrelas reais: ficha válida, nomes únicos, brilho e distância coerentes, 27 na bandeira', () => {
+  const all = starCompass(); assert.equal(new Set(all.map((s) => s.id)).size, all.length); assert.ok(all.length > 600);
+  assert.equal(all.filter((s) => s.uf).length, 27);
+  for (const s of all) {
+    const d = describeStar(s);
+    for (const v of [d.mass, d.radius, d.T, d.L, d.Mv, d.age, d.gravity, d.escape, d.rotation]) assert.ok(Number.isFinite(v) && (v > 0 || v === d.Mv), s.name);
+    if (s.mag != null && s.mag < 3) assert.ok(Math.abs(starMag(d, d.fromEarth) - s.mag) < 0.05, s.name);
+    assert.ok(Math.abs(d.chem.surface.reduce((a, x) => a + x[1], 0) - 1) < 0.05, s.name);
+  }
+  assert.ok(len(relative(all.find((s) => s.name === 'Sol').pos, EARTH)) === 0);
+});
+test('a vizinhança do Sol só tem estrelas reais', () => {
+  const c = censusOf(galaxyById('0.0.0.0.0')); c.prepare(); const r = c.look(c.home, 40000, Infinity);
+  for (const n of r.nodes) for (let i = 0; i < n.k; i++) assert.ok(Math.hypot(...[0, 1, 2].map((k) => n.stars.pos[i * 3 + k] - c.home[k])) >= 24.9);
+  assert.ok(realStars(galaxyById('0.0.0.0.0')).filter((s) => s.ly < 20).length >= 90);
+});
