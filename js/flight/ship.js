@@ -11,7 +11,7 @@ const lookAt = (dir, up) => new THREE.Quaternion().setFromRotationMatrix(new THR
 export const HORIZON_STOP = 2; // raios de Schwarzschild: o mais perto que a nave chega
 const STAR_STOP = 1.25;       // raios da estrela: a nave não encosta na superfície
 /** Distância mínima segura do centro de uma galáxia ou de uma estrela. */
-const floorOf = (o) => (o.star ? starRadius(o) * STAR_STOP : describe(o).bh.rs * HORIZON_STOP);
+const floorOf = (o) => (o.neb ? o.R * 0.05 : o.star ? starRadius(o) * STAR_STOP : describe(o).bh.rs * HORIZON_STOP);
 const TELE = 1.9; // objetos reais são vistos de mais longe e com zoom, sem a distorção de perspectiva de uma foto de perto
 
 export class Ship {
@@ -59,6 +59,16 @@ export class Ship {
     const d1 = R * narrow * ({ ns: 13, wr: 9, lbv: 7, wd: 5.5 }[s.s.kind] ?? 4.6);
     this.focus = s.g;
     this.trip = { z0: this.zoom, z1: 1, g: s, view: 'star', from, to, l0: Math.log(d0), l1: Math.log(d1), q0: this.quat.clone(), up: axis.multiplyScalar(side), t: 0, time: Math.min(9, 2.6 + 0.5 * Math.abs(Math.log10(d0 / d1))) };
+  }
+
+  /** Viagem automática até uma nebulosa. As reais são mostradas como a Terra as vê, com o norte para cima. */
+  travelNebula(n) {
+    this.reanchor(n.pos); this.vel.set(0, 0, 0);
+    const d0 = Math.max(len(this.off), n.R * 0.02), from = V(this.off).normalize(), narrow = innerWidth < innerHeight ? 1.8 : 1; if (!from.lengthSq()) from.set(0, 0, 1);
+    const d1 = n.R * 2.35 * narrow, to = n.view ? V(n.view.dir) : from.clone(), up = n.view ? V(n.view.up) : new THREE.Vector3(0, 1, 0).applyQuaternion(this.quat);
+    if (Math.abs(up.dot(to)) > 0.95) up.set(1, 0, 0).cross(to).normalize();
+    this.focus = n.g;
+    this.trip = { z0: this.zoom, z1: 1, g: n, view: 'nebula', from, to, l0: Math.log(d0), l1: Math.log(d1), q0: this.quat.clone(), up, t: 0, time: Math.min(9, 2.6 + 0.5 * Math.abs(Math.log10(d0 / d1))) };
   }
 
   /** Viagem automática: a distância cai em escala logarítmica, então todo trecho tem ritmo parecido. */

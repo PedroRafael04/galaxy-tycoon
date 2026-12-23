@@ -10,6 +10,7 @@ import { Nucleus } from './nucleus.js';
 import { StarField, insideness } from './stars.js';
 import { censusOf } from '../stellar/census.js';
 import { StarBodies } from './star-body.js';
+import { Nebulae } from './nebulae.js';
 
 export class Engine {
   constructor(canvas) {
@@ -21,6 +22,7 @@ export class Engine {
     this.field = new Field(this.scene);
     this.galaxies = new Galaxies(this.renderer, this.scene);
     this.stars = new StarField(this.scene);
+    this.nebulae = new Nebulae(this.renderer, this.scene);
     this.nucleus = new Nucleus(this.scene);
     this.bodies = new StarBodies(this.scene);
     this.light = 1; this.star = null; // luz: a exposição cai quando uma estrela enche a tela
@@ -49,7 +51,7 @@ export class Engine {
   adapt(dt) {
     if (dt > 0.2) return;
     if (dt > 1 / 38) { this.slow += dt; this.calm = 0; } else { this.slow = Math.max(0, this.slow - dt * 2); this.calm += dt < 1 / 55 ? dt : 0; }
-    if (this.slow > 0.9 && this.scale > 0.45) { this.scale *= 0.82; this.slow = 0; this.stars.budget = Math.max(16000, this.stars.budget * 0.75); this.failed = this.scale; this.resize(); }
+    if (this.slow > 0.9 && this.scale > 0.45) { this.scale *= 0.82; this.slow = 0; this.nebulae.quality = Math.max(0.35, this.nebulae.quality * 0.75); this.stars.budget = Math.max(16000, this.stars.budget * 0.75); this.failed = this.scale; this.resize(); }
     else if (this.calm > 12 && this.scale < 1) { this.scale = Math.min(1, this.scale * 1.15); this.calm = 0; this.resize(); }
   }
 
@@ -70,11 +72,12 @@ export class Engine {
     const inside = this.inside = first ? insideness(first.d, first.g.R) : 0;
     this.stars.update(inside ? first.g : null, first?.rel.map((x) => -x), { px, dpr: this.dpr, dt, fade: inside, light: this.light });
     const see = (s) => { const rel = ship.vectorTo(s); return { s, rel, d: Math.hypot(rel[0], rel[1], rel[2]) }; };
-    const wanted = new Set(inside ? this.stars.largest() : []); if (chosen) wanted.add(chosen);
+    const wanted = new Set(inside ? this.stars.largest() : []); if (chosen?.star) wanted.add(chosen);
     const size = (e) => e.s.s.R / e.d, bodies = [...wanted].map(see).sort((a, b) => size(b) - size(a)).slice(0, 2);
     const big = this.bodies.update(bodies, cam, { px, time }) / (this.h * this.dpr * 0.5);
     this.light += ((1 / (1 + 2.6 * Math.min(1.5, big))) - this.light) * Math.min(1, dt * 4);
     this.star = inside && this.stars.near.length ? this.nearestStar(see) : null;
+    this.nebulae.update(inside ? first.g : null, first?.rel.map((x) => -x), (n) => ship.vectorTo(n), chosen?.neb ? chosen : null, cam, { px, dpr: this.dpr, dt, time, fade: inside, light: this.light, ref: this.stars.mat.uniforms.uRef.value, w: this.w, h: this.h });
     const nucleus = this.nucleus.update(first, cam, { px, time });
     this.galaxies.update(near, { px, dpr: this.dpr, dt, time, nucleus, inside, light: this.light });
     this.composer.render(dt);

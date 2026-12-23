@@ -154,6 +154,7 @@ void main(){
             float c=nn(p*vec3(26.,26.,120.))*.6+nn(p*vec3(71.,71.,290.)+9.)*.4; c=smoothstep(.38,.72,c);
             e*=mix(1.,smoothstep(.0,.16,t)*(.55+.9*nn(p*vec3(40.,40.,150.)+31.)),uIn);
             k=mix(k,(c*c*15.*exp(-z/(h*.8))*exp(-r2*1.6)*smoothstep(.01,.06,t)+m.a*7.*exp(-z/(h*.6)))*uDustIn+dot(e,vec3(.06)),uIn); }
+          if(uIn>0.){ float z1=1.-uIn*smoothstep(.55,1.,abs(p.z)/H); e*=z1; k*=z1; }          // sem borda visível no topo do disco
           col+=T*e*dt; T*=exp(-k*dt);
           if(t<tp) Tb=T; if(t<tm) Tm=T;
         }
