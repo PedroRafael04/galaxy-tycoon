@@ -137,10 +137,11 @@ test('a vizinhança do Sol só tem estrelas reais', () => {
 
 import * as glsl from '../js/render/glsl.js';
 import * as glslStars from '../js/render/glsl-stars.js';
+import * as glslNebula from '../js/render/glsl-nebula.js';
 test('shaders não elevam a potência uma base que pode ser negativa, o que deixaria a tela preta', () => {
-  for (const [name, src] of Object.entries({ ...glsl, ...glslStars })) if (typeof src === 'string') {
+  for (const [name, src] of Object.entries({ ...glsl, ...glslStars, ...glslNebula })) if (typeof src === 'string') {
     assert.doesNotMatch(src, /pow\([^;]*?,2\.\)/, name); assert.doesNotMatch(src, /pow\(\.5\+\.5\*(cos|sin)/, name);
-    if (/^(bake|vol|nuc|body)Frag$/.test(name)) assert.match(src, /gl_FragColor=safe\(/, name);
+    if (/^(bake|vol|nuc|body|neb)Frag$/.test(name)) assert.match(src, /gl_FragColor=safe\(/, name);
   }
 });
 
@@ -201,4 +202,15 @@ test('perto do Sol só há nebulosas reais, e o código de uma sorteada leva a e
 test('pulsares acrescentados ocupam os últimos números, sem renumerar as demais estrelas', () => {
   const c = censusOf(galaxyById('0.0.0.0.0')); assert.equal(c.fixed, 609); const s = c.byNumber(c.total); assert.ok(s.real && s.late && s.number === c.total);
   assert.equal(describeStar(c.byNumber(123456789)).name, 'RDS JJ3554-L3R2');
+});
+test('nebulosas vizinhas são variadas em tipo, forma e cor', async () => {
+  const { lookOf } = await import('../js/nebula/catalog.js');
+  for (const id of ['0.0.0.0.0', '@m33', '@m101']) {
+    const c = catalogOf(galaxyById(id)); c.prepare(); let sum = 0, red = 0, all = 0;
+    for (let k = 0; k < 40; k++) {
+      const at = c.at(c.real.length + k * 23), near = c.nearest(at.rel, 12, (t) => t !== 'pn' && t !== 'dark').map(([j]) => c.at(j)).filter((n) => !n.real), looks = near.map((n) => { const v = lookOf(n); return `${n.type} ${v.pal} ${v.form[0] | 0}`; });
+      sum += new Set(looks).size / looks.length; all += near.length; red += near.filter((n) => ['hii', 'red', 'rose', 'ember'].includes(lookOf(n).pal)).length;
+    }
+    assert.ok(sum / 40 > 0.85, `${id}: ${sum / 40}`); assert.ok(red / all < 0.35, `${id}: ${red / all}`);
+  }
 });

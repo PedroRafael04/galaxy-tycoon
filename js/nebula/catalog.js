@@ -17,10 +17,11 @@ export const TYPES = {
 const ORDER = ['hii', 'refl', 'dark', 'wind', 'snr', 'sn', 'pn'], CAP = 32000, SUN_CLEAR = 6000;
 const poisson = (m, r) => { if (m > 40) return Math.max(0, Math.round(m + r.gauss() * Math.sqrt(m))); const L = Math.exp(-m); let k = 0, t = r(); while (t > L) { t *= r(); k++; } return k; };
 
-/** Quantas de cada tipo, a partir da formação estelar e do número de estrelas. Calibrado pela Via Láctea. */
+/** Quantas de cada tipo, a partir da formação estelar e do número de estrelas. Ordem de grandeza da Via Láctea, com reflexão e bolhas
+ * mais comuns que na natureza: elas quebram a monotonia dos berçários. */
 export function nebulaCounts(g) {
   const d = describe(g), r = makeRng(hash(g.seed, 0x4eb0)), s = d.sfr, N = d.starCount, big = N > 1e6 ? 1 : 0;
-  const c = { hii: poisson(4000 * s, r), refl: poisson(450 * s, r), dark: poisson(500 * s, r), wind: poisson(110 * s, r), snr: poisson(630 * s + N * 1.5e-9, r), pn: poisson(N * 1e-7, r), sn: big * Math.min(9, 1 + poisson(0.5 * s, r)) };
+  const c = { hii: poisson(1500 * s, r), refl: poisson(1000 * s, r), dark: poisson(450 * s, r), wind: poisson(300 * s, r), snr: poisson(630 * s + N * 1.5e-9, r), pn: poisson(N * 1e-7, r), sn: big * Math.min(9, 1 + poisson(0.5 * s, r)) };
   if (s > 0.0005 && big) for (const k of ['hii', 'refl', 'dark']) c[k] = Math.max(c[k], 2);
   c.pn = Math.max(c.pn, 2); c.snr = Math.max(c.snr, big);
   const rest = ORDER.reduce((a, k) => a + (k === 'pn' ? 0 : c[k]), 0), room = Math.max(CAP * 0.35, CAP - rest), capped = rest + c.pn > CAP; // só as mais brilhantes das galáxias grandes
@@ -62,7 +63,7 @@ export const nebulaCompass = () => { realNebulae(MILKY_WAY); return [...REAL.val
 // ---- Sorteadas ----
 export class Catalog {
   constructor(g) { this.g = g; this.counts = nebulaCounts(g); this.real = realNebulae(g); this.total = this.counts.total; this.made = new Map(); this.next = 0; this.census = censusOf(g); this.size = this.total + this.real.length;
-    this.pos = new Float32Array(this.size * 3); this.col = new Float32Array(this.size * 3); this.dat = new Float32Array(this.size * 3); this.home = g.id === MILKY_WAY.id ? relative(EARTH, g.pos) : null; }
+    this.pos = new Float32Array(this.size * 3); this.col = new Float32Array(this.size * 3); this.dat = new Float32Array(this.size * 3); this.form = new Float32Array(this.size); this.home = g.id === MILKY_WAY.id ? relative(EARTH, g.pos) : null; }
 
   typeAt(i) { for (const k of ORDER) { if (i < this.counts[k]) return k; i -= this.counts[k]; } return null; }
 
@@ -71,8 +72,8 @@ export class Catalog {
     const { g, census } = this, type = this.typeAt(i), seed = hash(g.seed, 0x4eb1, i), r = makeRng(seed), young = !/pn/.test(type) && !(type === 'snr' && r() < 0.25) && !(type === 'sn' && r() < 0.35);
     const tree = (k) => census.trees.find((t) => t.key === k), u = r(), old = u < describe(g).visual.bulge * 0.6 ? tree('bulge') ?? tree('old') : tree('old') ?? tree('bulge'), t = (young && tree('young')) || old || census.trees[0];
     const e = (a, b, p = 1) => a * (b / a) ** (r() ** p); let age, sn, R;
-    if (type === 'hii') { R = e(9, 330, 2.4); age = e(2e5, 8e6); } else if (type === 'refl') { R = e(1.5, 26, 1.5); age = e(5e5, 2e7); } else if (type === 'dark') { R = e(0.8, 75, 1.4); age = e(1e6, 2e7); }
-    else if (type === 'wind') { R = e(3, 45); age = e(1e4, 1.5e5); } else if (type === 'pn') { age = e(300, 26000, 0.7); R = (0.05 + age * r.range(17, 32) * 3.336e-6) * 1.35; } // expansão a dezenas de km/s
+    if (type === 'hii') { R = e(9, 330, 2.4); age = e(2e5, 8e6); } else if (type === 'refl') { R = e(4, 95, 1.7); age = e(5e5, 2e7); } else if (type === 'dark') { R = e(0.8, 75, 1.4); age = e(1e6, 2e7); }
+    else if (type === 'wind') { R = e(5, 75, 1.3); age = e(1e4, 1.5e5); } else if (type === 'pn') { age = e(300, 26000, 0.7); R = (0.05 + age * r.range(17, 32) * 3.336e-6) * 1.35; } // expansão a dezenas de km/s
     else if (type === 'snr') { age = e(150, 60000, 0.8); R = 1.15 * (age < 1200 ? 9 * (age / 1200) ** 0.85 : 9 * (age / 1200) ** 0.4 * r.range(0.9, 1.3)); sn = r() < 0.25 ? 'Ia' : r() < 0.7 ? 'II' : 'Ibc'; } // expansão livre e depois a fase de Sedov
     else { sn = r() < 0.3 ? 'Ia' : r() < 0.75 ? 'II-P' : r.pick(['Ib', 'Ic', 'IIn']); age = r.range(6, sn === 'II-P' ? 95 : 45) / 365.25; R = Math.max(0.0015, age * r.range(7000, 13000) * 3.336e-6) * 1.4; }
     R = Math.min(R, g.R * 0.09); let rel;
@@ -80,7 +81,7 @@ export class Catalog {
     return { i, type, seed, age, sn, R, rel, lum: type === 'sn' ? 10 ** r.range(8.9, 9.8) : 0 };
   }
 
-  put(j, s, v) { const c = PALETTES[v.pal]; this.pos.set(s.rel, j * 3); const m = s.type === 'dark' ? [0, 0, 0] : c[1].map((x, k) => 0.55 * x + 0.25 * c[2][k] + 0.2 * c[0][k]); this.col.set(m, j * 3); this.dat.set([s.R, s.lum || (s.type === 'pn' ? 400 : s.type === 'dark' ? 0 : 60 * s.R * s.R), s.type === 'sn' ? 2 : s.type === 'pn' ? 1 : 0], j * 3); }
+  put(j, s, v) { this.form[j] = v.mode ? (v.p[3] > 0.5 ? 2 : 1) : v.shape ? 0 : v.form[0]; const c = PALETTES[v.pal]; this.pos.set(s.rel, j * 3); const m = s.type === 'dark' ? [0, 0, 0] : c[1].map((x, k) => 0.7 * x + 0.2 * c[2][k] + 0.1 * c[0][k]); this.col.set(m, j * 3); this.dat.set([s.R, s.lum || (s.type === 'pn' ? 400 : s.type === 'dark' ? 0 : 60 * s.R * s.R), s.type === 'sn' ? 2 : s.type === 'pn' ? 1 : 0], j * 3); }
 
   /** Prepara o catálogo em fatias de tempo. @returns verdadeiro quando pronto */
   prepare(ms = Infinity) {

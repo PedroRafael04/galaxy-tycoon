@@ -56,7 +56,7 @@ export class Nebulae {
     if (v.cs && v.mode !== 0) stars[5].set(0, 0, 0, v.cs);
     const mat = new THREE.ShaderMaterial({ vertexShader: nebVert, fragmentShader: nebFrag, side: THREE.BackSide, ...PREMUL, uniforms: { uNoise: val(this.noise), uMap: val(v.shape ? this.map(n, v) : this.blank), uCam: val(c([0, 0, 3])), uRot: val(new THREE.Matrix3()),
       cIn: val(c(v.colors[0])), cMid: val(c(v.colors[1])), cOut: val(c(v.colors[2])), uA: val(new THREE.Vector4(...p.slice(0, 4))), uB: val(new THREE.Vector4(...p.slice(4, 8))), uC: val(new THREE.Vector4(...p.slice(8, 12))), uD: val(new THREE.Vector4(...p.slice(12, 16))),
-      uCloud: val(new THREE.Vector4(v.cloud[0], v.cloud[1], v.cloud[2], dark ? 1 : v.cloud[3])), uStars: val(stars), uMode: val(v.mode), uShape: val(v.shape ? 1 : 0), uGain: val(v.gain), uDust: val(v.dust), uSeed: val(v.seed), uThin: val(v.thin), uBlue: val(v.blue), uCs: val(v.cs), uPx: val(1), uSteps: val(24), uFade: val(0), uTime: val(0) } });
+      uCloud: val(new THREE.Vector4(v.cloud[0], v.cloud[1], v.cloud[2], dark ? 1 : v.cloud[3])), uForm: val(new THREE.Vector4(...v.form)), uStars: val(stars), uMode: val(v.mode), uShape: val(v.shape ? 1 : 0), uGain: val(v.gain), uDust: val(v.dust), uSeed: val(v.seed), uThin: val(v.thin), uBlue: val(v.blue), uCs: val(v.cs), uPx: val(1), uSteps: val(24), uFade: val(0), uTime: val(0) } });
     const mesh = new THREE.Mesh(this.box, mat), rot = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion(...n.quat))); mesh.frustumCulled = false; mat.uniforms.uRot.value.copy(rot);
     return { n, mesh, inv: rot.clone().transpose(), fade: 0 };
   }
@@ -68,7 +68,7 @@ export class Nebulae {
     const cat = this.catalog, u = this.mat.uniforms; const ready = cat.prepare(4);
     if (ready && !this.filled) {
       this.filled = true; this.points.geometry.dispose(); const g = this.points.geometry = new THREE.BufferGeometry(), a = (x, n) => new THREE.BufferAttribute(x, n);
-      g.setAttribute('position', a(cat.pos, 3)); g.setAttribute('aColor', a(cat.col, 3)); g.setAttribute('aData', a(cat.dat, 3)); g.setAttribute('aNear', a(this.gone = new Float32Array(cat.size), 1)); this.top = [];
+      g.setAttribute('position', a(cat.pos, 3)); g.setAttribute('aColor', a(cat.col, 3)); g.setAttribute('aData', a(cat.dat, 3)); g.setAttribute('aForm', a(cat.form, 1)); g.setAttribute('aNear', a(this.gone = new Float32Array(cat.size), 1)); this.top = [];
     }
     this.eye = eye; u.uEye.value.set(...eye); u.uPx.value = px; u.uRef.value = ref; u.uFade.value = fade; u.uDpr.value = dpr; u.uLight.value = light; this.points.visible = this.filled;
     if (this.filled && (this.wait -= dt) <= 0) { // as maiores no céu, reavaliadas algumas vezes por segundo

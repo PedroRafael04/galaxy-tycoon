@@ -10,7 +10,10 @@ const O3 = [0.16, 0.72, 0.68], HA = [1, 0.2, 0.17], N2 = [1, 0.34, 0.14], RB = [
 /** Cores: [miolo, casca, borda]. Verde-azulado é oxigênio, vermelho é hidrogênio e nitrogênio, azul é luz refletida ou síncrotron. */
 export const PALETTES = {
   hii: [[0.95, 0.5, 0.55], [1, 0.27, 0.27], [0.85, 0.13, 0.13]], orion: [[0.6, 0.78, 0.72], [1, 0.42, 0.42], [0.8, 0.14, 0.16]], red: [HA, HA, N2],
-  refl: [[0.72, 0.84, 1], RB, [0.17, 0.33, 0.85]], dust: [[0.05, 0.035, 0.03], [0.05, 0.035, 0.03], [0.07, 0.04, 0.025]],
+  // Berçários: a cor depende do gás que domina, da temperatura das estrelas e da poeira no caminho
+  rose: [[1, 0.72, 0.8], [0.95, 0.35, 0.55], [0.6, 0.16, 0.42]], gold: [[0.55, 0.85, 0.85], [1, 0.72, 0.32], [0.8, 0.34, 0.1]], hubble: [[0.35, 0.75, 0.9], [0.85, 0.75, 0.35], [0.75, 0.32, 0.12]], lagoon: [[0.6, 0.9, 1], [0.35, 0.7, 0.8], [0.85, 0.3, 0.35]],
+  jade: [[0.7, 1, 0.8], [0.25, 0.8, 0.55], [0.1, 0.4, 0.45]], violet: [[0.8, 0.75, 1], [0.6, 0.38, 0.95], [0.85, 0.22, 0.5]], ember: [[1, 0.85, 0.5], [1, 0.45, 0.12], [0.55, 0.12, 0.05]], ice: [[0.9, 0.97, 1], [0.4, 0.75, 1], [0.2, 0.35, 0.8]], trifid: [[1, 0.45, 0.5], [0.95, 0.28, 0.35], [0.3, 0.5, 1]], copper: [[0.95, 0.8, 0.65], [0.8, 0.5, 0.35], [0.4, 0.22, 0.2]],
+  refl: [[0.72, 0.84, 1], RB, [0.17, 0.33, 0.85]], amber: [[1, 0.9, 0.65], [0.95, 0.65, 0.3], [0.5, 0.28, 0.12]], dusk: [[0.95, 0.85, 1], [0.6, 0.5, 0.95], [0.3, 0.2, 0.6]], aqua: [[0.85, 1, 1], [0.35, 0.75, 0.85], [0.12, 0.35, 0.55]], dust: [[0.05, 0.035, 0.03], [0.05, 0.035, 0.03], [0.07, 0.04, 0.025]],
   ring: [[0.12, 0.45, 0.72], [0.45, 0.85, 0.45], [1, 0.3, 0.12]], teal: [O3, [0.35, 0.8, 0.66], HA], helix: [[0.14, 0.5, 0.75], [0.7, 0.62, 0.5], [1, 0.26, 0.15]], cat: [[0.25, 0.6, 0.9], [0.25, 0.85, 0.72], [1, 0.36, 0.22]],
   eskimo: [[0.5, 0.75, 0.55], [0.55, 0.72, 0.4], [1, 0.5, 0.2]], green: [[0.2, 0.6, 0.8], [0.3, 0.9, 0.55], [1, 0.4, 0.25]], south: [[0.2, 0.45, 0.95], [0.4, 0.75, 0.7], [1, 0.42, 0.16]], blue: [[0.2, 0.5, 1], [0.22, 0.68, 0.92], [0.5, 0.4, 0.8]],
   fire: [[0.75, 0.8, 0.65], [1, 0.62, 0.3], [1, 0.24, 0.12]], hourglass: [[0.3, 0.8, 0.7], [0.9, 0.6, 0.25], [1, 0.25, 0.1]], twin: [[0.6, 0.85, 1], [0.45, 0.6, 0.95], [1, 0.4, 0.25]], spiro: [[0.35, 0.55, 1], [0.9, 0.45, 0.6], [1, 0.4, 0.15]],
@@ -20,6 +23,11 @@ export const PALETTES = {
   rings: [[0.5, 0.25, 0.75], [1, 0.75, 0.6], [1, 0.3, 0.25]], ia: [[0.8, 0.9, 1], [1, 0.95, 0.85], [0.7, 0.75, 1]], ii: [[1, 0.9, 0.8], [1, 0.6, 0.35], [1, 0.3, 0.2]],
 };
 const PN_PAL = ['ring', 'ring', 'teal', 'helix', 'cat', 'green', 'south', 'blue', 'fire', 'hourglass', 'spiro', 'twin'], SNR_PAL = ['veil', 'veil', 'veil', 'red', 'casa', 'xray', 'cold'];
+const HII_PAL = ['hii', 'gold', 'violet', 'lagoon', 'rose', 'jade', 'orion', 'hubble', 'ember', 'trifid', 'ice', 'copper', 'red'], REFL_PAL = ['refl', 'aqua', 'dusk', 'refl', 'amber'], FORMS = 9;
+const WIND_PAL = ['bubble', 'ember', 'veil', 'violet', 'gold', 'ice', 'jade', 'rose'], SNR_ALL = ['veil', 'casa', 'cold', 'red', 'xray', 'aqua', 'hubble', 'violet'];
+const SHAPE_ORDER = [0, 1, 3, 6, 2, 8, 4, 5, 7];
+/** Família e cor pelo lugar, como em um mapa em que países vizinhos nunca têm a mesma cor: nebulosas próximas saem diferentes. */
+function variety(n, count, stride, shift) { const [x, y, z] = n.rel.map((v) => Math.floor(v / 420)); return (((x * stride[0] + y * stride[1] + z * stride[2] + n.i * stride[3] + shift) % count) + count) % count; }
 const NONE = [0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
 /** Modelo sorteado de uma planetária: redonda, elíptica, em anel ou de dois lóbulos, nas proporções observadas. */
@@ -34,7 +42,7 @@ const drawSNR = (r, young) => [r.range(0.78, 0.88), r.range(0.05, 0.1), r.range(
 /** @param n nebulosa (nebula/catalog.js) @param r gerador próprio dela */
 export function appearance(n, r) {
   const o = n.rec ?? {}, t = n.type, seed = r() * 50, shape = o.sh ? SHAPES[o.sh] : null;
-  const v = { mode: 0, p: o.p ?? NONE, pal: null, gain: o.gain ?? 1, dust: 0.5, seed, shape, thin: o.thin ?? 0, blue: o.blue ?? 0, cs: o.cs ?? 0, stars: o.st ?? [], cloud: [1, 0, 0, 0] };
+  const v = { mode: 0, p: o.p ?? NONE, pal: null, gain: o.gain ?? 1, dust: 0.5, seed, shape, thin: o.thin ?? 0, blue: o.blue ?? 0, cs: o.cs ?? 0, stars: o.st ?? [], cloud: [1, 0, 0, 0], form: [0, 1, 1, 1] }; if (n.type === 'pn' || n.type === 'wind' || n.type === 'snr' || o.p || o.m) v.form = [0, 0, 0, 0];
   const real = !!n.rec;
   if (t === 'pn' || t === 'wind' || t === 'snr' || o.p || o.m) v.mode = 1;
   if (shape) v.mode = 0;
@@ -45,6 +53,19 @@ export function appearance(n, r) {
   else if (t === 'dark') { v.pal = 'dust'; v.dust = 5.5; v.cloud = [r.range(0.8, 1.5), 0, r.range(0.15, 0.5), 1]; }
   else if (t === 'refl') { v.pal = o.pal ?? 'refl'; v.dust = 0.7; v.cloud = [r.range(0.9, 1.5), 0, r.range(0.2, 0.6), 2]; if (!real) v.stars = cluster(r, r.int(1, 3), 0.16); }
   else { v.pal = o.pal ?? (r() < 0.35 ? 'orion' : 'hii'); v.dust = r.range(0.6, 1.6); v.cloud = [r.range(0.8, 1.5), r.range(0.05, 0.4), r.range(0.2, 0.75), 0]; if (!real) v.stars = cluster(r, r.int(2, 6), 0.14); }
+  if (!real && v.mode === 1 && (t === 'wind' || t === 'snr')) { // cascas: inteiras, rompidas, deformadas, alongadas ou de dois lóbulos
+    const k = variety(n, 7, [1, 2, 3, 3], 2), wind = t === 'wind'; v.form = [r.range(0.1, 0.5), 0, 0, 0];
+    if (k === 1 || k === 4) v.form[1] = r.range(0.44, 0.56); if (k === 2) v.form[0] = r.range(0.9, 1.5); if (k === 3) { v.p[0] = 0.5; v.p[2] = r.range(1.6, 1.95); }
+    if (k === 5) { v.p[3] = 1; v.p[4] = r.range(0.12, 0.4); v.p[5] = r.range(1.2, 2.2); } if (k === 6) { v.p[6] = r.range(0.75, 0.95); v.p[2] = 1; } if (k === 4) v.p[15] = 1;
+    if (wind) { v.p[7] = r.range(0.01, 0.12); v.p[11] = r.range(0.7, 1); v.gain = 0.75; if (k === 0) { v.p[12] = r.range(0.4, 0.6); v.p[13] = 0.8; } }
+    v.pal = wind ? WIND_PAL[variety(n, WIND_PAL.length, [1, 2, 3, 4], 3)] : SNR_ALL[variety(n, SNR_ALL.length, [1, 3, 4, 2], 5)];
+  }
+  if (!real && (t === 'hii' || t === 'refl' || t === 'dark')) {
+    const f = SHAPE_ORDER[variety(n, FORMS, [1, 2, 4, 5], 0)]; v.form = [f, r.range(0.45, 1), r.range(0.5, 1), r.range(0.65, 1)]; if (f === 1 || f === 7) v.form = [f, r.range(0.75, 1), r.range(0.75, 1), 1]; v.cloud[0] = r.range(0.7, 1.45);
+    if (t === 'hii') { v.pal = f === 8 ? r.pick(['trifid', 'lagoon', 'violet']) : HII_PAL[variety(n, HII_PAL.length, [1, 3, 5, 7], 4)]; if ([1, 3, 4, 6].includes(f)) v.cloud[1] = 0; if (r() < 0.3) v.stars = []; }
+    if (t === 'refl') v.pal = REFL_PAL[variety(n, REFL_PAL.length, [1, 2, 3, 1], 1)];
+  }
+  if (o.form) v.form = o.form;
   v.colors = PALETTES[v.pal]; if (shape && o.pal == null && t !== 'dark') v.colors = PALETTES.hii;
   return v;
 }
