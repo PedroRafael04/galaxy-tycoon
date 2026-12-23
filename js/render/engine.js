@@ -21,7 +21,9 @@ export class Engine {
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.5, 0.7));
-    this.composer.addPass(new OutputPass());
+    const output = new OutputPass(); // granulado de meio tom: evita degraus visíveis nos halos quase pretos
+    output.material.fragmentShader = output.material.fragmentShader.replace(/\}\s*$/, '  gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;\n}');
+    this.composer.addPass(output);
     this.maxDpr = Math.min(devicePixelRatio || 1, 1.5); this.scale = 1; this.slow = 0; this.calm = 0;
     this.resize(); addEventListener('resize', () => this.resize());
   }

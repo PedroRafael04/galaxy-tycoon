@@ -107,7 +107,7 @@ void main(){ vP=position*uBox;
 export const volFrag = /* glsl */`
 varying vec3 vP;
 uniform vec3 uCam,cCore,cDisk,cJet; uniform sampler2D uMap;
-uniform float uH,uWarp,uDisc,uBulge,uQ,uShell,uFade,uJet,uTex,uPx,uSteps,uTime,uGain,uPuff,uBs,uCusp,uPlum,uGlare,uJetW,uJetG,uJetOne; uniform vec3 uLobe;
+uniform float uH,uWarp,uDisc,uBulge,uQ,uShell,uFade,uJet,uTex,uPx,uSteps,uTime,uGain,uPuff,uBs,uCusp,uPlum,uGlare,uGlareR,uJetW,uJetG,uJetOne; uniform vec3 uLobe;
 float erfA(float x){ return sign(x)*sqrt(1.-exp(-x*x*1.2732)); }
 // Integral de uma gaussiana 3D achatada ao longo do raio, entre t1 e t2.
 float gauss(vec3 o,vec3 d,float s,float q,float t1,float t2){
@@ -160,8 +160,9 @@ void main(){
   }
   if(uLobe.z>0.){ vec3 up=vec3(0.,0.,uLobe.x); float s=uLobe.y;       // lóbulos de rádio
     col+=cJet*(.13*uLobe.z)*(gauss(o-up,d,s,1.3,0.,1e6)+gauss(o+up,d,s,1.3,0.,1e6)+.8*gauss(o-up*1.12,d,s*.45,1.,0.,1e6)+.8*gauss(o+up*1.12,d,s*.45,1.,0.,1e6)); }
-  if(uGlare>0.){ float R=length(o),g=length(cross(o,d))/max(R,1e-6)*uPx;  // quasar: o núcleo ofusca a galáxia
-    if(dot(o,d)<0.) col+=mix(vec3(.72,.84,1.),cCore,.2)*uGlare*(16.*min(1.,.12+uPx/R/70.)*exp(-g*g/(10.+50.*uGlare))+min(1.,uPx/R/70.)*(1.1*exp(-g/(8.+16.*uGlare))+.13*exp(-g/80.))); }
+  if(uGlare>0.){ float R=length(o),b=length(cross(o,d)),g=b/max(R,1e-6)*uPx;  // quasar: o núcleo ofusca a galáxia
+    float win=1.-smoothstep(.15,1.,b/uGlareR); win*=win;   // some antes da borda do volume desenhado
+    if(dot(o,d)<0.) col+=win*mix(vec3(.72,.84,1.),cCore,.2)*uGlare*(16.*min(1.,.12+uPx/R/70.)*exp(-g*g/(5.+55.*uGlare*min(1.,uPx/R/90.)))+min(1.,uPx/R/70.)*(1.1*exp(-g/(6.+18.*uGlare*min(1.,uPx/R/90.)))+.13*exp(-g/80.))); }
   gl_FragColor=vec4(col*uGain,1.-T)*uFade;
 }`;
 
