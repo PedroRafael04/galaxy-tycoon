@@ -134,3 +134,12 @@ test('a vizinhança do Sol só tem estrelas reais', () => {
   for (const n of r.nodes) for (let i = 0; i < n.k; i++) assert.ok(Math.hypot(...[0, 1, 2].map((k) => n.stars.pos[i * 3 + k] - c.home[k])) >= 24.9);
   assert.ok(realStars(galaxyById('0.0.0.0.0')).filter((s) => s.ly < 20).length >= 90);
 });
+
+import * as glsl from '../js/render/glsl.js';
+import * as glslStars from '../js/render/glsl-stars.js';
+test('shaders não elevam a potência uma base que pode ser negativa, o que deixaria a tela preta', () => {
+  for (const [name, src] of Object.entries({ ...glsl, ...glslStars })) if (typeof src === 'string') {
+    assert.doesNotMatch(src, /pow\([^;]*?,2\.\)/, name); assert.doesNotMatch(src, /pow\(\.5\+\.5\*(cos|sin)/, name);
+    if (/^(bake|vol|nuc|body)Frag$/.test(name)) assert.match(src, /gl_FragColor=safe\(/, name);
+  }
+});

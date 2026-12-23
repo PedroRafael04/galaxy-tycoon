@@ -1,5 +1,7 @@
 // Shaders das estrelas: pontos no céu interno da galáxia e a superfície de uma estrela vista de perto.
 
+import { SAFE } from './glsl.js';
+
 export const RSUN_LY = 7.3532e-8; // raio do Sol em anos-luz
 
 export const pointVert = /* glsl */`
@@ -21,7 +23,7 @@ export const pointFrag = /* glsl */`
 varying vec3 vC; varying float vHalo;
 void main(){ vec2 q=gl_PointCoord*2.-1.; float r=dot(q,q); if(r>1.) discard; float w=1.-r;
   float core=exp(-r*mix(2.4,26.,vHalo)), halo=exp(-sqrt(r)*5.)*vHalo*.45;
-  gl_FragColor=vec4((vC*(core+halo)+vec3(core*core*.5*vHalo))*w,1.); }`;
+  gl_FragColor=vec4((min(vC,vec3(60.))*(core+halo)+vec3(core*core*.5*vHalo))*w,1.); }`;
 
 export const bodyVert = /* glsl */`
 uniform mat3 uCamRot; uniform vec2 uTan; varying vec3 vD;
@@ -29,7 +31,7 @@ void main(){ vD=uCamRot*vec3(position.xy*uTan,-1.); gl_Position=vec4(position.xy
 
 /** Tudo em raios da estrela, com o eixo de rotação em z. */
 export const bodyFrag = /* glsl */`
-varying vec3 vD;
+varying vec3 vD;${SAFE}
 uniform vec3 uCam,uCol,uCool; uniform float uPx,uFade,uTime,uSeed,uKind,uGran,uContrast,uSpots,uLimb,uLight,uCorona,uProm,uSoft,uWind,uOblate,uSpin,uBeam,uField,uSpotSize;
 vec3 h33(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }
 float h31(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
@@ -56,7 +58,7 @@ vec3 surface(vec3 p,float mu,float detail){
   heat-=spot*(.55+.75*umbra);
   heat+=smoothstep(.5,.68,sp)*(1.-spot)*uSpots*.35*(1.-mu);              // fáculas, mais visíveis perto da borda
   float dark=1.-uLimb*(1.-mu)-uLimb*.25*(1.-mu)*(1.-mu);
-  heat-=uLimb*.3*pow(1.-mu,2.);
+  heat-=uLimb*.3*sq(1.-mu);
   if(uOblate>.02) heat+=uOblate*2.2*(p.z*p.z-.45);                       // polos mais quentes que o equador
   float k=clamp(heat,0.,1.3);
   vec3 c=mix(uCool*.55,uCol,smoothstep(-.1,.7,k))+uCol*max(0.,k-.55)*.9;
@@ -84,13 +86,13 @@ void main(){
       float h=.05+.22*n3(q*5.+uSeed), r=abs(fbm(vec3(q*9.)+vec3(x*14.-uTime*.05)+uSeed)-.5);
       col+=mix(uCool,vec3(1.,.25,.12),.5)*reg*exp(-r*22.)*smoothstep(h,h*.25,x)*uProm*1.6*out1; }
     if(uWind>0.){                                                        // vento estelar e casca expelida
-      float n=fbm(dir*4.+uSeed+vec3(x*.5-uTime*.08)), shell=exp(-pow((x-5.5-2.*n)/1.6,2.))*.5;
+      float n=fbm(dir*4.+uSeed+vec3(x*.5-uTime*.08)), shell=exp(-sq((x-5.5-2.*n)/1.6))*.5;
       col+=mix(uCol,vec3(1.,.45,.35),clamp(x*.12,0.,.75))*uWind*((.5/(.4+x*x))*(.25+1.7*n*n)+shell*(.1+n*n*1.4))*exp(-x*.2)*out1; }
   }
   if(uField>0.&&ahead&&b>1.){                                            // linhas do dipolo magnético
     vec3 ax=normalize(vec3(sin(uTime*uSpin)*.45,cos(uTime*uSpin)*.45,1.)); float ct=dot(dir,ax),s2=max(1.-ct*ct,.002),Ls=b/s2;
-    vec3 e1=normalize(cross(ax,vec3(.3,.8,.1))),e2=cross(ax,e1); float ph=atan(dot(dir,e2),dot(dir,e1));
-    float line=pow(.5+.5*cos(log(Ls)*9.),14.)*(.55+.45*cos(ph*8.));
+    vec3 e1=normalize(cross(ax,vec3(.3,.8,.1))),e2=cross(ax,e1); float ph=atan(dot(dir,e2),dot(dir,e1)+1e-6);
+    float line=pow(max(0.,.5+.5*cos(log(Ls)*9.)),14.)*(.55+.45*cos(ph*8.));
     col+=vec3(.45,.55,1.)*line*uField*exp(-x*.22)*smoothstep(0.,.3,x)*(1.-smoothstep(.0,.6,px*2.)); }
   if(uBeam>0.){                                                          // feixes de rádio do pulsar
     float a=uTime*uSpin; vec3 ax=normalize(vec3(cos(a)*.62,sin(a)*.62,.78)); float da=dot(d,ax),q=max(1.-da*da,.02),oa=dot(o,ax),od=dot(o,d);
@@ -98,6 +100,5 @@ void main(){
     if(t>0.&&!(b<1.&&t>tc)){ float ah=abs(h),w=.16+.13*ah+px, dist2=length(o+d*t-ax*h);
       col+=mix(uCol,vec3(.75,.85,1.),.5)*exp(-dist2*dist2/(w*w))*uBeam*smoothstep(.7,1.5,ah)*(.12+1./(1.+ah*.35))*(.55+.45*n3(vec3(ah*2.-uTime*6.,sign(h)*4.,uSeed)))*exp(-ah*.03); }
   }
-  float edge=1.-smoothstep(.985,1.,cover);
-  gl_FragColor=vec4(col*uFade,cover*uFade);
+  gl_FragColor=safe(vec4(col*uFade,cover*uFade));
 }`;

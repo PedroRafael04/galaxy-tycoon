@@ -1,7 +1,13 @@
 // Shaders do jogo. Cada bloco é independente e documentado; todos usam GLSL ES 3.00 via Three.js.
 
-const NOISE = /* glsl */`
-float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+// Rede de segurança: um único pixel inválido (NaN ou infinito) se espalharia pelo efeito de brilho e apagaria a tela inteira.
+export const SAFE = /* glsl */`
+float ok1(float x){ return x>=0.?min(x,6e4):0.; }                      // com NaN a comparação é falsa e o resultado é zero
+vec4 safe(vec4 c){ return vec4(ok1(c.r),ok1(c.g),ok1(c.b),min(ok1(c.a),1.)); }
+float sq(float x){ return x*x; }                                       // sq(x) é indefinido para x negativo
+`;
+
+const NOISE = /* glsl */`${SAFE}float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 vec3 h33(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }
 float n2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
@@ -48,11 +54,11 @@ void main(){
     float ph=uArms*(a-log(rr/uBar)/tan(uPitch))+(fbm(p*3.6+s)-.5)*4.6*uFloc;
     vec2 along=vec2(cos(ph),sin(ph));             // coordenada que acompanha o braço, sem emenda em ±180°
     float fe=fbm(along*1.7+vec2(log(rr)*8.,s.x));
-    float c=.5+.5*cos(ph+(fe-.5)*2.2);
+    float c=max(0.,.5+.5*cos(ph+(fe-.5)*2.2));
     float inner=smoothstep(uBar*.55,uBar*1.15,r);
     float arm=pow(c,uSharp+.8)*inner, wide=pow(c,.8)*inner;
     float env=exp(-r*3.1);
-    float bar=exp(-pow(p.y/(uBar*.17),2.))*(1.-smoothstep(uBar*.7,uBar*1.08,abs(p.x)))*step(.1,uBar);
+    float bar=exp(-sq(p.y/(uBar*.17)))*(1.-smoothstep(uBar*.7,uBar*1.08,abs(p.x)))*step(.1,uBar);
     e+=cDisk*env*(.3+.8*n1*n1)*uHub.w;
     e+=mix(cCore,cDisk,.35)*bar*.8;
     float clump=smoothstep(.25,.8,n2f)*(.35+1.3*fe);
@@ -61,13 +67,13 @@ void main(){
     float kn=smoothstep(.6,.82,n3)*smoothstep(.42,.7,n2f);
     e+=cHii*kn*arm*uHii*6.*exp(-r*.8);
     e+=cArm*smoothstep(.64,.86,n3)*arm*3.*exp(-r*.8);
-    float lane=pow(.5+.5*cos(ph+1.05+(fe-.5)*3.),3.5)*inner;
-    float veins=pow(1.-abs(2.*fbm(p*13.+along*.7+s)-1.),5.);
+    float lane=pow(max(0.,.5+.5*cos(ph+1.05+(fe-.5)*3.)),3.5)*inner;
+    float veins=pow(max(0.,1.-abs(2.*fbm(p*13.+along*.7+s)-1.)),5.);
     dust=(lane*(.25+1.8*n2f)+veins*.9*(.3+c)+.15*n1)*exp(-r*1.5)*uDust*smoothstep(.03,.14,r);
   } else if(uKind<2.5){                          // lenticular: disco liso
     e+=cDisk*exp(-r*3.4)*(1.05+.15*n1)*1.3*uHub.w;
-    e+=cDisk*exp(-pow((r-.52)/.07,2.))*.09;
-    dust=exp(-pow((r-.2)/.05,2.))*uDust*(.3+n2f)*1.6*step(uRing.w,.001);
+    e+=cDisk*exp(-sq((r-.52)/.07))*.09;
+    dust=exp(-sq((r-.2)/.05))*uDust*(.3+n2f)*1.6*step(uRing.w,.001);
   } else if(uKind<3.5){                          // irregular: manchas sem simetria
     vec2 q=p*vec2(1.,1.35)+vec2(.12,-.08);
     float body=smoothstep(.95,.05,length(q)+(fbm(p*2.6+s)-.5)*1.1);
@@ -82,21 +88,21 @@ void main(){
     e+=cArm*band*smoothstep(.5,.75,n2f)*.35+cHii*band*smoothstep(.55,.75,n2f)*uHii*.5;
   } else {                                       // anelar: onda de choque circular
     float w=(fbm(p*3.+s)-.5)*min(.1,uRing.y*1.3);
-    float ring=exp(-pow((r-uRing.x+w)/uRing.y,2.))*uRing.z, in2=exp(-pow((r-uHub.x+w)/.05,2.))*step(.01,uHub.x);
+    float ring=exp(-sq((r-uRing.x+w)/uRing.y))*uRing.z, in2=exp(-sq((r-uHub.x+w)/.05))*step(.01,uHub.x);
     e+=cDisk*exp(-r*4.)*(.5+.4*n1)*uHub.w;
     e+=cArm*ring*(.12+2.6*smoothstep(.3,.75,n1)*smoothstep(.25,.75,n2f))*1.5+mix(cDisk,cArm,.4)*in2*uHub.y*(.3+1.2*n2f);
     e+=cHii*ring*smoothstep(.54,.78,n3)*uHii*3.2;
-    float sp=pow(.5+.5*cos(a*(uHub.z>.3?14.:9.)+fbm(p*5.+s)*9.+r*8.),4.)*smoothstep(uHub.x-.05,uHub.x+.1,r)*smoothstep(uRing.x+.02,uRing.x-.16,r);
+    float sp=pow(max(0.,.5+.5*cos(a*(uHub.z>.3?14.:9.)+fbm(p*5.+s)*9.+r*8.)),4.)*smoothstep(uHub.x-.05,uHub.x+.1,r)*smoothstep(uRing.x+.02,uRing.x-.16,r);
     e+=mix(cDisk,cArm,.5*step(.5,uHub.z))*sp*uHub.z*n1;
     dust=ring*n2f*uDust*.7;
   }
   if(uKind<2.5&&uRing.x>0.){                     // anel de estrelas jovens e poeira somado ao disco
-    float g=exp(-pow((r-uRing.x+(fbm(p*3.+s)-.5)*uRing.y*.7)/uRing.y,2.));
+    float g=exp(-sq((r-uRing.x+(fbm(p*3.+s)-.5)*uRing.y*.7)/uRing.y));
     e+=mix(cDisk,cArm,.6)*g*uRing.z*(.3+1.5*n1*n2f)*1.6+cHii*g*uRing.z*uHii*smoothstep(.56,.8,n3)*2.;
     dust+=g*uRing.w*(.45+1.1*n2f);
   }
   if(uSpot.w>0.){ float q=length(vUv*2.-1.-uSpot.xy)/uSpot.z; e+=mix(cHii,vec3(1.),.35)*uSpot.w*exp(-q*q*(1.2+n2f))*(.4+1.2*n3); }
-  gl_FragColor=vec4(sqrt(clamp(e*rim/4.,0.,1.)),clamp(dust*rim*.6,0.,1.));
+  gl_FragColor=safe(vec4(sqrt(clamp(e*rim/4.,0.,1.)),clamp(dust*rim*.6,0.,1.)));
 }`;
 
 // ---------------------------------------------------------------- Volume: galáxia resolvida
@@ -105,7 +111,7 @@ uniform vec3 uCam,uBox; uniform mat3 uRot; varying vec3 vP;
 void main(){ vP=position*uBox;
   gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*uRot*(vP-uCam),1.); gl_Position.z=0.; }`;
 export const volFrag = /* glsl */`
-varying vec3 vP;
+varying vec3 vP;${SAFE}
 uniform vec3 uCam,cCore,cDisk,cJet; uniform sampler2D uMap;
 uniform float uH,uWarp,uDisc,uBulge,uQ,uShell,uFade,uJet,uTex,uPx,uSteps,uTime,uGain,uPuff,uBs,uCusp,uPlum,uGlare,uGlareR,uJetW,uJetG,uJetOne,uIn,uDustIn; uniform vec3 uLobe;
 float hh(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
@@ -173,7 +179,7 @@ void main(){
   if(uGlare>0.){ float R=length(o),b=length(cross(o,d)),g=b/max(R,1e-6)*uPx;  // quasar: o núcleo ofusca a galáxia
     float win=1.-smoothstep(.15,1.,b/uGlareR); win*=win;   // some antes da borda do volume desenhado
     if(dot(o,d)<0.) col+=win*mix(vec3(.72,.84,1.),cCore,.2)*uGlare*(16.*min(1.,.12+uPx/R/70.)*exp(-g*g/(5.+55.*uGlare*min(1.,uPx/R/90.)))+min(1.,uPx/R/70.)*(1.1*exp(-g/(6.+18.*uGlare*min(1.,uPx/R/90.)))+.13*exp(-g/80.))); }
-  gl_FragColor=vec4(col*uGain,1.-T)*uFade;
+  gl_FragColor=safe(vec4(col*uGain,1.-T)*uFade);
 }`;
 
 // ---------------------------------------------------------------- Grãos: estrelas da galáxia mais próxima
@@ -259,5 +265,5 @@ void main(){
   float ang=b/max(R,1e-6)*uPx, res=smoothstep(.25,3.,bpx*uRout*.2);
   if(uHole>.5&&tc>0.) col+=bb(uTemp)*(1.-res)*(uGlow*(3.*exp(-ang*ang/5.)+.10*exp(-ang/22.))+.9*exp(-ang*ang/3.));
   col+=bb(uTemp*.8)*res*uDiskI*.028*exp(-b/(uRout*.7))*(uHole>.5&&tc>0.&&!cap?1.:0.);
-  gl_FragColor=vec4(col,1.)*uFade;
+  gl_FragColor=safe(vec4(col,1.)*uFade);
 }`;
