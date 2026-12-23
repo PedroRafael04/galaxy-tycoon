@@ -5,6 +5,7 @@ import { OVERRIDES, SPECIALS, HOME } from '../data/stars-famous.js';
 import { MILKY_WAY, atlasById, CON } from '../universe/atlas.js';
 import { EARTH, offset, relative, len } from '../universe/position.js';
 import { sky } from '../universe/sky.js';
+import { describe } from '../universe/galaxy.js';
 import { bolometric, evolve, lifeMS, lifePost, radiusOf, teff, visible, starColor, zamsL, M_MAX, M_MIN } from './evolution.js';
 
 export const STAR_GROUPS = {
@@ -46,7 +47,7 @@ function make(o, gal, pos, slugId) {
   const M0 = kind === 'wd' ? Math.max(1, (mass - 0.394) / 0.109) : kind === 'ns' ? 14 : kind === 'wr' ? Math.max(40, mass) : mass;
   const age = miss('age', () => (kind === 'wd' ? lifeMS(M0) * 1.1 + 1 : big ? Math.min(13, lifeMS(M0) + lifePost(M0) * 0.6) : Math.min(kind === 'sub' ? 12 : 9, lifeMS(M0) * rng.range(0.25, 0.75))));
   const feh = miss('feh', () => rng.gauss() * 0.12), s = { kind, m: mass, L, R, T, period: o.period, magnetar: !!o.magnetar }, rel = relative(pos, gal.pos);
-  return { star: true, real: true, id: `${gal.id}*${slugId}`, g: gal, seed: hash(...[...slugId].map((ch) => ch.charCodeAt(0))), pos, rel, M0, age, feh, s, est, name: o.name, alias: o.alias ?? '', con: CON[o.con] ?? '', sp: o.sp, note: o.note, uf: o.uf, km: o.km, exotic: o.exotic,
+  return { star: true, real: true, late: !!o.late, id: `${gal.id}*${slugId}`, g: gal, seed: hash(...[...slugId].map((ch) => ch.charCodeAt(0))), pos, rel, M0, age, feh, s, est, name: o.name, alias: o.alias ?? '', con: CON[o.con] ?? '', sp: o.sp, note: o.note, uf: o.uf, km: o.km, exotic: o.exotic,
     ly: len(relative(pos, EARTH)), mag: o.m, group: o.g, Mv: o.m != null ? o.m - 5 * Math.log10(o.ly / 32.6156) : null,
     look: [...starColor(T, kind), o.m != null ? 10 ** (0.4 * (4.83 - o.m)) * (o.ly / 32.6156) ** 2 : Math.max(visible(L, T), kind === 'ns' ? 1e-3 : 0), R] }; // com magnitude medida, o brilho no céu é o observado
 }
@@ -73,9 +74,10 @@ function build() {
     add({ ...o, ly: 1000 }, MILKY_WAY, offset(base, v.map((x) => x / l * au * AU)), o.id);
   }
   for (const s of all) { if (!lists.has(s.g.id)) lists.set(s.g.id, []); lists.get(s.g.id).push(s); }
-  for (const list of lists.values()) { list.sort((a, b) => a.ly - b.ly); list.forEach((s, i) => { s.number = i + 1; }); }
+  for (const list of lists.values()) { list.sort((a, b) => a.late - b.late || a.ly - b.ly); const first = list.findIndex((s) => s.late), total = describe(list[0].g).starCount;
+    list.forEach((s, i) => { s.number = s.late ? total - list.length + i + 1 : i + 1; s.fixed = first < 0 ? list.length : first; }); }
 }
 /** Estrelas reais de uma galáxia, da mais próxima da Terra para a mais distante. Elas ocupam os primeiros números do censo. */
 export function realStars(g) { if (!lists.size) build(); return lists.get(g.id) ?? []; }
-export function starCompass() { realStars(MILKY_WAY); const order = Object.keys(STAR_GROUPS); return [...lists.values()].flat().sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group)); }
+export function starCompass() { realStars(MILKY_WAY); const order = Object.keys(STAR_GROUPS); return [...lists.values()].flat().sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || a.ly - b.ly); }
 export { HOME };

@@ -59,15 +59,18 @@ export class Census {
     const d = describe(g), v = d.visual;
     this.g = g; this.total = d.starCount; this.visual = v; this.R = g.R; this.tick = 0; this.nodes = 0; this.maps = null;
     this.quat = g.quat; this.inv = [-g.quat[0], -g.quat[1], -g.quat[2], g.quat[3]];
-    this.real = realStars(g).slice(0, this.total); this.home = g.id === '0.0.0.0.0' ? relative(EARTH, g.pos) : null;
-    const disc = v.kind !== 1, rng = makeRng(hash(g.seed, 0xce05)), left = this.total - this.real.length;
+    this.real = realStars(g).slice(0, this.total);
+    this.fixed = Math.min(this.total, this.real[0]?.fixed ?? 0); // as acrescentadas depois ocupam os últimos números, no lugar de estrelas sorteadas
+    this.last = this.total - (this.real.length - this.fixed);
+    this.home = g.id === '0.0.0.0.0' ? relative(EARTH, g.pos) : null;
+    const disc = v.kind !== 1, rng = makeRng(hash(g.seed, 0xce05)), left = this.total - this.fixed;
     const bulge = !disc ? 1 : v.kind === 5 ? 0.985 : Math.min(0.9, Math.max(0.02, v.bulge));
     const young = Math.min(disc ? 0.6 : 0.01, d.sfr * YOUNG_AGE * 1e9 / 0.4 / Math.max(1, d.starCount));
     const nY = disc ? binomial(left, young, rng) : 0, nD = disc ? binomial(left - nY, 1 - bulge, rng) : 0, feh = Math.log10(Math.max(0.003, d.z));
-    this.feh = feh; this.trees = []; let base = this.real.length;
+    this.feh = feh; this.trees = []; let base = this.fixed;
     const add = (key, n, disc, isYoung, h) => { if (n > 0) this.trees.push({ census: this, key, n, base, disc, young: isYoung, h, pop: population(isYoung, d.age, feh), seed: hash(g.seed, 0x7ee, base % 1e9, this.trees.length), root: null }); base += n; };
     add('young', nY, true, true, v.height * 0.8); add('old', nD, true, false, v.height * 1.5); add('bulge', left - nY - nD, false, false, 0);
-    this.codes = new Codes(g.seed, this.real.length + 1, left);
+    this.codes = new Codes(g.seed, this.fixed + 1, left);
     this.balls = spheroid(v); if (disc && !v.plummer) this.balls.push([0.012, 0.5]);
     this.job = disc ? paintDisc(g, v) : null;
   }
@@ -140,6 +143,7 @@ export class Census {
         const limit = 10 ** (0.4 * (4.83 - NAKED)) * (d / 32.6156) ** 2;
         for (let i = 0; V > limit && i < 12; i++) { [mass, age] = tree.pop.at(q + (1 - q) * rng(), rng()); s = evolve(mass, age, this.feh, kk); V = visible(s.L, s.T); }
       }
+      if (node.base + j + 1 > this.last) V = 0; // lugar cedido a uma estrela real
       pos.set(p, j * 3); gen.set([mass, age, feh, kk], j * 4); look.set([...starColor(s.T, s.kind), V, s.R], j * 5);
     }
     return node.stars = { pos, gen, look };
@@ -147,7 +151,8 @@ export class Census {
 
   /** Objeto-estrela da posição i de uma caixa. */
   star(node, i) {
-    const s = this.fill(node), number = node.base + i + 1, id = `${this.g.id}*${number}`; let st = pool.get(id);
+    const s = this.fill(node), number = node.base + i + 1; if (number > this.last) return this.byNumber(number);
+    const id = `${this.g.id}*${number}`; let st = pool.get(id);
     if (!st) { const [M0, age, feh, k] = s.gen.subarray(i * 4, i * 4 + 4); st = { star: true, id, number, tag: this.codes.encode(number), g: this.g, seed: hash(node.seed, i, 0x57a2), pos: offset(this.g.pos, s.pos.subarray(i * 3, i * 3 + 3)), rel: [...s.pos.subarray(i * 3, i * 3 + 3)], M0, age, feh, tree: node.tree.key, s: evolve(M0, age, this.feh, k) }; remember(id, st); }
     return st;
   }
@@ -155,7 +160,7 @@ export class Census {
   /** A estrela de número n (de 1 ao total declarado na ficha da galáxia). */
   byNumber(n) {
     n = Math.round(n); if (!(n >= 1 && n <= this.total)) return null;
-    if (n <= this.real.length) return this.real[n - 1];
+    if (n <= this.fixed) return this.real[n - 1]; if (n > this.last) return this.real[this.fixed + n - this.last - 1];
     this.prepare(); let node = this.trees.find((t) => n <= t.base + t.n).root; const i = n - 1;
     while (i >= node.base + node.k) node = this.split(node).find((c) => i < c.base + c.n);
     return this.star(node, i - node.base);
