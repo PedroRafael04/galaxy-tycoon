@@ -11,7 +11,9 @@ const lookAt = (dir, up) => new THREE.Quaternion().setFromRotationMatrix(new THR
 export const HORIZON_STOP = 2; // raios de Schwarzschild: o mais perto que a nave chega
 const STAR_STOP = 1.25;       // raios da estrela: a nave não encosta na superfície
 /** Distância mínima segura do centro de uma galáxia ou de uma estrela. */
-const floorOf = (o) => (o.neb ? o.R * 0.05 : o.star ? starRadius(o) * STAR_STOP : describe(o).bh.rs * HORIZON_STOP);
+const floorOf = (o) => (o.body ? o.R * bodyStop(o) : o.neb ? o.R * 0.05 : o.star ? starRadius(o) * STAR_STOP : describe(o).bh.rs * HORIZON_STOP);
+/** Raios de um corpo: planetas de gás e com ar têm uma margem maior, e os irregulares já são medidos pelo ponto mais alto. */
+const bodyStop = (b) => (b.gas ? 1.06 : b.round === false ? 1.12 : b.P > 0.01 ? 1.025 : 1.012);
 const TELE = 1.9; // objetos reais são vistos de mais longe e com zoom, sem a distorção de perspectiva de uma foto de perto
 
 export class Ship {
@@ -62,6 +64,24 @@ export class Ship {
     this.trip = { z0: this.zoom, z1: 1, g: s, view: 'star', from, to, l0: Math.log(d0), l1: Math.log(d1), q0: this.quat.clone(), up: axis.multiplyScalar(side), t: 0, time: Math.min(9, 2.6 + 0.5 * Math.abs(Math.log10(d0 / d1))) };
   }
 
+  /** Viagem automática até um planeta, lua ou asteroide: chega pelo lado iluminado, com um pouco de noite à vista. */
+  travelBody(b) {
+    this.reanchor(b.pos); this.vel.set(0, 0, 0);
+    const d0 = Math.max(len(this.off), b.R * bodyStop(b)), from = V(this.off).normalize(), narrow = innerWidth < innerHeight ? 1.9 : 1; if (!from.lengthSq()) from.set(1, 0, 0);
+    const sun = V(b.d).normalize().negate(), axis = V(b.pole), side = new THREE.Vector3().crossVectors(axis, sun); if (side.lengthSq() < 1e-3) side.set(1, 0, 0).cross(sun); side.normalize(); if (side.dot(from) < 0) side.negate();
+    const ring = b.rings && b.rings.out < 8 ? b.rings.out : 0, to = sun.multiplyScalar(0.72).addScaledVector(side, 0.66).addScaledVector(axis, ring ? 0.34 : 0.16).normalize(), d1 = b.R * narrow * (ring ? 1.3 + ring * 1.7 : 3.15);
+    this.focus = b.g;
+    this.trip = { z0: this.zoom, z1: 1, g: b, view: 'body', from, to, l0: Math.log(d0), l1: Math.log(d1), q0: this.quat.clone(), up: axis, t: 0, time: Math.min(9, 2.4 + 0.45 * Math.abs(Math.log10(d0 / d1))) };
+  }
+
+  /** Entra em um sistema estelar e para acima do plano das órbitas, com todas elas à vista. */
+  travelSystem(sys) {
+    const s = sys.star; this.reanchor(s.pos); this.vel.set(0, 0, 0); const R = starRadius(s), axis = V(sys.frame.z), d0 = Math.max(len(this.off), R * STAR_STOP), from = V(this.off).normalize(); if (!from.lengthSq()) from.set(1, 0, 0);
+    const up = Math.sign(from.dot(axis)) || 1, flat = from.clone().addScaledVector(axis, -from.dot(axis)); if (flat.lengthSq() < 1e-6) flat.set(1, 0, 0).cross(axis);
+    const to = flat.normalize().multiplyScalar(0.86).addScaledVector(axis, up * 0.5).normalize(), d1 = sys.span / 63241.1 * (innerWidth < innerHeight ? 3.4 : 1.95);
+    this.focus = s.g; this.trip = { z0: this.zoom, z1: 1, g: s, view: 'system', from, to, l0: Math.log(d0), l1: Math.log(d1), q0: this.quat.clone(), up: axis.multiplyScalar(up), t: 0, time: Math.min(9, 2.6 + 0.5 * Math.abs(Math.log10(d0 / d1))) };
+  }
+
   /** Viagem automática até uma nebulosa. As reais são mostradas como a Terra as vê, com o norte para cima. */
   travelNebula(n) {
     this.reanchor(n.pos); this.vel.set(0, 0, 0);
@@ -107,11 +127,13 @@ export class Ship {
   }
 
   /** @returns viagem concluída neste quadro, se houver */
-  update(dt, input, nearest, target, star) {
+  update(dt, input, nearest, target, star, body) {
     if (this.trip) {
       if (input.moving) { this.trip = null; this.focus = null; } else return this.stepTrip(dt);
     }
-    if (star && star.d < Math.max(0.02, star.R * 400)) this.reanchor(star.s.pos);
+    const world = body && (body.d < body.b.R * 3000 || this.anchor === body.b.pos && body.d < body.b.R * 6000) ? { s: body.b, rel: body.rel, d: body.d } : null;
+    if (world) this.reanchor(world.s.pos);
+    else if (star && star.d < Math.max(0.02, star.R * 400)) this.reanchor(star.s.pos);
     else if (nearest && nearest.d < nearest.g.R * 40) this.reanchor(nearest.g.pos);
     else if (len(this.off) > 5e7) this.reanchor(this.position());
 
@@ -125,7 +147,8 @@ export class Ship {
       if (this.assist) {
         const cap = (d) => { if (speed > d) { speed = d; this.limited = true; } };
         const clear = (e) => { const f = floorOf(e.s ?? e.g); return Math.max(e.d - f, f * 0.02); };
-        if (star && star.d < star.R * 400) cap(clear(star) * (V(star.rel).dot(dir) < 0 ? 4 : 1.1));
+        if (world) cap(clear(world) * (V(world.rel).dot(dir) < 0 ? 3 : 1));
+        if (star && star.d < Math.max(star.R * 400, star.reach ?? 0)) cap(clear(star) * (V(star.rel).dot(dir) < 0 ? 4 : 1.1));
         if (nearest && nearest.d < nearest.g.R * 2.5) cap(clear(nearest) * (V(nearest.rel).dot(dir) < 0 ? 4 : 1.1)); // sair é mais rápido que entrar
         if (target && V(target.rel).normalize().dot(dir) > 0.85) cap(clear(target) * 1.1);
       }
@@ -140,6 +163,7 @@ export class Ship {
       const min = describe(nearest.g).bh.rs * HORIZON_STOP, d = len(this.off);
       if (d < min) { const k = min / (d || 1); this.off = d ? this.off.map((o) => o * k) : [0, 0, min]; this.vel.set(0, 0, 0); }
     }
+    if (world && this.anchor === world.s.pos) { const min = floorOf(world.s), d = len(this.off); if (d < min) { const k = min / (d || 1); this.off = d ? this.off.map((o) => o * k) : [0, 0, min]; this.vel.set(0, 0, 0); } }
     if (star && this.anchor === star.s.pos) { const min = star.R * STAR_STOP, d = len(this.off); if (d < min) { const k = min / (d || 1); this.off = d ? this.off.map((o) => o * k) : [0, 0, min]; this.vel.set(0, 0, 0); } }
     const home = relative(this.position(), EARTH), r = len(home);
     this.atEdge = r > UNIVERSE_RADIUS * 0.9995;
@@ -147,10 +171,11 @@ export class Ship {
     return null;
   }
 
-  save() { return { anchor: this.anchor, off: this.off, quat: this.quat.toArray(), throttle: this.throttle }; }
-  load(s) {
+  /** Planetas andam de um dia para o outro: `at` guarda junto de qual corpo a nave parou. */
+  save(at = null) { return { anchor: this.anchor, at: at && this.anchor === at.pos ? at.id : undefined, off: this.off, quat: this.quat.toArray(), throttle: this.throttle }; }
+  load(s, byId) {
     if (!s?.anchor || !s.off?.every(Number.isFinite)) return false;
-    this.anchor = s.anchor; this.off = [...s.off]; this.quat.fromArray(s.quat); this.setThrottle(s.throttle); this.trip = null; this.vel.set(0, 0, 0); this.motion.set(0, 0, 0);
+    this.anchor = (s.at && byId?.(s.at)?.pos) || s.anchor; this.off = [...s.off]; this.quat.fromArray(s.quat); this.setThrottle(s.throttle); this.trip = null; this.vel.set(0, 0, 0); this.motion.set(0, 0, 0);
     return true;
   }
 }

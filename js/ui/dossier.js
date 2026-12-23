@@ -4,6 +4,8 @@ import { redshift, lightTravel } from '../universe/cosmology.js';
 import { AU_PER_LY, MSUN_KG } from '../config.js';
 import { big, bigOf, dist, esc, money, num, sci } from '../core/format.js';
 import { NEBULA_TABS, liveNebula, nebulaHead } from './nebula-sheet.js';
+import { BODY_TABS, bodyHead, systemTab } from './planet-sheet.js';
+import { systemOf } from '../planet/system.js';
 import { STAR_TABS, liveStar, starHead } from './star-sheet.js';
 
 const $ = (s) => document.querySelector(s);
@@ -49,27 +51,31 @@ const TABS = {
 
 export class Dossier {
   constructor(game, act) {
-    this.game = game; this.act = act; this.tab = 'galaxy'; this.starTab = 'star'; this.nebTab = 'neb'; this.g = null; this.el = $('#dossier');
+    this.game = game; this.act = act; this.tab = 'galaxy'; this.starTab = 'star'; this.nebTab = 'neb'; this.bodyTab = 'body'; this.g = null; this.paint = []; this.el = $('#dossier');
     this.el.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.tab) { this[this.g.neb ? 'nebTab' : this.g.star ? 'starTab' : 'tab'] = b.dataset.tab; this.body(); }
+      if (b.dataset.tab) { this[this.g.body ? 'bodyTab' : this.g.neb ? 'nebTab' : this.g.star ? 'starTab' : 'tab'] = b.dataset.tab; this.body(); }
+      else if (b.dataset.body) act.visit(act.byId(b.dataset.body));
       else if (b.dataset.act) act[b.dataset.act](this.g);
     });
-    game.on(() => this.g && !this.g.star && !this.g.neb && this.foot());
+    game.on(() => this.g && !this.small(this.g) && this.foot());
   }
+  small(g) { return !!(g.star || g.neb || g.body); }
   show(g) {
     this.g = g; this.el.hidden = !g; if (!g) return;
-    const small = !!(g.star || g.neb); for (const id of ['#d-tabs', '#d-foot']) $(id).hidden = small; $('#s-foot').hidden = !small; $('#s-tabs').hidden = !g.star; $('#n-tabs').hidden = !g.neb;
-    if (small) { const h = g.neb ? nebulaHead(g) : starHead(g); $('#d-name').textContent = h.name; $('#d-kind').textContent = h.kind; $('#d-code').textContent = h.code; return this.body(); }
+    const small = this.small(g); for (const id of ['#d-tabs', '#d-foot']) $(id).hidden = small; $('#s-foot').hidden = !small; $('#s-tabs').hidden = g.star !== true; $('#n-tabs').hidden = !g.neb; $('#p-tabs').hidden = !g.body;
+    if (small) { // a estrela abre na aba do sistema quando é nele que a pessoa está interessada
+      $('#s-visit').textContent = g.body && g.kind !== 'moon' ? 'Viajar até ele' : 'Viajar até ela'; $('#s-system').hidden = !(g.star && systemOf(g.body ? g.star : g).bodies.length); $('#s-host').textContent = g.body ? (g.parent ? `Ver ${g.parent.name}` : 'Ver a estrela') : 'Ver a galáxia'; $('#s-visit').style.gridColumn = $('#s-system').hidden ? 'auto' : '';
+      const h = g.body ? bodyHead(g) : g.neb ? nebulaHead(g) : starHead(g); $('#d-name').textContent = h.name; $('#d-kind').textContent = h.kind; $('#d-code').textContent = h.code; return this.body(); }
     const d = describe(g);
     $('#d-name').textContent = d.name; $('#d-code').textContent = d.real ? `Objeto real, constelação: ${d.con}` : d.code; $('#d-kind').textContent = d.real ? d.family : `${d.family} ${d.hubble}`;
     $('#d-dive').disabled = d.bh.none; $('#d-dive').textContent = d.bh.none ? 'Sem buraco negro' : 'Ir ao buraco negro';
     this.body(); this.foot();
   }
   body() {
-    const { star, neb } = this.g, tab = neb ? this.nebTab : star ? this.starTab : this.tab;
+    const { star, neb, body } = this.g, tab = body ? this.bodyTab : neb ? this.nebTab : star ? this.starTab : this.tab;
     for (const b of this.el.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === tab);
-    $('#d-body').innerHTML = neb ? NEBULA_TABS[tab](this.g) : star ? STAR_TABS[tab](this.g) : TABS[tab](describe(this.g)); $('#d-body').scrollTop = 0;
+    $('#d-body').innerHTML = body ? BODY_TABS[tab](this.g) : star && tab === 'system' ? systemTab(this.g) : neb ? NEBULA_TABS[tab](this.g) : star ? STAR_TABS[tab](this.g) : TABS[tab](describe(this.g)); $('#d-body').scrollTop = 0; this.paint = [...$('#d-body').querySelectorAll('[data-thumb]')];
   }
   foot() {
     const d = describe(this.g), deed = this.game.deed(this.g.id), short = d.price - this.game.balance;
@@ -80,6 +86,8 @@ export class Dossier {
   live(ly) {
     if (!this.g) return;
     $('#d-dist').textContent = `a ${dist(ly)} de você`;
+    const c = this.paint[0]; if (c && this.act.thumb(this.act.byId(c.dataset.thumb), c) !== false) this.paint.shift(); // um retrato por quadro
+    const far = this.el.querySelector('[data-live=far]'); if (far) far.textContent = dist(ly);
     const el = this.el.querySelector('[data-live=mag]'); if (el) el.textContent = num(this.g.neb ? liveNebula(this.g, ly) : this.g.star ? liveStar(this.g, ly) : apparentMag(describe(this.g), ly), 1);
   }
 }

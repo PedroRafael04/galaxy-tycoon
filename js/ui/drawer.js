@@ -7,6 +7,9 @@ import { STAR_GROUPS, starCompass } from '../stellar/famous.js';
 import { describeStar, starMag } from '../stellar/star.js';
 import { GROUPS_NEB } from '../data/nebulae.js';
 import { nebulaCompass, TYPES } from '../nebula/catalog.js';
+import { describeBody } from '../planet/describe.js';
+import { GROUPS_WORLD, worldCompass } from '../planet/atlas.js';
+import { isGas } from '../planet/physics.js';
 import { describeNebula } from '../nebula/describe.js';
 
 const $ = (s) => document.querySelector(s);
@@ -27,7 +30,13 @@ const kinds = (t) => (e) => e.g.type === t;
 const NEB_FILTERS = { here: ['Perto de você, nesta galáxia', () => true, () => true], ...Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [`here-${k}`, [`Perto de você: ${v.many}`, () => true, (t) => t === k]])),
   all: ['Todas as reais', () => true], ...Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [k, [`Reais: ${v.many}`, kinds(k)]])) };
 Object.assign(SORT, { ngroup: ['Por grupo', () => 0], nnear: ['Mais próximas', (a, b) => a.ly - b.ly], nsize: ['Maiores', (a, b) => b.d.diameter - a.d.diameter], nyoung: ['Mais jovens', (a, b) => a.d.age - b.d.age], nearth: ['Mais próximas da Terra', (a, b) => a.d.fromEarth - b.d.fromEarth] });
+const solar = (k) => (e) => e.group === k, exoplanet = (e) => ['famous', 'temperate', 'exo'].includes(e.group);
+const WORLD_FILTERS = { here: ['Neste sistema', () => true], all: ['Todos os reais', () => true], planet: ['Planetas do Sistema Solar', solar('planet')], moon: ['Luas do Sistema Solar', solar('moon')], dwarf: ['Planetas anões', solar('dwarf')], small: ['Asteroides e cometas', (e) => e.group === 'asteroid' || e.group === 'comet'],
+  exo: ['Exoplanetas', exoplanet], zone: ['Exoplanetas na zona habitável', (e) => exoplanet(e) && e.d.place === 'Na zona habitável'], rocky: ['Exoplanetas sólidos', (e) => exoplanet(e) && !e.g.gas], giant: ['Gigantes e mini-Netunos', (e) => exoplanet(e) && isGas(e.g.cls)], lava: ['Mundos de lava', (e) => e.g.cls === 'lava'], ringed: ['Com anéis', (e) => e.g.rings], many: ['Sistemas com 5 ou mais planetas', (e) => exoplanet(e) && e.g.system.bodies.length > 4] };
+Object.assign(SORT, { wgroup: ['Por grupo', () => 0], wnear: ['Mais próximos', (a, b) => a.ly - b.ly], wearth: ['Mais próximos da Terra', (a, b) => a.d.fromEarth - b.d.fromEarth], wlike: ['Mais parecidos com a Terra', (a, b) => (b.d.esi ?? -1) - (a.d.esi ?? -1)], wsize: ['Maiores', (a, b) => b.g.km - a.g.km], wsmall: ['Menores', (a, b) => a.g.km - b.g.km], whot: ['Mais quentes', (a, b) => b.g.T - a.g.T], wcold: ['Mais frios', (a, b) => a.g.T - b.g.T], wyear: ['Ano mais curto', (a, b) => a.d.year - b.d.year] });
+const WORLD_CAP = 160;
 const MODES = {
+  planets: { title: 'Bússola Cósmica', sorts: ['wgroup', 'wnear', 'wearth', 'wlike', 'wsize', 'wsmall', 'whot', 'wcold', 'wyear'], filters: WORLD_FILTERS },
   nebulae: { title: 'Bússola Cósmica', sorts: ['ngroup', 'nnear', 'nearth', 'nsize', 'nyoung'], filters: NEB_FILTERS },
   stars: { title: 'Bússola Cósmica', sorts: ['sgroup', 'snear', 'sbright', 'slum', 'ssize', 'smass', 'shot', 'sold'], filters: STAR_FILTERS },
   compass: { title: 'Bússola Cósmica', sorts: ['atlas', 'near', 'size', 'hole', 'rich', 'cheap'], filters: GROUP_FILTERS },
@@ -57,23 +66,24 @@ export class Drawer {
   }
 
   open(mode) {
-    const same = this.mode === mode || (mode === 'compass' && ['stars', 'nebulae'].includes(this.mode));
-    if (!same && mode === 'compass') { this.set = this.act.current() && this.set === 'compass' ? 'stars' : this.set; mode = this.set; } // dentro de uma galáxia, a bússola abre nas estrelas
+    const same = this.mode === mode || (mode === 'compass' && ['stars', 'planets', 'nebulae'].includes(this.mode));
+    if (!same && mode === 'compass') { this.set = this.act.systemHere() && this.set !== 'nebulae' ? 'planets' : this.act.current() && this.set === 'compass' ? 'stars' : this.set; mode = this.set; } // dentro de uma galáxia, a bússola abre nas estrelas
     this.show(same ? null : mode);
   }
 
   show(mode) {
     this.mode = mode; this.el.hidden = !mode;
-    for (const m of ['compass', 'radar', 'catalog']) $(`#b-${m}`).setAttribute('aria-pressed', mode === m || (m === 'compass' && ['stars', 'nebulae'].includes(mode)));
+    for (const m of ['compass', 'radar', 'catalog']) $(`#b-${m}`).setAttribute('aria-pressed', mode === m || (m === 'compass' && ['stars', 'planets', 'nebulae'].includes(mode)));
     if (!mode) return;
-    this.act.opened?.(); $('#w-swap').hidden = !['compass', 'stars', 'nebulae'].includes(mode);
+    this.act.opened?.(); $('#w-swap').hidden = !['compass', 'stars', 'planets', 'nebulae'].includes(mode);
     for (const b of $('#w-swap').children) b.setAttribute('aria-pressed', b.dataset.set === mode);
     const m = MODES[mode];
     $('#w-title').textContent = m.title; $('#w-scan').hidden = mode !== 'radar'; $('#w-search').value = '';
-    $('#w-search').placeholder = mode === 'compass' ? 'Andrômeda, M87, TON 618…' : mode === 'nebulae' ? 'Órion, M57, supernova…' : mode === 'stars' ? 'Nome, código ou número' : 'Nome ou classe';
+    $('#w-search').placeholder = mode === 'compass' ? 'Andrômeda, M87, TON 618…' : mode === 'planets' ? 'Titã, TRAPPIST-1, Vênus…' : mode === 'nebulae' ? 'Órion, M57, supernova…' : mode === 'stars' ? 'Nome, código ou número' : 'Nome ou classe';
     $('#w-filter').innerHTML = Object.entries(m.filters).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('');
     $('#w-sort').innerHTML = m.sorts.map((k) => `<option value="${k}">${SORT[k][0]}</option>`).join('');
     if (mode === 'nebulae') { const cur = this.act.current(), real = !cur || nebulaCompass().some((n) => n.g === cur); $('#w-filter').value = real ? 'all' : 'here'; }
+    if (mode === 'planets') $('#w-filter').value = this.act.systemHere() ? 'here' : 'all';
     if (mode === 'radar') this.scan();
     this.render(); $('#w-list').scrollTop = 0;
   }
@@ -91,6 +101,7 @@ export class Drawer {
   render() {
     if (this.mode === 'stars') return this.renderStars();
     if (this.mode === 'nebulae') return this.renderNebulae();
+    if (this.mode === 'planets') return this.renderWorlds();
     const { mode, game } = this, q = fold($('#w-search').value.trim()), all = this.entries(), total = all.length, sort = $('#w-sort').value;
     const ok = MODES[mode].filters[$('#w-filter').value][1];
     const list = all.filter((e) => ok(e, game) && (!q || fold(`${e.name} ${e.d.code} ${e.d.alias} ${e.d.hubble} ${e.d.family} ${e.d.con ?? ''}`).includes(q))).sort((a, b) => (q ? famous(b) - famous(a) : 0) || SORT[sort][1](a, b)).slice(0, mode === 'compass' ? 400 : 80);
@@ -138,12 +149,25 @@ export class Drawer {
     this.queue.clear(); this.watch.disconnect(); for (const x of $('#w-list').querySelectorAll('[data-thumb]')) this.watch.observe(x);
   }
 
+  renderWorlds() {
+    const q = fold($('#w-search').value.trim()), sort = $('#w-sort').value, key = $('#w-filter').value, ok = WORLD_FILTERS[key][1], sys = this.act.systemHere(), local = key === 'here' && !q; this.where = sys;
+    const entry = ({ g, group }) => ({ g, group, d: describeBody(g), name: g.name, ly: this.act.distance(g) }), all = this.worlds ??= worldCompass(), text = (e) => fold(`${e.name} ${e.g.alias ?? ''} ${e.g.code ?? ''} ${e.d.title} ${e.d.star} ${e.d.system} ${e.g.parent ? `lua de ${e.g.parent.name}` : ''}`);
+    const src = (local || (q && sys && !sys.real) ? (sys?.bodies ?? []).map((g) => ({ g, group: g.kind })) : []).concat(local ? [] : all), list = src.map(entry).filter((e) => (q || local || ok(e)) && (!q || text(e).includes(q))).sort((a, b) => (q ? fold(b.name).startsWith(q) - fold(a.name).startsWith(q) : 0) || SORT[sort][1](a, b));
+    const mine = all.filter((x) => x.g.star.id.endsWith('*sol')).length; $('#w-sum').textContent = local ? (sys ? `${sys.name}: ${list.length} ${list.length === 1 ? 'corpo' : 'corpos'}, do planeta ao asteroide.` : 'Você não está em nenhum sistema estelar.') : `${all.length} corpos reais: ${mine} do Sistema Solar e ${all.length - mine} exoplanetas.${list.length > WORLD_CAP ? ` Mostrando ${WORLD_CAP} de ${list.length}: busque pelo nome ou troque o filtro.` : ''}`;
+    let group = null; const names = local ? { ...GROUPS_WORLD, planet: 'Planetas' } : GROUPS_WORLD;
+    $('#w-list').innerHTML = list.slice(0, WORLD_CAP).map(({ g, d, ly, name, group: own }) => `${sort === 'wgroup' && !q && own !== group ? `<li class="group">${names[group = own]}</li>` : ''}<li><button class="card" data-id="${g.id}" data-act="select"><canvas width="96" height="96" data-thumb="${g.id}"></canvas>
+      <span><b>${esc(name)}</b><small>${esc(d.title)}${g.parent ? ` de ${esc(g.parent.name)}` : ''}</small><small>a ${dist(ly)}</small><em>${num(g.km * 2, g.km < 5 ? 1 : 0)} km, ${num(g.T - 273.15, 0).replace('-', '−')} °C</em></span></button>
+      <button class="go" data-id="${g.id}" data-act="visit">Viajar</button></li>`).join('') || `<li class="none">${local ? 'Chegue perto de uma estrela com planetas ou escolha outro filtro para ver os mundos reais.' : 'Nenhum mundo com esse nome no banco. Tente o nome da estrela, como TRAPPIST-1 ou Kepler-186.'}</li>`;
+    this.queue.clear(); this.watch.disconnect(); for (const x of $('#w-list').querySelectorAll('[data-thumb]')) this.watch.observe(x);
+  }
+
   /** Pinta uma miniatura por quadro para não travar a cena. */
   tick() {
     if (!this.mode) return;
     if (this.mode === 'stars' && this.act.current() && this.act.current() !== this.host) this.render(); // entrou em outra galáxia: a busca por número passa a valer nela
+    if (this.mode === 'planets' && this.act.systemHere() !== this.where) this.render();
     if (this.mode === 'nebulae' && (this.waiting || (this.act.current() && this.act.current() !== this.host))) this.render();
     const c = this.queue.values().next().value; if (!c) return;
-    this.queue.delete(c); const g = this.byId(c.dataset.thumb); if (g && c.isConnected) this.act.thumb(g, c);
+    this.queue.delete(c); const g = this.byId(c.dataset.thumb); if (g && c.isConnected && this.act.thumb(g, c) === false) this.queue.add(c); // mapa real ainda a caminho
   }
 }
