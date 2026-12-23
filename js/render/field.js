@@ -45,7 +45,7 @@ class Level {
           col[n * 3 + i] = g.color[i];
         }
         dat[n * 2] = g.R / size;
-        dat[n * 2 + 1] = 0.4 + 1.7 * Math.min(1, (g.logM - 7) / 4.8) ** 4 * ((g.seed % 97) / 97) ** 2;
+        dat[n * 2 + 1] = 0.4 + 1.7 * Math.max(0, Math.min(1, (g.logM - 7) / 4.8)) ** 4 * ((g.seed % 97) / 97) ** 2;
         this.items.push(g); n++;
       }
     }

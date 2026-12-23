@@ -15,7 +15,7 @@ export class Nucleus {
       vertexShader: nucVert, fragmentShader: nucFrag, depthTest: false, depthWrite: false, transparent: true,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       uniforms: { uInv: val(new THREE.Matrix3()), uTan: val(new THREE.Vector2()), uCam: val(new THREE.Vector3()), uFade: val(0), uTime: val(0),
-        uRin: val(3), uRout: val(DISK_OUT), uTemp: val(5000), uDiskI: val(1), uJet: val(0), uGlow: val(0), uPx: val(1), uSeed: val(0), uDepth: val(0),
+        uRin: val(3), uRout: val(DISK_OUT), uTemp: val(5000), uDiskI: val(1), uJet: val(0), uGlow: val(0), uPx: val(1), uSeed: val(0), uHole: val(1),
         cCore: val(new THREE.Vector3()), cDisk: val(new THREE.Vector3()), cArm: val(new THREE.Vector3()), cJet: val(new THREE.Vector3(...JET_COLOR)) },
     });
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat);
@@ -39,7 +39,7 @@ export class Nucleus {
       u.uRin.value = Math.max(1.75, bh.iscoRs);
       u.uTemp.value = 3300 + 11000 * power ** 1.6 + (g.seed % 1000) * 1.2;
       u.uDiskI.value = 0.55 + 1.15 * power; u.uGlow.value = 0.25 + 2.4 * power ** 2;
-      u.uJet.value = bh.jets ? 0.5 + 0.7 * power : 0; u.uSeed.value = (g.seed % 613) * 0.21;
+      u.uJet.value = bh.jets ? 0.5 + 0.7 * power : 0; u.uSeed.value = (g.seed % 613) * 0.21; u.uHole.value = bh.none ? 0 : 1;
       u.cCore.value.set(...g.colors.core); u.cDisk.value.set(...g.colors.disk); u.cArm.value.set(...g.colors.arm);
     }
     u.uCam.value.set(-rel[0] / bh.rs, -rel[1] / bh.rs, -rel[2] / bh.rs).applyMatrix3(this.inv);

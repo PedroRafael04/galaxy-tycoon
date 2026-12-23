@@ -7,6 +7,8 @@ import { CELL, LEVELS, UNIVERSE_RADIUS, UNIVERSE_SEED } from '../config.js';
 import { hash, makeRng } from '../core/rng.js';
 import { noise3 } from '../core/noise.js';
 import { makeGalaxy, makeMilkyWay } from './galaxy.js';
+import { atlasById, atlasIn } from './atlas.js';
+import { EARTH, len, relative } from './position.js';
 
 const TRIES = [12, 13, 19, 25, 36, 48];
 
@@ -17,6 +19,9 @@ function web(k, x, y, z) {
   const b = noise3(UNIVERSE_SEED + k * 7 + 1, X, Y, Z) - 0.5;
   return 0.05 + 0.3 * Math.exp(-a * a * 90) + 0.85 * Math.exp(-(a * a + b * b) * 60);
 }
+
+/** Dentro do Grupo Local só existem galáxias reais: as sorteadas ali ficam fora do mapa. */
+const LOCAL_GROUP_LY = 5.6e6;
 
 export function generateCell(k, ix, iy, iz) {
   const f = 4 ** k, out = [];
@@ -40,7 +45,10 @@ export function generateCell(k, ix, iy, iz) {
     if (home && Math.hypot(l[0] - CELL / 2, l[1] - CELL / 2, l[2] - CELL / 2) < 6e5) continue;
     out.push(makeGalaxy(k, seed, { c, l }, `${k}.${ix}.${iy}.${iz}.${out.length}`));
   }
-  return out;
+  const visible = out.filter((g) => g.id === '0.0.0.0.0' || len(relative(g.pos, EARTH)) > LOCAL_GROUP_LY);
+  visible.push(...atlasIn(k, ix, iy, iz));
+  visible.sampled = out; // lista original: os ids salvos contam posições nela
+  return visible;
 }
 
 const cache = new Map();
@@ -59,7 +67,8 @@ export function getCell(k, ix, iy, iz) {
 
 /** Reconstrói uma galáxia a partir do identificador salvo. */
 export function galaxyById(id) {
+  if (id[0] === '@') return atlasById(id);
   if (!/^\d(\.-?\d+){4}$/.test(id)) return null;
   const [k, x, y, z, n] = id.split('.').map(Number);
-  return k < LEVELS ? getCell(k, x, y, z)[n] ?? null : null;
+  return k < LEVELS ? getCell(k, x, y, z).sampled[n] ?? null : null;
 }

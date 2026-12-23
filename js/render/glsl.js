@@ -34,14 +34,14 @@ export const bakeVert = /* glsl */`varying vec2 vUv; void main(){ vUv=uv; gl_Pos
 export const bakeFrag = /* glsl */`
 varying vec2 vUv;
 uniform float uSeed,uKind,uArms,uPitch,uBar,uSharp,uFloc,uWind,uDust,uHii;
-uniform vec3 cCore,cDisk,cArm,cHii;
+uniform vec3 cCore,cDisk,cArm,cHii; uniform vec4 uRing,uSpot; uniform vec4 uHub; // anel (raio, largura, luz, poeira), mancha H II, (anel interno, sua luz, raios, luz do disco velho)
 ${NOISE}
 void main(){
   vec2 s=vec2(uSeed,uSeed*1.7);
   vec2 p=vUv*2.-1.; p.y*=uWind;
-  p+=(vec2(fbm(p*2.3+s),fbm(p*2.3+s+31.))-.5)*.13*uFloc;
+  p+=(vec2(fbm(p*2.3+s),fbm(p*2.3+s+31.))-vec2(fbm(s),fbm(s+31.)))*.09*uFloc; // o centro fica no lugar
   float r=length(p), rr=max(r,.004), a=atan(p.y,p.x);
-  float rim=1.-smoothstep(.62,1.,r);
+  float rim=1.-smoothstep(.62,1.,mix(r,length(vUv*2.-1.),.65));
   float n1=fbm(p*7.+s), n2f=fbm(p*21.+s*2.), n3=fbm(p*52.+s*3.);
   vec3 e=vec3(0.); float dust=0.;
   if(uKind<.5){                                  // espiral, com ou sem barra
@@ -53,7 +53,7 @@ void main(){
     float arm=pow(c,uSharp+.8)*inner, wide=pow(c,.8)*inner;
     float env=exp(-r*3.1);
     float bar=exp(-pow(p.y/(uBar*.17),2.))*(1.-smoothstep(uBar*.7,uBar*1.08,abs(p.x)))*step(.1,uBar);
-    e+=cDisk*env*(.3+.8*n1*n1);
+    e+=cDisk*env*(.3+.8*n1*n1)*uHub.w;
     e+=mix(cCore,cDisk,.35)*bar*.8;
     float clump=smoothstep(.25,.8,n2f)*(.35+1.3*fe);
     vec3 young=mix(cDisk,cArm,smoothstep(.05,.32,r));
@@ -65,27 +65,37 @@ void main(){
     float veins=pow(1.-abs(2.*fbm(p*13.+along*.7+s)-1.),5.);
     dust=(lane*(.25+1.8*n2f)+veins*.9*(.3+c)+.15*n1)*exp(-r*1.5)*uDust*smoothstep(.03,.14,r);
   } else if(uKind<2.5){                          // lenticular: disco liso
-    e+=cDisk*exp(-r*3.4)*(1.05+.15*n1)*1.3;
+    e+=cDisk*exp(-r*3.4)*(1.05+.15*n1)*1.3*uHub.w;
     e+=cDisk*exp(-pow((r-.52)/.07,2.))*.09;
-    dust=exp(-pow((r-.2)/.05,2.))*uDust*(.3+n2f)*1.6;
+    dust=exp(-pow((r-.2)/.05,2.))*uDust*(.3+n2f)*1.6*step(uRing.w,.001);
   } else if(uKind<3.5){                          // irregular: manchas sem simetria
     vec2 q=p*vec2(1.,1.35)+vec2(.12,-.08);
     float body=smoothstep(.95,.05,length(q)+(fbm(p*2.6+s)-.5)*1.1);
     float cl=smoothstep(.42,.85,n1)*body;
-    e+=cDisk*body*body*(.25+.5*n1);
+    e+=cDisk*body*body*(.25+.5*n1)*uHub.w;
     e+=cArm*cl*(.4+2.2*n2f*n2f)*1.5;
     e+=cHii*smoothstep(.55,.78,n3)*smoothstep(.42,.72,n2f)*body*uHii*4.;
     dust=smoothstep(.5,.75,fbm(p*6.+s*4.))*body*uDust;
+  } else if(uKind>4.5){                          // faixa de poeira retorcida atravessando uma elíptica
+    float band=smoothstep(.98,.55,r)*smoothstep(.04,.16,r);
+    dust=band*uDust*(.45+.9*n1)*(.6+.6*n2f);
+    e+=cArm*band*smoothstep(.5,.75,n2f)*.35+cHii*band*smoothstep(.55,.75,n2f)*uHii*.5;
   } else {                                       // anelar: onda de choque circular
-    float w=(fbm(p*3.+s)-.5)*.1;
-    float ring=exp(-pow((r-.66+w)/.075,2.)), in2=exp(-pow((r-.3+w)/.05,2.));
-    e+=cDisk*exp(-r*4.)*(.5+.4*n1);
-    e+=cArm*ring*(.12+2.6*smoothstep(.3,.75,n1)*smoothstep(.25,.75,n2f))*1.5+mix(cDisk,cArm,.4)*in2*.3*(.3+1.2*n2f);
+    float w=(fbm(p*3.+s)-.5)*min(.1,uRing.y*1.3);
+    float ring=exp(-pow((r-uRing.x+w)/uRing.y,2.))*uRing.z, in2=exp(-pow((r-uHub.x+w)/.05,2.))*step(.01,uHub.x);
+    e+=cDisk*exp(-r*4.)*(.5+.4*n1)*uHub.w;
+    e+=cArm*ring*(.12+2.6*smoothstep(.3,.75,n1)*smoothstep(.25,.75,n2f))*1.5+mix(cDisk,cArm,.4)*in2*uHub.y*(.3+1.2*n2f);
     e+=cHii*ring*smoothstep(.54,.78,n3)*uHii*3.2;
-    float sp=pow(.5+.5*cos(a*9.+fbm(p*5.+s)*9.+r*8.),4.)*smoothstep(.25,.4,r)*smoothstep(.68,.5,r);
-    e+=cDisk*sp*.12*n1;
+    float sp=pow(.5+.5*cos(a*(uHub.z>.3?14.:9.)+fbm(p*5.+s)*9.+r*8.),4.)*smoothstep(uHub.x-.05,uHub.x+.1,r)*smoothstep(uRing.x+.02,uRing.x-.16,r);
+    e+=mix(cDisk,cArm,.5*step(.5,uHub.z))*sp*uHub.z*n1;
     dust=ring*n2f*uDust*.7;
   }
+  if(uKind<2.5&&uRing.x>0.){                     // anel de estrelas jovens e poeira somado ao disco
+    float g=exp(-pow((r-uRing.x+(fbm(p*3.+s)-.5)*uRing.y*.7)/uRing.y,2.));
+    e+=mix(cDisk,cArm,.6)*g*uRing.z*(.3+1.5*n1*n2f)*1.6+cHii*g*uRing.z*uHii*smoothstep(.56,.8,n3)*2.;
+    dust+=g*uRing.w*(.45+1.1*n2f);
+  }
+  if(uSpot.w>0.){ float q=length(vUv*2.-1.-uSpot.xy)/uSpot.z; e+=mix(cHii,vec3(1.),.35)*uSpot.w*exp(-q*q*(1.2+n2f))*(.4+1.2*n3); }
   gl_FragColor=vec4(sqrt(clamp(e*rim/4.,0.,1.)),clamp(dust*rim*.6,0.,1.));
 }`;
 
@@ -97,7 +107,7 @@ void main(){ vP=position*uBox;
 export const volFrag = /* glsl */`
 varying vec3 vP;
 uniform vec3 uCam,cCore,cDisk,cJet; uniform sampler2D uMap;
-uniform float uH,uWarp,uDisc,uBulge,uQ,uShell,uFade,uJet,uTex,uPx,uSteps,uTime,uGain,uPuff;
+uniform float uH,uWarp,uDisc,uBulge,uQ,uShell,uFade,uJet,uTex,uPx,uSteps,uTime,uGain,uPuff,uBs,uCusp,uPlum,uGlare,uJetW,uJetG,uJetOne; uniform vec3 uLobe;
 float erfA(float x){ return sign(x)*sqrt(1.-exp(-x*x*1.2732)); }
 // Integral de uma gaussiana 3D achatada ao longo do raio, entre t1 e t2.
 float gauss(vec3 o,vec3 d,float s,float q,float t1,float t2){
@@ -105,10 +115,11 @@ float gauss(vec3 o,vec3 d,float s,float q,float t1,float t2){
   return exp(-max(m,0.)/(s*s))*.5*(erfA((t2+b)*k)-erfA((t1+b)*k))/sqrt(a);
 }
 vec3 bulge(vec3 o,vec3 d,float t1,float t2){
-  if(uDisc>.5){ float s=.05+uBulge*.17;
+  if(uDisc>.5){ float s=uBs;
     return cCore*(2.6*gauss(o,d,s*.28,uQ,t1,t2)+1.15*gauss(o,d,s*.75,uQ,t1,t2)+.34*gauss(o,d,s*1.7,uQ,t1,t2))*(.35+uBulge*1.3); }
+  if(uPlum>.5) return mix(cCore,cDisk,.5)*(.62*gauss(o,d,.26,uQ,t1,t2)+.2*gauss(o,d,.5,uQ,t1,t2));  // anã esferoidal: difusa, sem núcleo
   vec3 outer=mix(cCore,cDisk,.7);
-  return cCore*(2.6*gauss(o,d,.03,uQ,t1,t2)+1.25*gauss(o,d,.09,uQ,t1,t2))
+  return cCore*uCusp*(2.6*gauss(o,d,.03,uQ,t1,t2)+1.25*gauss(o,d,.09,uQ,t1,t2))
     +mix(cCore,outer,.5)*.5*gauss(o,d,.22,uQ,t1,t2)+outer*.15*gauss(o,d,.48,uQ,t1,t2);
 }
 void main(){
@@ -136,28 +147,30 @@ void main(){
     if(tp<0.) Tb=1.;
   }
   if(uDisc>.5&&tp>0.) col+=bulge(o,d,0.,tp)+bulge(o,d,tp,40.+abs(tp))*mix(T,Tb,.5);
-  else col+=bulge(o,d,0.,1e4);
+  else col+=bulge(o,d,0.,1e5);
   if(uShell>0.){ float tc=max(-dot(o,d),0.); vec3 c=o+d*tc; c.z/=uQ; float b=length(c);
     col*=1.+uShell*smoothstep(.12,.3,b)*sin(46.*pow(b,.6)+2.*c.x); }
   if(uJet>0.){                                    // jatos relativísticos e lóbulos de rádio
     float A=max(dot(d.xy,d.xy),.02),tc=-dot(o.xy,d.xy)/A;
-    if(tc>0.){ float h=o.z+tc*d.z,ah=abs(h),x=length(o.xy+tc*d.xy),w=.006+.03*ah;
-      float kn=.65+.35*sin(ah*26.-uTime*1.4)*sin(ah*9.+1.);
-      float f=exp(-x*x/(w*w))*(1.-smoothstep(uJet*.8,uJet*1.05,ah))*kn*(.25+.75*exp(-ah*1.6));
+    if(tc>0.){ float h=o.z+tc*d.z,ah=abs(h),x=length(o.xy+tc*d.xy),xj=ah/uJet,w=max((.006+.03*ah)*uJetW,1.1*length(o)/uPx);
+      float kn=.65+.35*sin(xj*40.-uTime*1.4)*sin(xj*14.+1.); if(uJetW>4.) kn=.8;
+      float f=exp(-x*x/(w*w))*(1.-smoothstep(uJet*.8,uJet*1.05,ah))*kn*(.25+.75*exp(-xj*2.5))*uJetG*(h<0.?uJetOne:1.);
       col+=cJet*f*mix(.6,1.5,smoothstep(-.6,.6,-sign(h)*d.z))*mix(1.,T,h*o.z<0.?1.:0.);
     }
-    vec3 up=vec3(0.,0.,uJet);
-    col+=cJet*.16*(gauss(o-up,d,.22,1.3,0.,1e4)+gauss(o+up,d,.22,1.3,0.,1e4));
   }
+  if(uLobe.z>0.){ vec3 up=vec3(0.,0.,uLobe.x); float s=uLobe.y;       // lóbulos de rádio
+    col+=cJet*(.13*uLobe.z)*(gauss(o-up,d,s,1.3,0.,1e6)+gauss(o+up,d,s,1.3,0.,1e6)+.8*gauss(o-up*1.12,d,s*.45,1.,0.,1e6)+.8*gauss(o+up*1.12,d,s*.45,1.,0.,1e6)); }
+  if(uGlare>0.){ float R=length(o),g=length(cross(o,d))/max(R,1e-6)*uPx;  // quasar: o núcleo ofusca a galáxia
+    if(dot(o,d)<0.) col+=mix(vec3(.72,.84,1.),cCore,.2)*uGlare*(16.*min(1.,.12+uPx/R/70.)*exp(-g*g/(10.+50.*uGlare))+min(1.,uPx/R/70.)*(1.1*exp(-g/(8.+16.*uGlare))+.13*exp(-g/80.))); }
   gl_FragColor=vec4(col*uGain,1.-T)*uFade;
 }`;
 
 // ---------------------------------------------------------------- Grãos: estrelas da galáxia mais próxima
 export const starVert = /* glsl */`
-attribute vec3 aColor; uniform vec3 uCam; uniform mat3 uRot; uniform float uFade,uDpr; varying vec3 vC;
+attribute vec3 aColor; uniform vec3 uCam; uniform mat3 uRot; uniform float uFade,uDpr,uBig; varying vec3 vC;
 void main(){ vec3 q=position-uCam; vC=aColor*uFade;
   gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*uRot*q,1.); gl_Position.z=0.;
-  gl_PointSize=(1.5+1.2*step(1.1,aColor.r+aColor.g))*uDpr; }`;
+  gl_PointSize=(1.5+1.2*step(1.1,aColor.r+aColor.g))*uDpr*uBig; }`;
 
 // ---------------------------------------------------------------- Núcleo: céu central, disco de acreção e jatos
 export const nucVert = /* glsl */`
@@ -165,7 +178,7 @@ uniform mat3 uInv; uniform vec2 uTan; varying vec3 vD;
 void main(){ vD=uInv*vec3(position.xy*uTan,-1.); gl_Position=vec4(position.xy,0.,1.); }`;
 export const nucFrag = /* glsl */`
 varying vec3 vD;
-uniform vec3 uCam,cCore,cDisk,cArm,cJet; uniform float uFade,uTime,uRin,uRout,uTemp,uDiskI,uJet,uGlow,uPx,uSeed,uDepth;
+uniform vec3 uCam,cCore,cDisk,cArm,cJet; uniform float uFade,uTime,uRin,uRout,uTemp,uDiskI,uJet,uGlow,uPx,uSeed,uHole;
 ${NOISE}
 float n3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); float z=i.z*17.31;
   return mix(n2(i.xy+f.xy+z),n2(i.xy+f.xy+z+17.31),f.z); }
@@ -208,7 +221,7 @@ void main(){
   vec3 v=d; vec4 acc=vec4(0.); bool cap=false;
   float bpx=uPx/R;                                // tamanho de 1 raio de Schwarzschild em pixels
   float reach=uRout*2.2;
-  if(bpx>.02&&b<reach&&(tc>0.||R<reach)){
+  if(uHole>.5&&bpx>.02&&b<reach&&(tc>0.||R<reach)){
     vec3 p=o; if(R>reach) p=o+d*(tc-sqrt(max(reach*reach-b*b,0.)));
     vec3 hv=cross(p,v); float h2=dot(hv,hv);
     for(int i=0;i<170;i++){
@@ -220,7 +233,7 @@ void main(){
       if(p.z*q.z<=0.&&p.z!=q.z){ vec4 c=disk(mix(p,q,p.z/(p.z-q.z)),v); acc.rgb+=(1.-acc.a)*c.rgb; acc.a+=(1.-acc.a)*c.a; }
       p=q; if(acc.a>.985) break;
     }
-  } else if(tc>0.&&b<4000.) v=normalize(d-normalize(cl)*2./b);
+  } else if(uHole>.5&&tc>0.&&b<4000.) v=normalize(d-normalize(cl)*2./b);
   vec3 col=acc.rgb; if(!cap) col+=(1.-acc.a)*sky(normalize(v));
   if(uJet>0.){
     float A=max(dot(d.xy,d.xy),.004),t=-dot(o.xy,d.xy)/A;
@@ -233,7 +246,7 @@ void main(){
   }
   // Brilho pontual quando o disco ainda é menor que um pixel, halo difuso quando já aparece
   float ang=b/max(R,1e-6)*uPx, res=smoothstep(.25,3.,bpx*uRout*.2);
-  if(tc>0.) col+=bb(uTemp)*(1.-res)*(uGlow*(3.*exp(-ang*ang/5.)+.10*exp(-ang/22.))+.9*exp(-ang*ang/3.));
-  col+=bb(uTemp*.8)*res*uDiskI*.028*exp(-b/(uRout*.7))*(tc>0.&&!cap?1.:0.);
+  if(uHole>.5&&tc>0.) col+=bb(uTemp)*(1.-res)*(uGlow*(3.*exp(-ang*ang/5.)+.10*exp(-ang/22.))+.9*exp(-ang*ang/3.));
+  col+=bb(uTemp*.8)*res*uDiskI*.028*exp(-b/(uRout*.7))*(uHole>.5&&tc>0.&&!cap?1.:0.);
   gl_FragColor=vec4(col,1.)*uFade;
 }`;

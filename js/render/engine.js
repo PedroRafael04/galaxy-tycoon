@@ -47,7 +47,9 @@ export class Engine {
 
   /** @returns vizinhas ordenadas por distância, para a interface e a navegação */
   frame(ship, dt, time) {
-    const cam = this.camera; cam.quaternion.copy(ship.quat); cam.updateMatrixWorld(true);
+    const cam = this.camera, fov = (this.w < this.h ? 75 : 60) * ship.zoom;
+    if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
+    cam.quaternion.copy(ship.quat); cam.updateMatrixWorld(true);
     const px = this.h * this.dpr / (2 * Math.tan(cam.fov * Math.PI / 360)); // pixels por radiano
     this.field.update(ship.position(), ship.realSpeed, dt, px, this.dpr);
     const list = this.field.neighbours(ship.position());

@@ -8,6 +8,7 @@ const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 const ease = (t) => (t < 0.5 ? 8 * t ** 4 : 1 - 8 * (1 - t) ** 4);
 const lookAt = (dir, up) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), dir, up));
 export const HORIZON_STOP = 2; // raios de Schwarzschild: o mais perto que a nave chega
+const TELE = 1.9; // objetos reais são vistos de mais longe e com zoom, sem a distorção de perspectiva de uma foto de perto
 
 export class Ship {
   constructor() {
@@ -17,6 +18,7 @@ export class Ship {
     this.vel = new THREE.Vector3();
     this.throttle = 4.3; this.assist = true; this.trip = null; this.focus = null;
     this.realSpeed = 0; this.limited = false; this.atEdge = false;
+    this.zoom = 1;               // campo de visão: abaixo de 1, a câmera age como teleobjetiva
   }
 
   position() { return offset(this.anchor, this.off); }
@@ -49,21 +51,23 @@ export class Ship {
     const bh = describe(g).bh, axis = new THREE.Vector3(0, 0, 1).applyQuaternion(new THREE.Quaternion(...g.quat));
     const d0 = Math.max(len(this.off), bh.rs * 2), from = V(this.off).normalize();
     if (!from.lengthSq()) from.set(0, 0, 1);
-    const side = Math.sign(from.dot(axis)) || 1, el = (view === 'hole' ? 11 : 36) * Math.PI / 180;
+    const side = Math.sign(from.dot(axis)) || 1, el = (view === 'hole' ? 11 : 36) * Math.PI / 180, real = view !== 'hole' && g.over.view;
     const flat = from.clone().addScaledVector(axis, -from.dot(axis));
     if (flat.lengthSq() < 1e-6) flat.set(1, 0, 0).cross(axis);
-    const to = flat.normalize().multiplyScalar(Math.cos(el)).addScaledVector(axis, side * Math.sin(el)).normalize();
+    // Galáxias do Atlas são mostradas como a Terra as vê, com o norte para cima.
+    const to = real ? V(real.dir) : flat.normalize().multiplyScalar(Math.cos(el)).addScaledVector(axis, side * Math.sin(el)).normalize();
     const narrow = innerWidth < innerHeight ? 1.7 : 1;
-    const d1 = view === 'hole' ? bh.rs * 34 * narrow : g.R * (bh.jets ? 2.4 : 1.8) * narrow;
+    const d1 = view === 'hole' ? bh.rs * 34 * narrow : g.R * describe(g).visual.view * narrow * (real ? TELE : 1);
     this.focus = g;
-    this.trip = { g, view, from, to, l0: Math.log(d0), l1: Math.log(d1), q0: this.quat.clone(), up: axis.multiplyScalar(side), t: 0,
+    this.trip = { z0: this.zoom, z1: real ? 1 / TELE : 1, g, view, from, to, l0: Math.log(d0), l1: Math.log(d1), q0: this.quat.clone(), up: real ? V(real.up) : axis.multiplyScalar(side), t: 0,
       time: Math.min(9, 2.8 + 0.55 * Math.abs(Math.log10(d0 / d1))) };
   }
 
   stepTrip(dt) {
     const k = this.trip, before = V(this.off);
     k.t = Math.min(1, k.t + dt / k.time);
-    const s = ease(k.t), a = k.from.angleTo(k.to);
+    const s = ease(k.t); this.zoom = k.z0 + (k.z1 - k.z0) * s;
+    const a = k.from.angleTo(k.to);
     const dir = a < 1e-4 ? k.to.clone() : k.from.clone().multiplyScalar(Math.sin((1 - s) * a)).addScaledVector(k.to, Math.sin(s * a)).normalize();
     const d = Math.exp(k.l0 + (k.l1 - k.l0) * s);
     this.off = [dir.x * d, dir.y * d, dir.z * d];
@@ -84,6 +88,7 @@ export class Ship {
 
     this.rotate(input.yaw * dt, input.pitch * dt, input.roll * dt);
     const dir = new THREE.Vector3(input.x, input.y, -input.z);
+    if (input.moving) this.zoom += (1 - this.zoom) * (1 - Math.exp(-dt * 1.2));
     let speed = 0; this.limited = false;
     if (dir.lengthSq()) {
       dir.normalize().applyQuaternion(this.quat);
