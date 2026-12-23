@@ -50,6 +50,10 @@ Não há etapa de build: são módulos ES e Three.js 0.170 via CDN.
 - **Origem flutuante**: a câmera fica em (0,0,0) e o universo se move.
 - **Buraco negro** (`nucFrag`): integração de raios na métrica de Schwarzschild. O spin altera a borda interna do disco, mas não o arrasto do espaço-tempo (Kerr).
 
+## Alta velocidade
+
+`js/render/warp.js` transforma os pontos do céu (estrelas, galáxias e nebulosas) em riscos ao longo do movimento real da nave, abre o campo de visão e estica a imagem nas bordas. A intensidade depende de quantos vizinhos a nave cruza por segundo, não do valor da velocidade: por isso funciona entre estrelas e entre galáxias. Os riscos reaproveitam os shaders dos pontos; ao mudar um deles, mantenha as linhas de `gl_Position` e `gl_PointSize` no mesmo formato. Quem ativa "reduzir movimento" no sistema não vê o efeito.
+
 ## O interior das galáxias
 
 O número de estrelas declarado na ficha é exato: a Via Láctea tem 200.000.000.000 e cada uma tem número, lugar e ficha próprios. Como nenhum computador guarda ou desenha tudo isso, o censo (`js/stellar/census.js`) funciona por demanda:

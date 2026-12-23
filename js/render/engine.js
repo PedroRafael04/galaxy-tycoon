@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Field } from './field.js';
 import { Galaxies } from './galaxies.js';
@@ -11,6 +12,7 @@ import { StarField, insideness } from './stars.js';
 import { censusOf } from '../stellar/census.js';
 import { StarBodies } from './star-body.js';
 import { Nebulae } from './nebulae.js';
+import { STRETCH, Warp } from './warp.js';
 
 export class Engine {
   constructor(canvas) {
@@ -28,6 +30,7 @@ export class Engine {
     this.light = 1; this.star = null; // luz: a exposição cai quando uma estrela enche a tela
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.pass = new ShaderPass(STRETCH); this.pass.enabled = false; this.composer.addPass(this.pass); this.warp = new Warp(this);
     this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.5, 0.7));
     const output = new OutputPass(); // granulado de meio tom: evita degraus visíveis nos halos quase pretos
     output.material.fragmentShader = output.material.fragmentShader.replace(/\}\s*$/, '  gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;\n}');
@@ -57,7 +60,7 @@ export class Engine {
 
   /** @returns vizinhas ordenadas por distância, para a interface e a navegação */
   frame(ship, dt, time, chosen = null) {
-    const cam = this.camera, fov = (this.w < this.h ? 75 : 60) * ship.zoom;
+    const cam = this.camera, warp = this.warp.measure(ship.motion, dt, this.inside ?? 0), fov = (this.w < this.h ? 75 : 60) * ship.zoom * (1 + 0.24 * warp);   // o campo de visão se abre com a velocidade
     if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
     cam.quaternion.copy(ship.quat); cam.updateMatrixWorld(true);
     const px = this.h * this.dpr / (2 * Math.tan(cam.fov * Math.PI / 360)); // pixels por radiano
@@ -80,6 +83,7 @@ export class Engine {
     this.nebulae.update(inside ? first.g : null, first?.rel.map((x) => -x), (n) => ship.vectorTo(n), chosen?.neb ? chosen : null, cam, { px, dpr: this.dpr, dt, time, fade: inside, light: this.light, ref: this.stars.mat.uniforms.uRef.value, w: this.w, h: this.h });
     const nucleus = this.nucleus.update(first, cam, { px, time });
     this.galaxies.update(near, { px, dpr: this.dpr, dt, time, nucleus, inside, light: this.light });
+    this.warp.draw(ship.motion, cam, this.w, this.h);
     this.composer.render(dt);
     this.near = near; this.first = first;
     return first;

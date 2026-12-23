@@ -21,6 +21,7 @@ export class Ship {
     this.quat = new THREE.Quaternion();
     this.vel = new THREE.Vector3();
     this.throttle = 4.3; this.assist = true; this.trip = null; this.focus = null;
+    this.motion = new THREE.Vector3(); // velocidade real, com direção: na viagem automática, vem da trajetória
     this.realSpeed = 0; this.limited = false; this.atEdge = false;
     this.zoom = 1;               // campo de visão: abaixo de 1, a câmera age como teleobjetiva
   }
@@ -100,8 +101,8 @@ export class Ship {
     this.off = [dir.x * d, dir.y * d, dir.z * d];
     const look = lookAt(dir.clone().negate(), k.up), turn = Math.min(1, k.t * 2.6);
     this.quat.copy(k.q0).slerp(look, turn * turn * (3 - 2 * turn));
-    this.realSpeed = V(this.off).sub(before).length() / Math.max(dt, 1e-3);
-    if (k.t >= 1) { this.trip = null; this.realSpeed = 0; this.setThrottle(Math.log10(k.view === 'inside' ? k.g.R * 0.0004 : d * 0.3)); return k; }
+    this.motion.copy(V(this.off).sub(before).divideScalar(Math.max(dt, 1e-3))); this.realSpeed = this.motion.length();
+    if (k.t >= 1) { this.trip = null; this.realSpeed = 0; this.motion.set(0, 0, 0); this.setThrottle(Math.log10(k.view === 'inside' ? k.g.R * 0.0004 : d * 0.3)); return k; }
     return null;
   }
 
@@ -133,7 +134,7 @@ export class Ship {
     this.vel.lerp(goal, 1 - Math.exp(-dt * (speed ? 4 : 7)));
     if (!speed && this.vel.length() < 10 ** this.throttle * 1e-3) this.vel.set(0, 0, 0);
     this.off = [this.off[0] + this.vel.x * dt, this.off[1] + this.vel.y * dt, this.off[2] + this.vel.z * dt];
-    this.realSpeed = this.vel.length();
+    this.realSpeed = this.vel.length(); this.motion.copy(this.vel);
 
     if (nearest && this.anchor === nearest.g.pos) { // não atravessa o horizonte de eventos
       const min = describe(nearest.g).bh.rs * HORIZON_STOP, d = len(this.off);
@@ -149,7 +150,7 @@ export class Ship {
   save() { return { anchor: this.anchor, off: this.off, quat: this.quat.toArray(), throttle: this.throttle }; }
   load(s) {
     if (!s?.anchor || !s.off?.every(Number.isFinite)) return false;
-    this.anchor = s.anchor; this.off = [...s.off]; this.quat.fromArray(s.quat); this.setThrottle(s.throttle); this.trip = null; this.vel.set(0, 0, 0);
+    this.anchor = s.anchor; this.off = [...s.off]; this.quat.fromArray(s.quat); this.setThrottle(s.throttle); this.trip = null; this.vel.set(0, 0, 0); this.motion.set(0, 0, 0);
     return true;
   }
 }
