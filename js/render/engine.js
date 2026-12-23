@@ -7,6 +7,9 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Field } from './field.js';
 import { Galaxies } from './galaxies.js';
 import { Nucleus } from './nucleus.js';
+import { StarField, insideness } from './stars.js';
+import { censusOf } from '../stellar/census.js';
+import { StarBodies } from './star-body.js';
 
 export class Engine {
   constructor(canvas) {
@@ -17,7 +20,10 @@ export class Engine {
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 10); // fica sempre na origem: o universo é que se move
     this.field = new Field(this.scene);
     this.galaxies = new Galaxies(this.renderer, this.scene);
+    this.stars = new StarField(this.scene);
     this.nucleus = new Nucleus(this.scene);
+    this.bodies = new StarBodies(this.scene);
+    this.light = 1; this.star = null; // luz: a exposição cai quando uma estrela enche a tela
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.5, 0.7));
@@ -43,26 +49,38 @@ export class Engine {
   adapt(dt) {
     if (dt > 0.2) return;
     if (dt > 1 / 38) { this.slow += dt; this.calm = 0; } else { this.slow = Math.max(0, this.slow - dt * 2); this.calm += dt < 1 / 55 ? dt : 0; }
-    if (this.slow > 0.9 && this.scale > 0.45) { this.scale *= 0.82; this.slow = 0; this.failed = this.scale; this.resize(); }
+    if (this.slow > 0.9 && this.scale > 0.45) { this.scale *= 0.82; this.slow = 0; this.stars.budget = Math.max(16000, this.stars.budget * 0.75); this.failed = this.scale; this.resize(); }
     else if (this.calm > 12 && this.scale < 1) { this.scale = Math.min(1, this.scale * 1.15); this.calm = 0; this.resize(); }
   }
 
   /** @returns vizinhas ordenadas por distância, para a interface e a navegação */
-  frame(ship, dt, time) {
+  frame(ship, dt, time, chosen = null) {
     const cam = this.camera, fov = (this.w < this.h ? 75 : 60) * ship.zoom;
     if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
     cam.quaternion.copy(ship.quat); cam.updateMatrixWorld(true);
     const px = this.h * this.dpr / (2 * Math.tan(cam.fov * Math.PI / 360)); // pixels por radiano
-    this.field.update(ship.position(), ship.realSpeed, dt, px, this.dpr);
+    this.field.update(ship.position(), ship.realSpeed, dt, px, this.dpr, this.light * (1 - 0.7 * (this.inside ?? 0)));
     const list = this.field.neighbours(ship.position());
     if (ship.focus && !list.includes(ship.focus)) list.push(ship.focus);
     const near = list.map((g) => { const rel = ship.vectorTo(g); return { g, rel, d: Math.hypot(rel[0], rel[1], rel[2]) }; });
     let first = null;
     for (const e of near) if (!first || e.d / e.g.R < first.d / first.g.R) first = e;
+    // Interior da galáxia: o censo de estrelas e as que já aparecem como esferas
+    if (ship.trip) censusOf(ship.trip.g.g ?? ship.trip.g).prepare(4); else if (first && first.d < first.g.R * 3) censusOf(first.g).prepare(2.5); // adianta o mapa da galáxia de destino
+    const inside = this.inside = first ? insideness(first.d, first.g.R) : 0;
+    this.stars.update(inside ? first.g : null, first?.rel.map((x) => -x), { px, dpr: this.dpr, dt, fade: inside, light: this.light });
+    const see = (s) => { const rel = ship.vectorTo(s); return { s, rel, d: Math.hypot(rel[0], rel[1], rel[2]) }; };
+    const wanted = new Set(inside ? this.stars.largest() : []); if (chosen) wanted.add(chosen);
+    const size = (e) => e.s.s.R / e.d, bodies = [...wanted].map(see).sort((a, b) => size(b) - size(a)).slice(0, 2);
+    const big = this.bodies.update(bodies, cam, { px, time }) / (this.h * this.dpr * 0.5);
+    this.light += ((1 / (1 + 2.6 * Math.min(1.5, big))) - this.light) * Math.min(1, dt * 4);
+    this.star = inside && this.stars.near.length ? this.nearestStar(see) : null;
     const nucleus = this.nucleus.update(first, cam, { px, time });
-    this.galaxies.update(near, { px, dpr: this.dpr, dt, time, nucleus });
+    this.galaxies.update(near, { px, dpr: this.dpr, dt, time, nucleus, inside, light: this.light });
     this.composer.render(dt);
     this.near = near; this.first = first;
     return first;
   }
+
+  nearestStar(see) { const n = this.stars.nearest(); return n && { ...see(n.s), R: n.R }; }
 }

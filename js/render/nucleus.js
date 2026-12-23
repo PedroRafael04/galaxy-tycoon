@@ -23,11 +23,11 @@ export class Nucleus {
     scene.add(this.mesh);
   }
 
-  /** Quanto o céu do núcleo substitui a galáxia (0..1), em escala logarítmica de aproximação. */
-  static fadeAt(d, R) { const x = clamp((-1.35 - Math.log10(d / R)) / 1.1); return x * x * (3 - 2 * x); }
+  /** Quanto o céu curvado pelo buraco negro substitui a cena (0..1), conforme a distância em raios de Schwarzschild. */
+  static fadeAt(d, rs) { const x = clamp((4 - Math.log10(d / rs)) / 0.9); return x * x * (3 - 2 * x); }
 
   update(near, camera, { px, time }) {
-    const fade = near ? Nucleus.fadeAt(near.d, near.g.R) : 0;
+    const fade = near && !describe(near.g).bh.none ? Nucleus.fadeAt(near.d, describe(near.g).bh.rs) : 0;
     this.mesh.visible = fade > 0.001;
     if (!this.mesh.visible) return null;
     const { g, rel } = near, u = this.mat.uniforms, bh = describe(g).bh;

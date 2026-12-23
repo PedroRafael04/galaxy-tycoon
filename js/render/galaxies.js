@@ -56,7 +56,7 @@ export class Galaxies {
       uniforms: {
         uCam: { value: new THREE.Vector3() }, uBox: { value: new THREE.Vector3(xy, xy, z) }, uRot: { value: new THREE.Matrix3() },
         uMap: { value: rt?.texture ?? null }, uTex: { value: LO }, uH: { value: v.height }, uWarp: { value: v.warp }, uDisc: { value: disc ? 1 : 0 },
-        uBulge: { value: v.bulge }, uQ: { value: v.bulgeQ }, uShell: { value: v.shells }, uPuff: { value: v.puff }, uFade: { value: 0 }, uGain: { value: 1 },
+        uBulge: { value: v.bulge }, uQ: { value: v.bulgeQ }, uIn: { value: 0 }, uDustIn: { value: Math.min(1, v.dust) * 5 }, uShell: { value: v.shells }, uPuff: { value: v.puff }, uFade: { value: 0 }, uGain: { value: 1 },
         uJet: { value: jet.len }, uJetW: { value: jet.width }, uJetG: { value: jet.gain }, uJetOne: { value: jet.one ?? 1 }, uLobe: { value: new THREE.Vector3(lobe.dist, lobe.size, lobe.gain) },
         uBs: { value: v.bulgeSize }, uCusp: { value: v.cusp }, uPlum: { value: v.plummer ? 1 : 0 }, uGlare: { value: v.glare }, uGlareR: { value: 1 }, uPx: { value: 1 }, uSteps: { value: 12 }, uTime: { value: 0 },
         cCore: { value: v3(g.colors.core) }, cDisk: { value: v3(g.colors.disk) }, cJet: { value: v3(v.jetColor ?? jet.color ?? JET_COLOR) },
@@ -73,11 +73,11 @@ export class Galaxies {
   dropStars() { this.scene.remove(this.stars.points); this.stars.points.geometry.dispose(); this.stars.points.material.dispose(); this.stars = null; }
 
   /** @param list [{ g, rel, d }] vizinhas, com vetor câmera->galáxia */
-  update(list, { px, dpr, dt, time, nucleus }) {
+  update(list, { px, dpr, dt, time, nucleus, inside = 0, light = 1 }) {
     const want = list.filter((e) => reach(e) * px > 3 * dpr).sort((a, b) => reach(b) - reach(a)).slice(0, POOL);
     const ids = new Set(want.map((e) => e.g.id));
     for (const [id, e] of this.live) if (!ids.has(id)) this.drop(id, e);
-    let budget = 3;
+    let budget = 3; const top0 = want.reduce((m, e) => (!m || e.g.R / e.d > m.g.R / m.d ? e : m), null)?.g.id;
     want.sort((a, b) => b.d - a.d).forEach((w, order) => {
       let e = this.live.get(w.g.id);
       if (!e) { if (budget-- <= 0) return; this.live.set(w.g.id, e = this.create(w.g)); }
@@ -92,9 +92,10 @@ export class Galaxies {
       e.fade = Math.min(1, e.fade + dt * 2.5);
       const n = nucleus?.id === w.g.id ? nucleus.fade : 0;
       u.uCam.value.set(-w.rel[0] / w.g.R, -w.rel[1] / w.g.R, -w.rel[2] / w.g.R).applyMatrix3(e.inv);
-      u.uFade.value = e.fade * (1 - n); u.uGain.value = describe(w.g).visual.glow * Math.min(1, 0.015 + (w.d / w.g.R / 0.55) ** 0.95); // o olho se adapta ao clarão do bojo
+      u.uFade.value = e.fade * (1 - n); u.uGain.value = light * describe(w.g).visual.glow * Math.min(1, 0.015 + (w.d / w.g.R / 0.55) ** 0.95); // o olho se adapta ao clarão do bojo
       u.uPx.value = px; u.uTime.value = time;
-      u.uSteps.value = ang < 30 ? 8 : ang < 160 ? 16 : 30;
+      const host = w.g.id === top0 ? inside : 0; u.uIn.value = host; u.uGain.value *= 1 - 0.72 * host; // de dentro o céu é escuro e as estrelas se destacam
+      u.uSteps.value = host > 0.5 ? 40 : ang < 30 ? 8 : ang < 160 ? 16 : 30;
       e.mesh.renderOrder = 20 + order; e.mesh.visible = n < 0.999;
     });
 
@@ -105,7 +106,7 @@ export class Galaxies {
       if (!this.stars) this.stars = this.makeStars(top.g);
       const e = this.live.get(top.g.id), u = this.stars.points.material.uniforms, ang = top.g.R / top.d * px / dpr;
       u.uCam.value = e.mat.uniforms.uCam.value; u.uRot.value = e.rot; u.uDpr.value = dpr;
-      u.uFade.value = e.mat.uniforms.uFade.value * Math.min(1, (ang - 130) / 500) * (describe(top.g).visual.grains < 6000 ? 3 : 1.1);
+      u.uFade.value = e.mat.uniforms.uFade.value * Math.min(1, (ang - 130) / 500) * (describe(top.g).visual.grains < 6000 ? 3 : 1.1) * (1 - inside); // dentro da galáxia, as estrelas do censo assumem
     }
   }
 

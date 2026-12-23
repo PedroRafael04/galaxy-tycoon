@@ -62,7 +62,7 @@ export class Field {
   }
 
   /** @param speed anos-luz por segundo; níveis finos somem quando a nave é rápida demais para eles */
-  update(camPos, speed, dt, px, dpr) {
+  update(camPos, speed, dt, px, dpr, light = 1) {
     let budget = 1;
     for (let k = LEVELS - 1; k >= 0; k--) {
       const l = this.levels[k], at = l.locate(camPos), c = at.map((a) => a[0]);
@@ -76,7 +76,7 @@ export class Field {
       if (jump > N) l.alpha = 0;
       const u = l.mat.uniforms;
       if (l.center) u.uOffset.value.set(...at.map((a, i) => l.center[i] - a[0] - a[1]));
-      u.uAlpha.value = l.alpha; u.uPx.value = px; u.uDpr.value = dpr;
+      u.uAlpha.value = l.alpha * light; u.uPx.value = px; u.uDpr.value = dpr;
       l.points.visible = l.alpha > 0.01;
       l.live = goal === 1 && !!l.center;
     }

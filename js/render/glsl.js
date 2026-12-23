@@ -107,7 +107,10 @@ void main(){ vP=position*uBox;
 export const volFrag = /* glsl */`
 varying vec3 vP;
 uniform vec3 uCam,cCore,cDisk,cJet; uniform sampler2D uMap;
-uniform float uH,uWarp,uDisc,uBulge,uQ,uShell,uFade,uJet,uTex,uPx,uSteps,uTime,uGain,uPuff,uBs,uCusp,uPlum,uGlare,uGlareR,uJetW,uJetG,uJetOne; uniform vec3 uLobe;
+uniform float uH,uWarp,uDisc,uBulge,uQ,uShell,uFade,uJet,uTex,uPx,uSteps,uTime,uGain,uPuff,uBs,uCusp,uPlum,uGlare,uGlareR,uJetW,uJetG,uJetOne,uIn,uDustIn; uniform vec3 uLobe;
+float hh(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
+float nn(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z); }
 float erfA(float x){ return sign(x)*sqrt(1.-exp(-x*x*1.2732)); }
 // Integral de uma gaussiana 3D achatada ao longo do raio, entre t1 e t2.
 float gauss(vec3 o,vec3 d,float s,float q,float t1,float t2){
@@ -123,8 +126,8 @@ vec3 bulge(vec3 o,vec3 d,float t1,float t2){
     +mix(cCore,outer,.5)*.5*gauss(o,d,.22,uQ,t1,t2)+outer*.15*gauss(o,d,.48,uQ,t1,t2);
 }
 void main(){
-  vec3 o=uCam,d=normalize(vP-uCam),col=vec3(0.); float T=1.,Tb=1.;
-  float dz=abs(d.z)<1e-5?1e-5:d.z, tp=-o.z/dz;
+  vec3 o=uCam,d=normalize(vP-uCam),col=vec3(0.); float T=1.,Tb=1.,Tm=1.;
+  float dz=abs(d.z)<1e-5?1e-5:d.z, tp=-o.z/dz, tm=-dot(o,d);
   if(uDisc>.5){
     float H=uH*4.+abs(uWarp)+uPuff;
     float ta=(-H-o.z)/dz,tb=(H-o.z)/dz,t0=max(min(ta,tb),0.),t1=max(ta,tb);
@@ -133,20 +136,27 @@ void main(){
       if(t1>t0){
         float dt=(t1-t0)/uSteps, j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
         for(float i=0.;i<uSteps;i++){
-          float t=t0+(i+j)*dt; vec3 p=o+d*t;
+          float t=t0+(i+j)*dt;
+          if(uIn>0.){ float a=(i+j)/uSteps,L=t1-t0; t=t0+L*mix(a,a*a*a,uIn); dt=L*mix(1.,3.*a*a,uIn)/uSteps; }   // por dentro, passos curtos perto da nave
+          vec3 p=o+d*t;
           float r2=dot(p.xy,p.xy), z=abs(p.z-uWarp*r2*sin(atan(p.y,p.x))-uPuff*sin(p.x*7.+p.y*3.)*sin(p.y*6.-p.x*2.+1.));
           vec4 m=textureLod(uMap,p.xy*.5+.5,log2(max(1.,uTex*.5*t/uPx)));
           float h=uH*(.75+.7*r2);
           vec3 e=m.rgb*m.rgb*4.*exp(-z/h)/(2.*h);
           float k=m.a*7.5*exp(-z/(h*.4))/(.8*h)+dot(e,vec3(.2));
+          if(uIn>0.){                                    // por dentro: a luz próxima já está nas estrelas do censo e a poeira forma nuvens
+            float c=nn(p*vec3(26.,26.,120.))*.6+nn(p*vec3(71.,71.,290.)+9.)*.4; c=smoothstep(.38,.72,c);
+            e*=mix(1.,smoothstep(.0,.16,t)*(.55+.9*nn(p*vec3(40.,40.,150.)+31.)),uIn);
+            k=mix(k,(c*c*15.*exp(-z/(h*.8))*exp(-r2*1.6)*smoothstep(.01,.06,t)+m.a*7.*exp(-z/(h*.6)))*uDustIn+dot(e,vec3(.06)),uIn); }
           col+=T*e*dt; T*=exp(-k*dt);
-          if(t<tp) Tb=T;
+          if(t<tp) Tb=T; if(t<tm) Tm=T;
         }
       }
     }
     if(tp<0.) Tb=1.;
   }
-  if(uDisc>.5&&tp>0.) col+=bulge(o,d,0.,tp)+bulge(o,d,tp,40.+abs(tp))*mix(T,Tb,.5);
+  if(uIn>.5&&uDisc>.5) col+=bulge(o,d,0.,1e5)*Tm;       // por dentro, a poeira cobre o bojo por igual dos dois lados do plano
+  else if(uDisc>.5&&tp>0.) col+=bulge(o,d,0.,tp)+bulge(o,d,tp,40.+abs(tp))*mix(T,Tb,.5);
   else col+=bulge(o,d,0.,1e5);
   if(uShell>0.){ float tc=max(-dot(o,d),0.); vec3 c=o+d*tc; c.z/=uQ; float b=length(c);
     col*=1.+uShell*smoothstep(.12,.3,b)*sin(46.*pow(b,.6)+2.*c.x); }
