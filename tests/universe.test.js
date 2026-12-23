@@ -94,7 +94,7 @@ const conta = (c, node) => c.split(node).reduce((s, k) => s + k.n, node.k);
 test('o censo tem exatamente o número de estrelas da ficha', () => {
   for (const g of [...sample.slice(0, 60), ...['0.0.0.0.0', '@m31', '@m87', '@lmc', '@segue1'].map(galaxyById)]) {
     const c = new Census(g); assert.ok(Number.isInteger(c.total));
-    assert.equal(c.real.length + c.trees.reduce((s, t) => s + t.n, 0), describe(g).starCount);
+    assert.equal(c.fixed + c.trees.reduce((s, t) => s + t.n, 0), describe(g).starCount);
   }
 });
 test('nenhuma estrela se perde na divisão das caixas, e a galáxia pequena é enumerada por inteiro', () => {
@@ -157,10 +157,48 @@ test('a designação leva à estrela, e a sigla combina com o tipo', () => {
   for (const id of ['0.0.0.0.0', '@m31', '@segue1', '@ic1101']) {
     const c = censusOf(galaxyById(id));
     for (const f of [0.02, 0.4, 0.8, 1]) {
-      const s = c.byNumber(Math.max(c.real.length + 1, Math.floor(c.total * f))), { name } = describeStar(s);
+      const s = c.byNumber(Math.max(c.real.length + 1, Math.floor(c.last * f))), { name } = describeStar(s);
       assert.match(name, /^[A-Z]{2,3} ([A-Z]{2})?\d{4}(-[A-Z0-9]+)?$/); assert.ok(name.split(' ')[0] in CATALOGS);
       assert.equal(c.byCode(name), s); assert.equal(c.byCode(name.toLowerCase().replace('-', '')), s); assert.equal(c.byCode('XX ' + s.tag), null);
     }
   }
   for (const junk of ['', 'sirius', 'HD 48915', 'KQ', '−']) assert.equal(censusOf(galaxyById('0.0.0.0.0')).byCode(junk), null);
+});
+
+// ---- Nebulosas ----
+import { Catalog, catalogOf, nebulaById, nebulaCompass, nebulaCounts, realNebulae } from '../js/nebula/catalog.js';
+import { describeNebula } from '../js/nebula/describe.js';
+import { appearance } from '../js/nebula/visual.js';
+import { NEBULAE } from '../js/data/nebulae.js';
+import { SHAPES } from '../js/data/nebula-shapes.js';
+import { makeRng } from '../js/core/rng.js';
+test('banco de nebulosas: ids únicos, formas existentes, ficha finita e lugar certo', () => {
+  const all = nebulaCompass(); assert.equal(all.length, NEBULAE.length); assert.equal(new Set(all.map((n) => n.id)).size, all.length); assert.ok(all.length >= 128);
+  for (const n of all) {
+    if (n.rec.sh) assert.ok(SHAPES[n.rec.sh], n.id); if (n.rec.p) assert.equal(n.rec.p.length, 16, n.id);
+    for (const [k, v] of Object.entries(describeNebula(n))) if (typeof v === 'number') assert.ok(Number.isFinite(v), `${n.id} ${k}`);
+    if (n.rec.ly) assert.ok(Math.abs(n.ly / n.rec.ly - 1) < 1e-6, n.id); assert.ok(len(n.rel) < n.g.R * 1.6, n.id); assert.equal(nebulaById(n.id, galaxyById), n);
+    assert.ok(appearance(n, makeRng(1)).colors, n.id);
+  }
+});
+test('restos de supernova ficam ao redor dos seus pulsares', () => {
+  for (const [neb, star] of [['0.0.0.0.0~crab', '0.0.0.0.0*crab'], ['0.0.0.0.0~velasnr', '0.0.0.0.0*vela'], ['0.0.0.0.0~simeis147', '0.0.0.0.0*j0538'], ['0.0.0.0.0~homunculus', '0.0.0.0.0*etacar'], ['@lmc~sn1987a', '@lmc*sn1987a']]) {
+    const n = nebulaById(neb, galaxyById), s = starById(star, galaxyById); assert.ok(len(relative(n.pos, s.pos)) < n.R, neb);
+  }
+});
+test('toda galáxia tem nebulosas, sorteadas sempre iguais e perto das estrelas', () => {
+  for (const g of [...sample.slice(0, 40), ...['@segue1', '@m87', '@m31'].map(galaxyById)]) assert.ok(nebulaCounts(g).total >= 2, g.id);
+  for (const id of ['@m33', '@segue1', '@m87']) {
+    const g = galaxyById(id), a = new Catalog(g), b = new Catalog(g); a.prepare(); assert.equal(a.next, a.total);
+    for (const f of [0, 0.3, 0.7, 0.999]) { const j = a.real.length + Math.floor(a.total * f), n = a.at(j), m = b.at(j); assert.deepEqual([n.id, n.name, n.rel, n.R], [m.id, m.name, m.rel, m.R]); assert.ok(len(n.rel) < g.R * 2 && n.R > 0 && n.R < g.R * 0.1); for (const v of Object.values(describeNebula(n))) if (typeof v === 'number') assert.ok(Number.isFinite(v)); }
+  }
+});
+test('perto do Sol só há nebulosas reais, e o código de uma sorteada leva a ela', () => {
+  const g = galaxyById('0.0.0.0.0'), c = catalogOf(g); c.prepare(); const home = relative(EARTH, g.pos);
+  for (let j = c.real.length; j < c.size; j++) assert.ok(Math.hypot(...[0, 1, 2].map((k) => c.pos[j * 3 + k] - home[k])) > 5900);
+  const n = c.at(c.real.length + 7000); assert.ok(c.search(n.code).includes(n)); assert.ok(realNebulae(g).length > 100);
+});
+test('pulsares acrescentados ocupam os últimos números, sem renumerar as demais estrelas', () => {
+  const c = censusOf(galaxyById('0.0.0.0.0')); assert.equal(c.fixed, 609); const s = c.byNumber(c.total); assert.ok(s.real && s.late && s.number === c.total);
+  assert.equal(describeStar(c.byNumber(123456789)).name, 'RDS JJ3554-L3R2');
 });

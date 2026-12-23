@@ -1,6 +1,6 @@
 # Galaxy Tycoon
 
-Jogo de magnata em escala cósmica. Voo livre por um universo observável procedural (93 bilhões de anos-luz de diâmetro), galáxias em que se pode entrar, estrelas com ficha técnica própria, buracos negros centrais e compra por contrato, com preço baseado nos recursos naturais.
+Jogo de magnata em escala cósmica. Voo livre por um universo observável procedural (93 bilhões de anos-luz de diâmetro), galáxias em que se pode entrar, estrelas, nebulosas e supernovas com ficha técnica própria, buracos negros centrais e compra por contrato, com preço baseado nos recursos naturais.
 
 | Andrômeda | Sombrero |
 |---|---|
@@ -13,6 +13,10 @@ Jogo de magnata em escala cósmica. Voo livre por um universo observável proced
 Sol, Betelgeuse, Naos, Eta Carinae, Pulsar do Caranguejo e La Superba:
 
 ![Seis estrelas de tipos diferentes](docs/estrelas.jpg)
+
+Órion dentro do Laço de Barnard, Carina, Vela vista por dentro e a SN 2023ixf:
+
+![Quatro nebulosas](docs/nebulosas.jpg)
 
 ## Rodar
 
@@ -30,11 +34,12 @@ Não há etapa de build: são módulos ES e Three.js 0.170 via CDN.
 | `js/data/` | Banco fixo de objetos reais (Atlas) |
 | `js/universe/` | Células, galáxias, Atlas, nomes, recursos, cosmologia, posições |
 | `js/stellar/` | Censo das estrelas, densidade, evolução estelar, estrelas reais, ficha |
+| `js/nebula/` | Catálogo de nebulosas de cada galáxia, aparência e ficha |
 | `js/render/` | Campo de pontos, galáxias volumétricas, céu interno, estrelas de perto, buraco negro, shaders |
 | `js/flight/` | Nave, assistência, viagem automática, entrada |
 | `js/game/` | Saldo, propriedades, salvamento |
 | `js/ui/` | HUD, ficha, contrato, Bússola Cósmica, radar e catálogo |
-| `tools/` | Geradores do banco do Grupo Local e do catálogo de estrelas |
+| `tools/` | Geradores do banco do Grupo Local, do catálogo de estrelas e das formas das nebulosas |
 
 `universe`, `stellar` e `game` não dependem de Three.js nem do DOM. Novas regras de economia entram em `js/game/`; preços por kg, em `js/universe/resources.js`.
 
@@ -72,6 +77,19 @@ São 615, em `js/data/stars-catalog.js` e `js/data/stars-famous.js`:
 - A curadoria traz medidas da literatura e objetos fora do HYG: hipergigantes, Wolf-Rayet, pulsares, magnetares, estrelas S de Sagittarius A* e estrelas de outras galáxias.
 
 A menos de 25 anos-luz do Sol só existem estrelas reais, e nenhuma sorteada é mais brilhante que a magnitude 3,3 vista da Terra. Por isso as constelações aparecem com o desenho certo.
+
+Pulsares e magnetares acrescentados depois levam `late: true` e ocupam os últimos números do censo, no lugar de estrelas sorteadas. Assim, nenhuma outra estrela muda de número, lugar ou nome. Faça o mesmo com qualquer estrela real nova.
+
+## Nebulosas, restos de supernova e supernovas
+
+- **Reais:** 128 objetos em `js/data/nebulae.js`, com coordenadas e tamanhos do OpenNGC e distâncias da literatura. A distância de muitos deles ainda é incerta, sobretudo a das planetárias.
+- **Formas medidas:** 41 nebulosas irregulares (`js/data/nebula-shapes.js`) foram medidas em imagens do [Digitized Sky Survey 2](https://archive.stsci.edu/dss/) por `tools/fit_nebulae.py` e guardadas como somas de gaussianas. A profundidade, que nenhuma imagem mostra, é inventada pelo modelo.
+- **Modelos 3D:** planetárias, bolhas e a maioria dos restos de supernova são cascas com 16 parâmetros (`js/nebula/visual.js`), orientadas como a Terra as vê.
+- **Geradas:** `js/nebula/catalog.js` calcula quantas cada galáxia tem pela formação estelar e pelo número de estrelas, até 32 mil. O sorteio é por índice, nos mesmos braços e bojo das estrelas, e não consome o RNG do censo. A menos de 6 mil anos-luz do Sol só há objetos reais.
+- **Licença poética:** toda galáxia com mais de 1 milhão de estrelas tem ao menos uma supernova ativa, e até as anãs têm duas planetárias. As supernovas reais já se apagaram e aparecem no brilho máximo.
+- **Desenho:** de longe, um ponto por nebulosa; de perto, até sete volumes calculados por *raymarching* em resolução reduzida (`js/render/glsl-nebula.js`).
+
+O DSS tem direitos reservados e termos de uso próprios. O repositório não contém as imagens, só os números medidos, mas vale consultar esses termos antes de um uso comercial.
 
 ## Galáxias reais
 
