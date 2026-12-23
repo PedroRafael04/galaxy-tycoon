@@ -1,0 +1,120 @@
+// A nave: posição de altíssima precisão, voo livre com acelerador logarítmico, órbita e viagem automática.
+import * as THREE from 'three';
+import { SPEED_MAX, SPEED_MIN, UNIVERSE_RADIUS } from '../config.js';
+import { relative, offset, len, EARTH } from '../universe/position.js';
+import { describe } from '../universe/galaxy.js';
+
+const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+const ease = (t) => (t < 0.5 ? 8 * t ** 4 : 1 - 8 * (1 - t) ** 4);
+const lookAt = (dir, up) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), dir, up));
+export const HORIZON_STOP = 2; // raios de Schwarzschild: o mais perto que a nave chega
+
+export class Ship {
+  constructor() {
+    this.anchor = EARTH;         // ponto de referência; perto de uma galáxia, é o centro dela
+    this.off = [0, 0, 1e5];      // deslocamento em relação à referência, em anos-luz
+    this.quat = new THREE.Quaternion();
+    this.vel = new THREE.Vector3();
+    this.throttle = 4.3; this.assist = true; this.trip = null; this.focus = null;
+    this.realSpeed = 0; this.limited = false; this.atEdge = false;
+  }
+
+  position() { return offset(this.anchor, this.off); }
+  vectorTo(g) { const r = relative(g.pos, this.anchor); return [r[0] - this.off[0], r[1] - this.off[1], r[2] - this.off[2]]; }
+
+  reanchor(p) {
+    if (p === this.anchor) return;
+    const r = relative(this.anchor, p);
+    this.off = this.off.map((o, i) => o + r[i]); this.anchor = p;
+  }
+
+  rotate(yaw, pitch, roll) {
+    this.quat.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ'))).normalize();
+  }
+
+  /** Gira em torno do centro de uma galáxia mantendo a distância. */
+  orbit(g, yaw, pitch) {
+    const local = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
+    const world = this.quat.clone().multiply(local).multiply(this.quat.clone().invert());
+    this.reanchor(g.pos);
+    const v = V(this.off).applyQuaternion(world); this.off = [v.x, v.y, v.z];
+    this.quat.premultiply(world).normalize();
+  }
+
+  setThrottle(x) { this.throttle = Math.max(SPEED_MIN, Math.min(SPEED_MAX, x)); }
+
+  /** Viagem automática: a distância cai em escala logarítmica, então todo trecho tem ritmo parecido. */
+  travel(g, view = 'galaxy') {
+    this.reanchor(g.pos); this.vel.set(0, 0, 0);
+    const bh = describe(g).bh, axis = new THREE.Vector3(0, 0, 1).applyQuaternion(new THREE.Quaternion(...g.quat));
+    const d0 = Math.max(len(this.off), bh.rs * 2), from = V(this.off).normalize();
+    if (!from.lengthSq()) from.set(0, 0, 1);
+    const side = Math.sign(from.dot(axis)) || 1, el = (view === 'hole' ? 11 : 36) * Math.PI / 180;
+    const flat = from.clone().addScaledVector(axis, -from.dot(axis));
+    if (flat.lengthSq() < 1e-6) flat.set(1, 0, 0).cross(axis);
+    const to = flat.normalize().multiplyScalar(Math.cos(el)).addScaledVector(axis, side * Math.sin(el)).normalize();
+    const narrow = innerWidth < innerHeight ? 1.7 : 1;
+    const d1 = view === 'hole' ? bh.rs * 34 * narrow : g.R * (bh.jets ? 2.4 : 1.8) * narrow;
+    this.focus = g;
+    this.trip = { g, view, from, to, l0: Math.log(d0), l1: Math.log(d1), q0: this.quat.clone(), up: axis.multiplyScalar(side), t: 0,
+      time: Math.min(9, 2.8 + 0.55 * Math.abs(Math.log10(d0 / d1))) };
+  }
+
+  stepTrip(dt) {
+    const k = this.trip, before = V(this.off);
+    k.t = Math.min(1, k.t + dt / k.time);
+    const s = ease(k.t), a = k.from.angleTo(k.to);
+    const dir = a < 1e-4 ? k.to.clone() : k.from.clone().multiplyScalar(Math.sin((1 - s) * a)).addScaledVector(k.to, Math.sin(s * a)).normalize();
+    const d = Math.exp(k.l0 + (k.l1 - k.l0) * s);
+    this.off = [dir.x * d, dir.y * d, dir.z * d];
+    const look = lookAt(dir.clone().negate(), k.up), turn = Math.min(1, k.t * 2.6);
+    this.quat.copy(k.q0).slerp(look, turn * turn * (3 - 2 * turn));
+    this.realSpeed = V(this.off).sub(before).length() / Math.max(dt, 1e-3);
+    if (k.t >= 1) { this.trip = null; this.realSpeed = 0; this.setThrottle(Math.log10(d * 0.3)); return k; }
+    return null;
+  }
+
+  /** @returns viagem concluída neste quadro, se houver */
+  update(dt, input, nearest, target) {
+    if (this.trip) {
+      if (input.moving) { this.trip = null; this.focus = null; } else return this.stepTrip(dt);
+    }
+    if (nearest && nearest.d < nearest.g.R * 40) this.reanchor(nearest.g.pos);
+    else if (len(this.off) > 5e7) this.reanchor(this.position());
+
+    this.rotate(input.yaw * dt, input.pitch * dt, input.roll * dt);
+    const dir = new THREE.Vector3(input.x, input.y, -input.z);
+    let speed = 0; this.limited = false;
+    if (dir.lengthSq()) {
+      dir.normalize().applyQuaternion(this.quat);
+      speed = 10 ** this.throttle * (input.boost ? 10 : 1);
+      if (this.assist) {
+        const cap = (d) => { if (speed > d) { speed = d; this.limited = true; } };
+        const clear = (e) => Math.max(e.d - describe(e.g).bh.rs * HORIZON_STOP, describe(e.g).bh.rs * 0.05);
+        if (nearest && nearest.d < nearest.g.R * 2.5) cap(clear(nearest) * (V(nearest.rel).dot(dir) < 0 ? 4 : 1.1)); // sair é mais rápido que entrar
+        if (target && V(target.rel).normalize().dot(dir) > 0.85) cap(clear(target) * 1.1);
+      }
+    }
+    const goal = dir.multiplyScalar(speed);
+    this.vel.lerp(goal, 1 - Math.exp(-dt * (speed ? 4 : 7)));
+    if (!speed && this.vel.length() < 10 ** this.throttle * 1e-3) this.vel.set(0, 0, 0);
+    this.off = [this.off[0] + this.vel.x * dt, this.off[1] + this.vel.y * dt, this.off[2] + this.vel.z * dt];
+    this.realSpeed = this.vel.length();
+
+    if (nearest && this.anchor === nearest.g.pos) { // não atravessa o horizonte de eventos
+      const min = describe(nearest.g).bh.rs * HORIZON_STOP, d = len(this.off);
+      if (d < min) { const k = min / (d || 1); this.off = d ? this.off.map((o) => o * k) : [0, 0, min]; this.vel.set(0, 0, 0); }
+    }
+    const home = relative(this.position(), EARTH), r = len(home);
+    this.atEdge = r > UNIVERSE_RADIUS * 0.9995;
+    if (r > UNIVERSE_RADIUS) this.off = this.off.map((o, i) => o - home[i] * (1 - UNIVERSE_RADIUS / r));
+    return null;
+  }
+
+  save() { return { anchor: this.anchor, off: this.off, quat: this.quat.toArray(), throttle: this.throttle }; }
+  load(s) {
+    if (!s?.anchor || !s.off?.every(Number.isFinite)) return false;
+    this.anchor = s.anchor; this.off = [...s.off]; this.quat.fromArray(s.quat); this.setThrottle(s.throttle); this.trip = null; this.vel.set(0, 0, 0);
+    return true;
+  }
+}

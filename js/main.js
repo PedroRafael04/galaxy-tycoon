@@ -1,0 +1,154 @@
+// Galaxy Tycoon: ponto de entrada. Liga universo, desenho, voo, economia e interface.
+import * as THREE from 'three';
+import { Engine } from './render/engine.js';
+import { Ship } from './flight/ship.js';
+import { Input } from './flight/input.js';
+import { Game } from './game/state.js';
+import { galaxyById } from './universe/cells.js';
+import { describe } from './universe/galaxy.js';
+import { len } from './universe/position.js';
+import { Dossier } from './ui/dossier.js';
+import { Contract } from './ui/contract.js';
+import { Drawer } from './ui/drawer.js';
+import { Hud } from './ui/hud.js';
+
+const $ = (s) => document.querySelector(s);
+const narrow = () => innerWidth < 760;
+
+function start() {
+  const canvas = $('#space'), game = new Game(), ship = new Ship();
+  game.loadLocal();
+  const engine = new Engine(canvas);
+  let selected = null, hovered = null, playing = false, orbitMode = false, near = null, owned = [], title = 0;
+
+  const refreshOwned = () => { owned = game.owned.map((o) => galaxyById(o.id)).filter(Boolean); };
+  game.on(refreshOwned); refreshOwned();
+
+  // ---- Ações compartilhadas pela interface ----
+  const act = {
+    select(g) { selected = g; dossier.show(g); if (g && narrow()) drawer.mode && drawer.open(drawer.mode); document.body.classList.toggle('has-dossier', !!g); },
+    visit(g) { act.select(g); ship.travel(g); closeSmall(); },
+    dive(g) { act.select(g); ship.travel(g, 'hole'); closeSmall(); },
+    close() { act.select(null); },
+    contract(g) { contract.open(g); },
+    thumb(g, c) { engine.galaxies.thumbnail(g, c); },
+    distance: (g) => len(ship.vectorTo(g)),
+    throttle: (x) => ship.setThrottle(x),
+    opened() { if (narrow()) act.select(null); },
+    scan() {
+      const seen = new Map();
+      for (const l of engine.field.levels) if (l.center) for (const g of l.items) { const ly = act.distance(g); if (ly < l.size * 4.5) seen.set(g, ly); }
+      return [...seen].map(([g, ly]) => ({ g, ly })).sort((a, b) => a.ly - b.ly).slice(0, 700);
+    },
+  };
+  const closeSmall = () => { if (narrow()) { if (drawer.mode) drawer.open(drawer.mode); $('#dossier').hidden = true; } };
+  const dossier = new Dossier(game, act), contract = new Contract(game, act), drawer = new Drawer(game, act), hud = new Hud(game, act);
+
+  // ---- Seleção: a galáxia visível mais próxima do cursor ----
+  const v = new THREE.Vector3();
+  function pick(x, y, reach) {
+    const cam = engine.camera, inv = cam.quaternion.clone().invert(), t = Math.tan(cam.fov * Math.PI / 360), H = engine.h / 2 / t;
+    let best = null, score = Infinity;
+    const test = (g, rx, ry, rz, d, faint) => {
+      v.set(rx, ry, rz).applyQuaternion(inv); if (v.z >= 0) return;
+      const px = Math.hypot(v.x / -v.z * H + engine.w / 2 - x, engine.h / 2 - v.y / -v.z * H - y), r = Math.min(g.R / d * H * 0.8, 400);
+      if (px > reach + r) return;
+      const s = Math.max(0, px - r) + faint + Math.min(r, 50) * 0.15; if (s < score) { score = s; best = g; }
+    };
+    for (const e of engine.near ?? []) test(e.g, ...e.rel, e.d, 0);
+    for (const l of engine.field.levels) {
+      if (!l.live || l.alpha < 0.3) continue;
+      const o = l.mat.uniforms.uOffset.value, p = l.pos;
+      for (let i = 0; i < l.items.length; i++) {
+        const rx = p[i * 3] + o.x, ry = p[i * 3 + 1] + o.y, rz = p[i * 3 + 2] + o.z, d = Math.hypot(rx, ry, rz);
+        if (d < 5.6) test(l.items[i], rx, ry, rz, d * l.size, 1 + d);
+      }
+    }
+    return best;
+  }
+
+  // ---- Entrada ----
+  let hoverAt = 0;
+  const input = new Input(canvas, {
+    drag(dx, dy, orbit) {
+      if (ship.trip) return;
+      const k = 1.15 * Math.PI / 180 * engine.camera.fov / engine.h * 1;
+      const c = near && near.d < near.g.R * 30 ? near.g : selected;
+      if ((orbit || orbitMode) && c) ship.orbit(c, -dx * 0.005, -dy * 0.005); else ship.rotate(dx * k, dy * k, 0);
+    },
+    click(x, y) { if (playing) act.select(pick(x, y, 16)); },
+    hover(x, y) { if (playing && performance.now() - hoverAt > 90) { hoverAt = performance.now(); hovered = pick(x, y, 12); canvas.style.cursor = hovered ? 'pointer' : ''; } },
+    wheel(d) { ship.setThrottle(ship.throttle + d); },
+    key(code) {
+      if (code === 'Space') { ship.vel.set(0, 0, 0); ship.trip = null; }
+      if (code === 'KeyG' && selected) act.visit(selected);
+      if (code === 'KeyB' && (selected || near)) act.dive(selected ?? near.g);
+      if (code === 'KeyT') drawer.open('radar');
+      if (code === 'KeyP') drawer.open('catalog');
+      if (code === 'KeyV') toggleAssist();
+      if (code === 'KeyO') toggleOrbit();
+      if (code === 'KeyH') document.body.classList.toggle('bare');
+      if (code === 'Escape') { if (document.body.classList.contains('bare')) document.body.classList.remove('bare'); else if (drawer.mode) drawer.open(drawer.mode); else act.select(null); }
+    },
+  });
+  for (const b of document.querySelectorAll('[data-hold]')) input.bind(b, b.dataset.hold);
+  const toggleAssist = () => { ship.assist = !ship.assist; $('#b-assist').setAttribute('aria-pressed', ship.assist); };
+  const toggleOrbit = () => { orbitMode = !orbitMode; $('#b-orbit').setAttribute('aria-pressed', orbitMode); };
+  $('#b-assist').onclick = toggleAssist; $('#b-orbit').onclick = toggleOrbit;
+  $('#b-stop').onclick = () => { ship.vel.set(0, 0, 0); ship.trip = null; };
+  $('#b-radar').onclick = () => drawer.open('radar'); $('#b-catalog').onclick = () => drawer.open('catalog');
+  $('#b-help').onclick = () => $('#help').showModal();
+  $('#h-close').onclick = () => $('#help').close();
+  $('#h-reset').onclick = (e) => {
+    if (e.target.dataset.sure) { game.reset(); ship.travel(galaxyById('0.0.0.0.0')); act.select(null); delete e.target.dataset.sure; e.target.textContent = 'Recomeçar partida'; $('#help').close(); }
+    else { e.target.dataset.sure = '1'; e.target.textContent = 'Confirmar: apagar saldo e propriedades'; }
+  };
+  $('#help').addEventListener('close', () => { delete $('#h-reset').dataset.sure; $('#h-reset').textContent = 'Recomeçar partida'; });
+
+  // ---- Tela de abertura ----
+  const home = galaxyById('0.0.0.0.0');
+  const canContinue = () => { $('#t-play').textContent = game.hasSave() ? 'Continuar' : 'Começar a explorar'; };
+  canContinue();
+  ship.reanchor(home.pos);
+  $('#t-play').onclick = () => {
+    playing = true; input.enabled = true; document.body.classList.remove('title');
+    if (!ship.load(game.data.ship)) { ship.travel(home); act.select(home); if (narrow()) $('#dossier').hidden = true; }
+  };
+  game.connectCloud().then((r) => { if (r === 'loaded') { canContinue(); if (playing) ship.load(game.data.ship); } });
+
+  // ---- Laço principal ----
+  const persist = () => { if (playing && !ship.trip) { game.data.ship = ship.save(); game.saveLocal(); } };
+  setInterval(persist, 5000); addEventListener('pagehide', persist);
+  document.addEventListener('visibilitychange', () => document.hidden && persist());
+  let last = performance.now(), time = 0;
+  function frame(now) {
+    const dt = Math.min(0.1, (now - last) / 1000); engine.adapt((now - last) / 1000); last = now; time += dt;
+    if (!playing) { // a Via Láctea gira atrás do título
+      title += dt * 0.05;
+      const q = new THREE.Quaternion(...home.quat), n = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+      const p = new THREE.Vector3(Math.cos(title), Math.sin(title), 0.62).normalize().applyQuaternion(q), d = home.R * (narrow() ? 3 : 1.75);
+      ship.off = [p.x * d, p.y * d, p.z * d];
+      ship.quat.setFromRotationMatrix(new THREE.Matrix4().lookAt(p, new THREE.Vector3(), n));
+      if (narrow()) ship.rotate(0, 0.3, 0); else ship.rotate(0.3, 0, 0);
+    } else {
+      const rel = selected && ship.vectorTo(selected);
+      ship.update(dt, input.read(), near, rel && { g: selected, rel, d: len(rel) });
+    }
+    near = engine.frame(ship, dt, time);
+    if (playing) {
+      hud.frame({ ship, cam: engine.camera, near, selected, hovered, ownedList: owned, w: engine.w, h: engine.h, now });
+      if (selected) dossier.live(act.distance(selected));
+    }
+    drawer.tick();
+    if (!api.paused) requestAnimationFrame(frame);
+  }
+  const api = window.__game = { engine, ship, game, act, galaxyById, describe, frame, paused: false };
+  document.body.classList.add('ready');
+  requestAnimationFrame(frame);
+}
+
+try { start(); } catch (e) {
+  console.error(e);
+  $('#t-play').hidden = true;
+  $('#t-note').textContent = 'Este navegador não conseguiu iniciar o WebGL 2. Ative a aceleração de hardware ou tente outro navegador.';
+}

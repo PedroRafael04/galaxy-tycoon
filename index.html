@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Galaxy Tycoon</title>
+<meta name="claude:search" content="Jogo de magnata espacial em português. O jogador voa livremente por um universo observável procedural, visita galáxias espirais, elípticas e irregulares, mergulha nos buracos negros centrais e compra galáxias por contrato, com preço calculado pelos recursos naturais. Visual de espaço profundo com painéis verdes de papel-moeda. Também: tycoon game, simulador espacial 3D, estilo Space Engine.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=IBM+Plex+Sans:wght@400;500;600&family=Mr+De+Haviland&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="title">
+<canvas id="space" aria-label="Vista do universo"></canvas>
+<div id="marks"></div>
+
+<section id="opening">
+  <h1>Galaxy Tycoon</h1>
+  <p>O universo observável está à venda. Voe até uma galáxia, avalie seus recursos, assine o contrato.</p>
+  <button id="t-play" class="main" type="button">Começar a explorar</button>
+  <p id="t-note">93 bilhões de anos-luz de diâmetro, cerca de 2 trilhões de galáxias</p>
+</section>
+
+<header id="bar">
+  <div id="cash"><small>Caixa</small><strong id="balance"></strong></div>
+  <nav>
+    <button id="b-radar" type="button" aria-pressed="false">Radar</button>
+    <button id="b-catalog" type="button" aria-pressed="false">Propriedades <b id="count">0</b></button>
+    <button id="b-help" type="button">Ajuda</button>
+  </nav>
+</header>
+
+<aside id="drawer" hidden aria-labelledby="w-title">
+  <header><h2 id="w-title">Radar</h2><button id="w-close" class="x" type="button" aria-label="Fechar">×</button></header>
+  <p id="w-sum"></p>
+  <div class="tools">
+    <input id="w-search" type="search" placeholder="Nome ou classe" aria-label="Buscar por nome ou classe">
+    <select id="w-filter" aria-label="Filtrar"></select><select id="w-sort" aria-label="Ordenar"></select>
+    <button id="w-scan" type="button">Varrer de novo</button>
+  </div>
+  <ul id="w-list"></ul>
+</aside>
+
+<aside id="dossier" hidden aria-labelledby="d-name">
+  <header><div><h2 id="d-name"></h2><p><span id="d-kind"></span>, <span id="d-dist"></span></p><p id="d-code"></p></div><button class="x" data-act="close" type="button" aria-label="Fechar">×</button></header>
+  <div class="tabs" role="tablist"><button data-tab="galaxy" role="tab" type="button">Galáxia</button><button data-tab="hole" role="tab" type="button">Buraco negro</button><button data-tab="resources" role="tab" type="button">Recursos</button></div>
+  <div id="d-body" tabindex="0"></div>
+  <footer>
+    <div class="trip"><button data-act="visit" type="button">Viajar até ela</button><button data-act="dive" type="button">Ir ao buraco negro</button></div>
+    <div class="deal"><p><strong id="d-price"></strong><small id="d-note"></small></p><button id="d-buy" class="main" data-act="contract" type="button">Comprar</button></div>
+  </footer>
+</aside>
+
+<section id="helm" aria-label="Controles de voo">
+  <div id="place"><b id="where"></b><span id="near"></span><span id="earth"></span></div>
+  <div id="gauge"><output id="v-now"></output><input id="speed" type="range" step="0.02" aria-label="Acelerador"><small id="v-c"></small></div>
+  <div id="modes">
+    <button id="b-stop" type="button">Parar</button>
+    <button id="b-orbit" type="button" aria-pressed="false">Órbita</button>
+    <button id="b-assist" type="button" aria-pressed="true">Assistência</button>
+  </div>
+  <div id="sticks"><button data-hold="KeyS" type="button">Ré</button><button data-hold="KeyW" type="button">Avançar</button></div>
+</section>
+
+<dialog id="contract" aria-labelledby="c-head">
+  <form id="c-form">
+    <button id="c-close" class="x" type="button" aria-label="Fechar contrato">×</button>
+    <div class="crest"><canvas id="c-rosette"></canvas><canvas id="c-thumb" width="180" height="180"></canvas></div>
+    <p id="c-head">Contrato de compra e venda de galáxia</p>
+    <h2 id="c-title"></h2><p id="c-code"></p>
+    <div id="c-text"></div>
+    <div class="sum"><strong id="c-price"></strong><small id="c-raw"></small></div>
+    <label for="c-owner">Comprador</label><input id="c-owner" maxlength="40" autocomplete="off" placeholder="Seu nome ou o da sua empresa">
+    <div class="sign"><canvas id="c-pad" width="900" height="140" aria-label="Área de assinatura"></canvas><small>Assinatura do comprador, <span id="c-date"></span></small></div>
+    <div id="c-tools"><button id="c-auto" type="button">Assinar com o nome</button><button id="c-clear" type="button">Limpar</button></div>
+    <dl id="c-pay" hidden><div><dt>Saldo atual</dt><dd id="c-before"></dd></div><div><dt>Pagamento</dt><dd id="c-cost"></dd></div><div><dt>Saldo após a compra</dt><dd id="c-after"></dd></div></dl>
+    <p id="c-msg" role="status"></p>
+    <button id="c-go" class="main" type="submit">Assinar contrato</button>
+    <div class="stamp" aria-hidden="true">Quitado</div>
+  </form>
+</dialog>
+
+<dialog id="help" aria-labelledby="h-title">
+  <button id="h-close" class="x" type="button" aria-label="Fechar ajuda">×</button>
+  <h2 id="h-title">Como voar</h2>
+  <dl class="keys">
+    <div><dt>W S</dt><dd>avançar e recuar</dd></div><div><dt>A D R F</dt><dd>deslizar para os lados, subir e descer</dd></div>
+    <div><dt>Arrastar</dt><dd>girar a nave (também pelas setas)</dd></div><div><dt>Q E</dt><dd>inclinar</dd></div>
+    <div><dt>Roda do mouse</dt><dd>acelerador, de km/s a bilhões de anos-luz por segundo</dd></div><div><dt>Shift</dt><dd>dez vezes mais rápido</dd></div>
+    <div><dt>Botão direito</dt><dd>orbitar a galáxia ou o buraco negro</dd></div><div><dt>Clique</dt><dd>selecionar uma galáxia</dd></div>
+    <div><dt>G</dt><dd>viajar até a selecionada</dd></div><div><dt>B</dt><dd>mergulhar no buraco negro</dd></div>
+    <div><dt>T, P</dt><dd>radar, propriedades</dd></div><div><dt>Espaço</dt><dd>parar</dd></div>
+    <div><dt>O, V</dt><dd>modo órbita, assistência de aproximação</dd></div><div><dt>H</dt><dd>esconder a interface</dd></div>
+  </dl>
+  <p>No celular: arraste para girar, segure Avançar para voar e use dois dedos ou a barra para acelerar.</p>
+  <button id="h-reset" type="button">Recomeçar partida</button>
+</dialog>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
