@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Galaxy Tycoon</title>
-<meta name="claude:search" content="Jogo de magnata espacial em português. O jogador voa livremente por um universo observável procedural, visita galáxias sorteadas e reais (Andrômeda, Sombrero, TON 618), mergulha nos buracos negros centrais e compra galáxias por contrato, com preço calculado pelos recursos naturais. Visual de espaço profundo com painéis verdes de papel-moeda. Também: tycoon game, simulador espacial 3D, estilo Space Engine.">
+<meta name="claude:search" content="Jogo de magnata espacial em português. O jogador voa livremente por um universo observável procedural, visita galáxias sorteadas e reais (Andrômeda, Sombrero, TON 618), entra nelas para visitar estrelas com ficha técnica própria, mergulha nos buracos negros centrais e compra galáxias por contrato, com preço calculado pelos recursos naturais. Visual de espaço profundo com painéis verdes de papel-moeda. Também: tycoon game, simulador espacial 3D, estilo Space Engine.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=IBM+Plex+Sans:wght@400;500;600&family=Mr+De+Haviland&display=swap">
@@ -13,6 +13,8 @@
 <canvas id="space" aria-label="Vista do universo"></canvas>
 <div id="marks"></div>
 <div id="needle" hidden><i></i><span></span></div>
+
+<div id="arrival" role="status"><b id="a-name"></b><span id="a-count"></span></div>
 
 <section id="opening">
   <h1>Galaxy Tycoon</h1>
@@ -35,6 +37,7 @@
 <aside id="drawer" hidden aria-labelledby="w-title">
   <header><h2 id="w-title">Radar</h2><button id="w-close" class="x" type="button" aria-label="Fechar">×</button></header>
   <p id="w-sum"></p>
+  <div class="swap" id="w-swap" role="group" aria-label="O que procurar"><button data-set="compass" type="button">Galáxias</button><button data-set="stars" type="button">Estrelas</button></div>
   <div class="tools">
     <input id="w-search" type="search" placeholder="Nome ou classe" aria-label="Buscar por nome ou classe">
     <select id="w-filter" aria-label="Filtrar"></select><select id="w-sort" aria-label="Ordenar"></select>
@@ -45,16 +48,18 @@
 
 <aside id="dossier" hidden aria-labelledby="d-name">
   <header><div><h2 id="d-name"></h2><p><span id="d-kind"></span>, <span id="d-dist"></span></p><p id="d-code"></p></div><button class="x" data-act="close" type="button" aria-label="Fechar">×</button></header>
-  <div class="tabs" role="tablist"><button data-tab="galaxy" role="tab" type="button">Galáxia</button><button data-tab="hole" role="tab" type="button">Buraco negro</button><button data-tab="resources" role="tab" type="button">Recursos</button></div>
+  <div class="tabs" role="tablist" id="d-tabs"><button data-tab="galaxy" role="tab" type="button">Galáxia</button><button data-tab="hole" role="tab" type="button">Buraco negro</button><button data-tab="resources" role="tab" type="button">Recursos</button></div>
+  <div class="tabs" role="tablist" id="s-tabs" hidden><button data-tab="star" role="tab" type="button">Estrela</button><button data-tab="matter" role="tab" type="button">Composição</button><button data-tab="life" role="tab" type="button">Vida</button></div>
   <div id="d-body" tabindex="0"></div>
-  <footer>
-    <div class="trip"><button data-act="visit" type="button">Viajar até ela</button><button id="d-dive" data-act="dive" type="button">Ir ao buraco negro</button></div>
+  <footer id="s-foot" hidden><div class="trip"><button data-act="visit" type="button" class="main">Viajar até ela</button><button data-act="host" type="button">Ver a galáxia</button></div></footer>
+  <footer id="d-foot">
+    <div class="trip"><button id="d-enter" data-act="enter" type="button">Entrar na galáxia</button><button data-act="visit" type="button">Viajar até ela</button><button id="d-dive" data-act="dive" type="button">Ir ao buraco negro</button></div>
     <div class="deal"><p><strong id="d-price"></strong><small id="d-note"></small></p><button id="d-buy" class="main" data-act="contract" type="button">Comprar</button></div>
   </footer>
 </aside>
 
 <section id="helm" aria-label="Controles de voo">
-  <div id="place"><b id="where"></b><span id="near"></span><span id="earth"></span></div>
+  <div id="place"><button id="where" type="button" title="Abrir a ficha de onde você está"></button><span id="near"></span><span id="earth"></span></div>
   <div id="gauge"><output id="v-now"></output><input id="speed" type="range" step="0.02" aria-label="Acelerador"><small id="v-c"></small></div>
   <div id="modes">
     <button id="b-stop" type="button">Parar</button>
@@ -89,9 +94,9 @@
     <div><dt>W S</dt><dd>avançar e recuar</dd></div><div><dt>A D R F</dt><dd>deslizar para os lados, subir e descer</dd></div>
     <div><dt>Arrastar</dt><dd>girar a nave (também pelas setas)</dd></div><div><dt>Q E</dt><dd>inclinar</dd></div>
     <div><dt>Roda do mouse</dt><dd>acelerador, de km/s a bilhões de anos-luz por segundo</dd></div><div><dt>Shift</dt><dd>dez vezes mais rápido</dd></div>
-    <div><dt>Botão direito</dt><dd>orbitar a galáxia ou o buraco negro</dd></div><div><dt>Clique</dt><dd>selecionar uma galáxia</dd></div>
-    <div><dt>G</dt><dd>viajar até a selecionada</dd></div><div><dt>B</dt><dd>mergulhar no buraco negro</dd></div>
-    <div><dt>C</dt><dd>Bússola Estelar, com as galáxias reais</dd></div><div><dt>T, P</dt><dd>radar, propriedades</dd></div><div><dt>Espaço</dt><dd>parar</dd></div>
+    <div><dt>Botão direito</dt><dd>orbitar a estrela, a galáxia ou o buraco negro</dd></div><div><dt>Clique</dt><dd>selecionar uma galáxia ou, dentro dela, uma estrela</dd></div>
+    <div><dt>G</dt><dd>viajar até a selecionada</dd></div><div><dt>I, B</dt><dd>entrar na galáxia, mergulhar no buraco negro</dd></div>
+    <div><dt>C</dt><dd>Bússola Cósmica, com galáxias e estrelas reais</dd></div><div><dt>T, P</dt><dd>radar, propriedades</dd></div><div><dt>Espaço</dt><dd>parar</dd></div>
     <div><dt>O, V</dt><dd>modo órbita, assistência de aproximação</dd></div><div><dt>H</dt><dd>esconder a interface</dd></div>
   </dl>
   <p>No celular: arraste para girar, segure Avançar para voar e use dois dedos ou a barra para acelerar.</p>

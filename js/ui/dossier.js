@@ -3,12 +3,13 @@ import { describe, apparentMag } from '../universe/galaxy.js';
 import { redshift, lightTravel } from '../universe/cosmology.js';
 import { AU_PER_LY, MSUN_KG } from '../config.js';
 import { big, bigOf, dist, esc, money, num, sci } from '../core/format.js';
+import { STAR_TABS, liveStar, starHead } from './star-sheet.js';
 
 const $ = (s) => document.querySelector(s);
 const M = 'M<sub>☉</sub>';
 
 /** Linhas [rótulo, valor, chave]: em objetos reais, a chave diz se o valor é observado ou estimado. */
-const rows = (d, list) => `<dl>${list.filter(Boolean).map(([k, v, key]) => `<div><dt>${k}</dt><dd>${v}${d.est?.has(key) ? '<small>estimado</small>' : ''}</dd></div>`).join('')}</dl>`;
+export const rows = (d, list) => `<dl>${list.filter(Boolean).map(([k, v, key]) => `<div><dt>${k}</dt><dd>${v}${d.est?.has(key) ? '<small>estimado</small>' : ''}</dd></div>`).join('')}</dl>`;
 
 const TABS = {
   galaxy(d) {
@@ -19,7 +20,7 @@ const TABS = {
       ['Desvio para o vermelho', d.earthDistance > 4.4e10 ? 'no horizonte observável' : `z = ${num(z, z < 0.1 ? 5 : 3)}`],
       ['Diâmetro', dist(d.diameter), 'diameter'], d.half && ['Raio de meia-luz', dist(d.half)], ['Idade', bigOf(d.age * 1e9, 'anos'), 'age'],
       ['Massa total', bigOf(d.total, M), 'total'], ['Halo de matéria escura', bigOf(d.halo, M), 'halo'], ['Massa em estrelas', bigOf(d.stars, M), 'stars'],
-      ['Gás interestelar', d.gas ? bigOf(d.gas, M) : 'não detectado', 'gas'], d.dust && ['Poeira', bigOf(d.dust, M), 'dust'], [d.real ? 'Estrelas' : 'Estrelas (estimativa)', big(d.starCount), 'starCount'],
+      ['Gás interestelar', d.gas ? bigOf(d.gas, M) : 'não detectado', 'gas'], d.dust && ['Poeira', bigOf(d.dust, M), 'dust'], ['Estrelas', num(d.starCount, 0), 'starCount'],
       ['Formação estelar', d.sfr ? `${num(d.sfr, d.sfr < 0.01 ? 4 : 2)} ${M}/ano` : 'encerrada', 'sfr'], ['Metalicidade', `${num(d.z, d.z < 0.1 ? 4 : 2)} × solar`, 'z'],
       !d.hideLight && ['Luminosidade', bigOf(d.lum, 'L<sub>☉</sub>'), 'lum'], !d.hideLight && ['Magnitude absoluta', num(d.absMag, 2), 'lum'], !d.hideLight && ['Magnitude aparente daqui', '<span data-live="mag"></span>'],
       ['Índice de cor B−V', num(d.bv, 2), 'bv'], [d.dispersion ? 'Dispersão de velocidades' : 'Velocidade de rotação', `${num(d.velocity, 1)} km/s`, 'velocity'],
@@ -47,24 +48,27 @@ const TABS = {
 
 export class Dossier {
   constructor(game, act) {
-    this.game = game; this.act = act; this.tab = 'galaxy'; this.g = null; this.el = $('#dossier');
+    this.game = game; this.act = act; this.tab = 'galaxy'; this.starTab = 'star'; this.g = null; this.el = $('#dossier');
     this.el.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.tab) { this.tab = b.dataset.tab; this.body(); }
+      if (b.dataset.tab) { this[this.g.star ? 'starTab' : 'tab'] = b.dataset.tab; this.body(); }
       else if (b.dataset.act) act[b.dataset.act](this.g);
     });
-    game.on(() => this.g && this.foot());
+    game.on(() => this.g && !this.g.star && this.foot());
   }
   show(g) {
     this.g = g; this.el.hidden = !g; if (!g) return;
+    for (const id of ['#d-tabs', '#d-foot']) $(id).hidden = !!g.star; for (const id of ['#s-tabs', '#s-foot']) $(id).hidden = !g.star;
+    if (g.star) { const h = starHead(g); $('#d-name').textContent = h.name; $('#d-kind').textContent = h.kind; $('#d-code').textContent = h.code; return this.body(); }
     const d = describe(g);
     $('#d-name').textContent = d.name; $('#d-code').textContent = d.real ? `Objeto real, constelação: ${d.con}` : d.code; $('#d-kind').textContent = d.real ? d.family : `${d.family} ${d.hubble}`;
     $('#d-dive').disabled = d.bh.none; $('#d-dive').textContent = d.bh.none ? 'Sem buraco negro' : 'Ir ao buraco negro';
     this.body(); this.foot();
   }
   body() {
-    for (const b of this.el.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === this.tab);
-    $('#d-body').innerHTML = TABS[this.tab](describe(this.g)); $('#d-body').scrollTop = 0;
+    const star = this.g.star, tab = star ? this.starTab : this.tab;
+    for (const b of this.el.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === tab);
+    $('#d-body').innerHTML = star ? STAR_TABS[tab](this.g) : TABS[tab](describe(this.g)); $('#d-body').scrollTop = 0;
   }
   foot() {
     const d = describe(this.g), deed = this.game.deed(this.g.id), short = d.price - this.game.balance;
@@ -75,6 +79,6 @@ export class Dossier {
   live(ly) {
     if (!this.g) return;
     $('#d-dist').textContent = `a ${dist(ly)} de você`;
-    const el = this.el.querySelector('[data-live=mag]'); if (el) el.textContent = num(apparentMag(describe(this.g), ly), 1);
+    const el = this.el.querySelector('[data-live=mag]'); if (el) el.textContent = num(this.g.star ? liveStar(this.g, ly) : apparentMag(describe(this.g), ly), 1);
   }
 }

@@ -6,13 +6,16 @@ import { Input } from './flight/input.js';
 import { Game } from './game/state.js';
 import { galaxyById } from './universe/cells.js';
 import { describe } from './universe/galaxy.js';
+import { censusOf, starById } from './stellar/census.js';
+import { describeStar } from './stellar/star.js';
+import { starThumb } from './render/star-body.js';
 import { len } from './universe/position.js';
 import { Dossier } from './ui/dossier.js';
 import { Contract } from './ui/contract.js';
 import { Drawer } from './ui/drawer.js';
 import { Hud } from './ui/hud.js';
 import { START_BALANCE } from './config.js';
-import { money } from './core/format.js';
+import { money, num } from './core/format.js';
 
 const $ = (s) => document.querySelector(s);
 const narrow = () => innerWidth < 760;
@@ -21,7 +24,8 @@ function start() {
   const canvas = $('#space'), game = new Game(), ship = new Ship();
   game.loadLocal();
   const engine = new Engine(canvas);
-  let selected = null, hovered = null, playing = false, orbitMode = false, near = null, owned = [], title = 0;
+  let selected = null, hovered = null, playing = false, orbitMode = false, near = null, owned = [], title = 0, inside = null;
+  const byId = (id) => (id.includes('*') ? starById(id, galaxyById) : galaxyById(id));
 
   const refreshOwned = () => { owned = game.owned.map((o) => galaxyById(o.id)).filter(Boolean); };
   game.on(refreshOwned); refreshOwned();
@@ -29,11 +33,15 @@ function start() {
   // ---- Ações compartilhadas pela interface ----
   const act = {
     select(g) { selected = g; dossier.show(g); if (g && narrow()) drawer.mode && drawer.open(drawer.mode); document.body.classList.toggle('has-dossier', !!g); },
-    visit(g) { act.select(g); ship.travel(g); closeSmall(); },
+    visit(g) { act.select(g); if (g.star) ship.travelStar(g); else ship.travel(g); closeSmall(); },
+    enter(g) { act.select(null); ship.travel(g, 'inside'); closeSmall(); },
+    host(s) { act.select(s.g); },
+    current: () => inside,
+    byNumber: (g, n) => censusOf(g).byNumber(n),
     dive(g) { act.select(g); if (describe(g).bh.none) return; ship.travel(g, 'hole'); closeSmall(); },
     close() { act.select(null); },
     contract(g) { contract.open(g); },
-    thumb(g, c) { engine.galaxies.thumbnail(g, c); },
+    thumb(g, c) { if (g.star) starThumb(g, c); else engine.galaxies.thumbnail(g, c); },
     distance: (g) => len(ship.vectorTo(g)),
     throttle: (x) => ship.setThrottle(x),
     opened() { if (narrow()) act.select(null); },
@@ -44,12 +52,17 @@ function start() {
     },
   };
   const closeSmall = () => { if (narrow()) { if (drawer.mode) drawer.open(drawer.mode); $('#dossier').hidden = true; } };
-  const dossier = new Dossier(game, act), contract = new Contract(game, act), drawer = new Drawer(game, act), hud = new Hud(game, act);
+  const dossier = new Dossier(game, act), contract = new Contract(game, act), drawer = new Drawer(game, act, byId), hud = new Hud(game, act);
 
   // ---- Seleção: a galáxia visível mais próxima do cursor ----
   const v = new THREE.Vector3();
   function pick(x, y, reach) {
     const cam = engine.camera, inv = cam.quaternion.clone().invert(), t = Math.tan(cam.fov * Math.PI / 360), H = engine.h / 2 / t;
+    const at = (rx, ry, rz) => { v.set(rx, ry, rz).applyQuaternion(inv); return v.z >= 0 ? null : [v.x / -v.z * H + engine.w / 2, engine.h / 2 - v.y / -v.z * H]; };
+    if (inside) { // dentro de uma galáxia escolhem-se estrelas
+      const n = engine.star; if (n) { const q = at(...n.rel); if (q && Math.hypot(q[0] - x, q[1] - y) < Math.min(n.R / n.d * H, 1e4)) return n.s; }
+      return engine.stars.pick(at, x, y, reach);
+    }
     let best = null, score = Infinity;
     const test = (g, rx, ry, rz, d, faint) => {
       v.set(rx, ry, rz).applyQuaternion(inv); if (v.z >= 0) return;
@@ -75,7 +88,7 @@ function start() {
     drag(dx, dy, orbit) {
       if (ship.trip) return;
       const k = 1.15 * Math.PI / 180 * engine.camera.fov / engine.h * 1;
-      const c = near && near.d < near.g.R * 30 ? near.g : selected;
+      const c = engine.star && engine.star.d < engine.star.R * 400 ? engine.star.s : near && near.d < near.g.R * 30 ? near.g : selected;
       if ((orbit || orbitMode) && c) ship.orbit(c, -dx * 0.005, -dy * 0.005); else ship.rotate(dx * k, dy * k, 0);
     },
     click(x, y) { if (playing) act.select(pick(x, y, 16)); },
@@ -84,7 +97,8 @@ function start() {
     key(code) {
       if (code === 'Space') { ship.vel.set(0, 0, 0); ship.trip = null; }
       if (code === 'KeyG' && selected) act.visit(selected);
-      if (code === 'KeyB' && (selected || near)) act.dive(selected ?? near.g);
+      if (code === 'KeyB' && (selected || near)) act.dive(selected ? selected.g ?? selected : near.g);
+      if (code === 'KeyI' && (selected || near)) act.enter(selected ? selected.g ?? selected : near.g);
       if (code === 'KeyC') drawer.open('compass');
       if (code === 'KeyT') drawer.open('radar');
       if (code === 'KeyP') drawer.open('catalog');
@@ -121,6 +135,18 @@ function start() {
   };
   game.connectCloud().then((r) => { if (r === 'loaded') { canContinue(); if (playing) ship.load(game.data.ship); } });
 
+  // ---- Entrada na galáxia ----
+  $('#where').onclick = () => { const s = engine.star; act.select(s && s.d < s.R * 2000 ? s.s : near && near.d < near.g.R * 1.3 ? near.g : null); };
+  function crossing() { // com folga entre entrar e sair, para o letreiro não piscar na borda
+    const r = near ? near.d / near.g.R : Infinity;
+    if (inside && (near?.g !== inside || r > 1.08)) inside = null;
+    if (!inside && r < 0.95) {
+      inside = near.g; const d = describe(inside), el = $('#arrival');
+      $('#a-name').textContent = d.name; $('#a-count').textContent = `${num(d.starCount, 0)} ${d.starCount === 1 ? 'estrela' : 'estrelas'}`;
+      el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    }
+  }
+
   // ---- Laço principal ----
   const persist = () => { if (playing && !ship.trip) { game.data.ship = ship.save(); game.saveLocal(); } };
   setInterval(persist, 5000); addEventListener('pagehide', persist);
@@ -137,17 +163,18 @@ function start() {
       if (narrow()) ship.rotate(0, 0.3, 0); else ship.rotate(0.3, 0, 0);
     } else {
       const rel = selected && ship.vectorTo(selected);
-      ship.update(dt, input.read(), near, rel && { g: selected, rel, d: len(rel) });
+      ship.update(dt, input.read(), near, rel && { [selected.star ? 's' : 'g']: selected, rel, d: len(rel) }, engine.star);
     }
-    near = engine.frame(ship, dt, time);
+    near = engine.frame(ship, dt, time, playing && selected?.star ? selected : null);
     if (playing) {
-      hud.frame({ ship, cam: engine.camera, near, selected, hovered, ownedList: owned, w: engine.w, h: engine.h, now });
+      crossing();
+      hud.frame({ ship, cam: engine.camera, near, inside, star: engine.star, shown: engine.stars.shown, selected, hovered, ownedList: owned, w: engine.w, h: engine.h, now });
       if (selected) dossier.live(act.distance(selected));
     }
     drawer.tick();
     if (!api.paused) requestAnimationFrame(frame);
   }
-  const api = window.__game = { engine, ship, game, act, galaxyById, describe, frame, paused: false };
+  const api = window.__game = { engine, ship, game, act, galaxyById, byId, describe, describeStar, frame, paused: false, get inside() { return inside; } };
   document.body.classList.add('ready');
   requestAnimationFrame(frame);
 }

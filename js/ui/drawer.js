@@ -1,8 +1,10 @@
-// Gaveta esquerda, com três usos: Bússola Estelar (objetos reais), radar (vizinhança) e catálogo de propriedades.
+// Gaveta esquerda, com três usos: Bússola Cósmica (galáxias e estrelas reais), radar (vizinhança) e catálogo de propriedades.
 import { describe } from '../universe/galaxy.js';
 import { galaxyById } from '../universe/cells.js';
 import { COMPASS, GROUPS } from '../universe/atlas.js';
-import { dist, esc, money } from '../core/format.js';
+import { dist, esc, money, num } from '../core/format.js';
+import { STAR_GROUPS, starCompass } from '../stellar/famous.js';
+import { describeStar, starMag } from '../stellar/star.js';
 
 const $ = (s) => document.querySelector(s);
 const FILTERS = {
@@ -14,8 +16,13 @@ const GROUP_FILTERS = { all: ['Todos os grupos', () => true], ...Object.fromEntr
   holes: ['Com buraco negro conhecido', (e) => !e.d.bh.none && !e.d.est.has('bh')], fit: FILTERS.fit };
 const SORT = { atlas: ['Por grupo', () => 0], near: ['Mais próximas', (a, b) => a.ly - b.ly], cheap: ['Mais baratas', (a, b) => a.price - b.price], rich: ['Mais valiosas', (a, b) => b.price - a.price],
   size: ['Maior diâmetro', (a, b) => b.d.diameter - a.d.diameter], hole: ['Maior buraco negro', (a, b) => (b.d.bh.none ? 0 : b.d.bh.mass) - (a.d.bh.none ? 0 : a.d.bh.mass)], recent: ['Compra mais recente', (a, b) => (b.at ?? 0) - (a.at ?? 0)] };
+const STAR_FILTERS = { all: ['Todos os grupos', () => true], ...Object.fromEntries(Object.entries(STAR_GROUPS).map(([k, name]) => [k, [name, (e) => e.group === k]])),
+  flag: ['Na bandeira do Brasil', (e) => e.g.uf], naked: ['Visíveis a olho nu da Terra', (e) => e.d.magEarth < 6], sunlike: ['Parecidas com o Sol', (e) => e.g.s.kind === 'ms' && e.d.T > 5300 && e.d.T < 6100] };
+Object.assign(SORT, { sgroup: ['Por grupo', () => 0], snear: ['Mais próximas', (a, b) => a.ly - b.ly], sbright: ['Mais brilhantes vistas da Terra', (a, b) => a.d.magEarth - b.d.magEarth], slum: ['Mais luminosas', (a, b) => b.d.L - a.d.L],
+  ssize: ['Maior raio', (a, b) => b.d.radius - a.d.radius], smass: ['Maior massa', (a, b) => b.d.mass - a.d.mass], shot: ['Mais quentes', (a, b) => b.d.T - a.d.T], sold: ['Mais antigas', (a, b) => b.d.age - a.d.age] });
 const MODES = {
-  compass: { title: 'Bússola Estelar', sorts: ['atlas', 'near', 'size', 'hole', 'rich', 'cheap'], filters: GROUP_FILTERS },
+  stars: { title: 'Bússola Cósmica', sorts: ['sgroup', 'snear', 'sbright', 'slum', 'ssize', 'smass', 'shot', 'sold'], filters: STAR_FILTERS },
+  compass: { title: 'Bússola Cósmica', sorts: ['atlas', 'near', 'size', 'hole', 'rich', 'cheap'], filters: GROUP_FILTERS },
   radar: { title: 'Radar', sorts: ['near', 'cheap', 'rich', 'hole'], filters: FILTERS },
   catalog: { title: 'Propriedades', sorts: ['recent', 'rich', 'near', 'hole'], filters: FILTERS },
 };
@@ -25,14 +32,15 @@ const fold = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,
 const famous = (e) => (e.d.real && !/^Local Volume/.test(e.d.source) ? 1 : 0);
 
 export class Drawer {
-  constructor(game, act) {
-    this.game = game; this.act = act; this.el = $('#drawer'); this.mode = null;
+  constructor(game, act, byId) {
+    this.game = game; this.act = act; this.byId = byId; this.el = $('#drawer'); this.mode = null; this.set = 'compass';
+    $('#w-swap').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && b.dataset.set !== this.mode) { this.set = b.dataset.set; this.show(this.set); } });
     for (const id of ['#w-filter', '#w-sort', '#w-search']) $(id).addEventListener('input', () => { this.render(); $('#w-list').scrollTop = 0; });
     $('#w-close').addEventListener('click', () => this.open(null));
     $('#w-scan').addEventListener('click', () => { this.scan(); this.render(); });
     $('#w-list').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-id]'); if (!b) return;
-      const g = galaxyById(b.dataset.id); if (g) act[b.dataset.act](g);
+      const g = byId(b.dataset.id); if (g) act[b.dataset.act](g);
     });
     game.on(() => this.mode && this.render());
     // Miniaturas são pintadas só quando aparecem na lista
@@ -41,13 +49,20 @@ export class Drawer {
   }
 
   open(mode) {
-    this.mode = this.mode === mode ? null : mode; this.el.hidden = !this.mode;
-    for (const m of Object.keys(MODES)) $(`#b-${m}`).setAttribute('aria-pressed', this.mode === m);
-    if (!this.mode) return;
-    this.act.opened?.();
+    const same = this.mode === mode || (mode === 'compass' && this.mode === 'stars');
+    if (!same && mode === 'compass') { this.set = this.act.current() ? 'stars' : this.set; mode = this.set; } // dentro de uma galáxia, a bússola abre nas estrelas
+    this.show(same ? null : mode);
+  }
+
+  show(mode) {
+    this.mode = mode; this.el.hidden = !mode;
+    for (const m of ['compass', 'radar', 'catalog']) $(`#b-${m}`).setAttribute('aria-pressed', mode === m || (m === 'compass' && mode === 'stars'));
+    if (!mode) return;
+    this.act.opened?.(); $('#w-swap').hidden = mode !== 'compass' && mode !== 'stars';
+    for (const b of $('#w-swap').children) b.setAttribute('aria-pressed', b.dataset.set === mode);
     const m = MODES[mode];
     $('#w-title').textContent = m.title; $('#w-scan').hidden = mode !== 'radar'; $('#w-search').value = '';
-    $('#w-search').placeholder = mode === 'compass' ? 'Andrômeda, M87, TON 618…' : 'Nome ou classe';
+    $('#w-search').placeholder = mode === 'compass' ? 'Andrômeda, M87, TON 618…' : mode === 'stars' ? 'Sírio, Betelgeuse ou o número de uma estrela' : 'Nome ou classe';
     $('#w-filter').innerHTML = Object.entries(m.filters).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('');
     $('#w-sort').innerHTML = m.sorts.map((k) => `<option value="${k}">${SORT[k][0]}</option>`).join('');
     if (mode === 'radar') this.scan();
@@ -59,11 +74,13 @@ export class Drawer {
   entries() {
     const near = this.act.distance;
     if (this.mode === 'radar') return this.found;
+    if (this.mode === 'stars') return (this.known ??= starCompass().map((g) => { const d = describeStar(g); return { g, group: g.group, d: { ...d, magEarth: g.mag ?? starMag(d, d.fromEarth) }, name: d.name }; })).map((e) => ({ ...e, ly: near(e.g) }));
     if (this.mode === 'compass') return COMPASS.map(({ g, group }) => { const d = describe(g); return { g, d, group, ly: near(g), name: d.name, price: d.price }; });
     return this.game.owned.map((o) => { const g = galaxyById(o.id); return g && { g, d: describe(g), ly: near(g), name: o.name, price: o.price, at: o.at }; }).filter(Boolean);
   }
 
   render() {
+    if (this.mode === 'stars') return this.renderStars();
     const { mode, game } = this, q = fold($('#w-search').value.trim()), all = this.entries(), total = all.length, sort = $('#w-sort').value;
     const ok = MODES[mode].filters[$('#w-filter').value][1];
     const list = all.filter((e) => ok(e, game) && (!q || fold(`${e.name} ${e.d.code} ${e.d.alias} ${e.d.hubble} ${e.d.family} ${e.d.con ?? ''}`).includes(q))).sort((a, b) => (q ? famous(b) - famous(a) : 0) || SORT[sort][1](a, b)).slice(0, mode === 'compass' ? 400 : 80);
@@ -82,10 +99,24 @@ export class Drawer {
     for (const c of $('#w-list').querySelectorAll('[data-thumb]')) this.watch.observe(c);
   }
 
+  renderStars() {
+    const raw = $('#w-search').value.trim(), q = fold(raw), all = this.entries(), sort = $('#w-sort').value, ok = STAR_FILTERS[$('#w-filter').value][1], host = this.act.current() ?? galaxyById('0.0.0.0.0'), total = describe(host).starCount;
+    const text = (e) => fold(`${e.name} ${e.g.alias} ${e.d.cls} ${e.d.title} ${e.g.con} ${e.g.uf ?? ''}`), list = all.filter((e) => ok(e) && (!q || text(e).includes(q))).sort((a, b) => (q ? fold(b.name).startsWith(q) - fold(a.name).startsWith(q) : 0) || SORT[sort][1](a, b));
+    const n = /^[\d.\s]+$/.test(raw) ? +raw.replace(/\D/g, '') : 0; // um número leva direto à estrela correspondente da galáxia atual
+    if (n >= 1 && n <= total) { const g = this.act.byNumber(host, n), d = describeStar(g); list.unshift({ g, d, name: d.name, ly: this.act.distance(g), exact: true }); }
+    $('#w-sum').textContent = `${all.length} estrelas reais, no lugar certo do céu. Digite um número de 1 a ${num(total, 0)} para achar qualquer estrela desta galáxia: ${describe(host).name}.`;
+    this.host = host; let group = null;
+    $('#w-list').innerHTML = list.map(({ g, d, ly, name, group: own, exact }) => `${sort === 'sgroup' && !q && own !== group ? `<li class="group">${STAR_GROUPS[group = own]}</li>` : ''}<li><button class="card" data-id="${g.id}" data-act="select"><canvas width="96" height="96" data-thumb="${g.id}"></canvas>
+      <span><b>${esc(name)}</b><small>${esc(d.title)} ${esc(d.cls)}</small><small>a ${dist(ly)}</small><em>${exact ? `nº ${num(g.number, 0)} de ${num(total, 0)}` : g.uf ? `Bandeira: ${esc(g.uf)}` : g.con ? esc(g.con) : ''}</em></span></button>
+      <button class="go" data-id="${g.id}" data-act="visit">Viajar</button></li>`).join('') || '<li class="none">Nenhuma estrela real com esse nome no banco. Tente outro nome, a constelação ou um número de catálogo, como HD 48915.</li>';
+    this.queue.clear(); this.watch.disconnect(); for (const c of $('#w-list').querySelectorAll('[data-thumb]')) this.watch.observe(c);
+  }
+
   /** Pinta uma miniatura por quadro para não travar a cena. */
   tick() {
     if (!this.mode) return;
+    if (this.mode === 'stars' && this.act.current() && this.act.current() !== this.host) this.render(); // entrou em outra galáxia: a busca por número passa a valer nela
     const c = this.queue.values().next().value; if (!c) return;
-    this.queue.delete(c); const g = galaxyById(c.dataset.thumb); if (g && c.isConnected) this.act.thumb(g, c);
+    this.queue.delete(c); const g = this.byId(c.dataset.thumb); if (g && c.isConnected) this.act.thumb(g, c);
   }
 }

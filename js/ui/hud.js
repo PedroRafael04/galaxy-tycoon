@@ -2,8 +2,10 @@
 import * as THREE from 'three';
 import { SPEED_MIN, SPEED_MAX, AU_PER_LY, C_KMS } from '../config.js';
 import { describe } from '../universe/galaxy.js';
+import { describeStar } from '../stellar/star.js';
+import { RSUN_LY } from '../render/glsl-stars.js';
 import { EARTH, relative, len } from '../universe/position.js';
-import { bigOf, dist, money, big } from '../core/format.js';
+import { bigOf, dist, money, big, num } from '../core/format.js';
 
 const $ = (s) => document.querySelector(s);
 const SEC_PER_YEAR = 3.15576e7;
@@ -13,6 +15,8 @@ export const speedText = (v) => {
   if (v * AU_PER_LY >= 0.05) return bigOf(v * AU_PER_LY, 'UA/s');
   return bigOf(v * SEC_PER_YEAR * C_KMS, 'km/s');
 };
+
+const nameOf = (o) => (o.star ? describeStar(o).name : describe(o).name), radiusOf = (o) => (o.star ? o.s.R * RSUN_LY : o.R);
 
 export class Hud {
   constructor(game, act) {
@@ -32,13 +36,14 @@ export class Hud {
     let m = this.marks.get(g.id);
     if (!m) {
       const el = document.createElement('button'); el.type = 'button'; el.dataset.id = g.id; el.tabIndex = -1;
-      el.innerHTML = '<i></i><span></span>'; el.lastChild.textContent = describe(g).name; this.layer.append(el);
+      el.innerHTML = '<i></i><span></span>'; el.lastChild.textContent = nameOf(g); this.layer.append(el);
       this.marks.set(g.id, m = { g, el });
     }
-    const r = Math.min(260, Math.max(9, g.R / d * h / (2 * t) * 1.1));
+    const r = Math.min(260, Math.max(9, radiusOf(g) / d * h / (2 * t) * 1.1));
     if (m.cls !== cls) m.el.className = m.cls = cls;
     m.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; m.el.style.setProperty('--r', r.toFixed(1) + 'px');
-    m.el.style.opacity = r > Math.min(w, h) * 0.3 ? 0 : 1; m.el.style.pointerEvents = r > 60 ? 'none' : '';
+    m.el.style.opacity = r > (g.star ? 26 : Math.min(w, h) * 0.3) ? 0 : 1; // de perto a estrela dispensa o círculo
+    m.el.style.pointerEvents = r > 60 ? 'none' : '';
     seen.add(g.id);
   }
 
@@ -51,10 +56,10 @@ export class Hud {
     const a = Math.atan2(-v.y, v.x), r = Math.min(w, h) * 0.3;
     el.style.transform = `translate(${(w / 2 + Math.cos(a) * r).toFixed(1)}px,${(h / 2 + Math.sin(a) * r).toFixed(1)}px)`;
     el.firstChild.style.transform = `rotate(${a}rad)`;
-    el.lastChild.textContent = `${describe(g).name}, ${Math.round(Math.acos(Math.max(-1, Math.min(1, -v.z))) * 180 / Math.PI)}°`;
+    el.lastChild.textContent = `${nameOf(g)}, ${Math.round(Math.acos(Math.max(-1, Math.min(1, -v.z))) * 180 / Math.PI)}°`;
   }
 
-  frame({ ship, cam, near, selected, hovered, ownedList, w, h, now }) {
+  frame({ ship, cam, near, inside: host, star, shown, selected, hovered, ownedList, w, h, now }) {
     this.needle(selected, ship, cam, w, h);
     const seen = new Set();
     for (const g of ownedList) this.mark(g, g === selected ? 'own sel' : 'own', ship, cam, w, h, seen);
@@ -71,6 +76,11 @@ export class Hud {
     const inside = near && near.d < near.g.R * 1.1, hole = near && describe(near.g).bh, rs = near && (hole.none ? 0 : hole.rs);
     $('#where').textContent = !near ? 'Espaço intergaláctico' : near.d < rs * 3000 ? `${describe(near.g).name}, buraco negro central` : inside ? `${describe(near.g).name}, interior` : 'Espaço intergaláctico';
     $('#near').textContent = !near ? '' : near.d < rs * 3000 ? `a ${(near.d / rs).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} raios de Schwarzschild do centro${near.d < rs * 2.1 ? ', limite de segurança' : ''}` : inside ? `a ${dist(near.d)} do núcleo` : `Mais próxima: ${describe(near.g).name}, a ${dist(near.d)}`;
+    if (host && star && near.d > rs * 3000) {
+      const close = star.d < star.R * 2000, n = describeStar(star.s).name;
+      $('#where').textContent = close ? `${n}, ${describe(host).name}` : `${describe(host).name}, interior`;
+      $('#near').textContent = close ? `a ${num(star.d / star.R - 1, star.d < star.R * 20 ? 1 : 0)} raios estelares da superfície` : `${num(shown, 0)} estrelas visíveis daqui. A mais próxima: ${n}, a ${dist(star.d)}`;
+    }
     const e = len(relative(ship.position(), EARTH));
     $('#earth').textContent = `Terra a ${dist(e)}`;
   }

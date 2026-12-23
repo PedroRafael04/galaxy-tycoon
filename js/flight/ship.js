@@ -3,11 +3,15 @@ import * as THREE from 'three';
 import { SPEED_MAX, SPEED_MIN, UNIVERSE_RADIUS } from '../config.js';
 import { relative, offset, len, EARTH } from '../universe/position.js';
 import { describe } from '../universe/galaxy.js';
+import { starFrame, starRadius } from '../render/star-body.js';
 
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 const ease = (t) => (t < 0.5 ? 8 * t ** 4 : 1 - 8 * (1 - t) ** 4);
 const lookAt = (dir, up) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), dir, up));
 export const HORIZON_STOP = 2; // raios de Schwarzschild: o mais perto que a nave chega
+const STAR_STOP = 1.25;       // raios da estrela: a nave não encosta na superfície
+/** Distância mínima segura do centro de uma galáxia ou de uma estrela. */
+const floorOf = (o) => (o.star ? starRadius(o) * STAR_STOP : describe(o).bh.rs * HORIZON_STOP);
 const TELE = 1.9; // objetos reais são vistos de mais longe e com zoom, sem a distorção de perspectiva de uma foto de perto
 
 export class Ship {
@@ -45,19 +49,32 @@ export class Ship {
 
   setThrottle(x) { this.throttle = Math.max(SPEED_MIN, Math.min(SPEED_MAX, x)); }
 
+  /** Viagem automática até uma estrela, terminando com ela inteira na tela. */
+  travelStar(s) {
+    this.reanchor(s.pos); this.vel.set(0, 0, 0);
+    const R = starRadius(s), axis = new THREE.Vector3(0, 0, 1).applyQuaternion(new THREE.Quaternion(...starFrame(s))), d0 = Math.max(len(this.off), R * STAR_STOP), from = V(this.off).normalize();
+    if (!from.lengthSq()) from.set(1, 0, 0);
+    const side = Math.sign(from.dot(axis)) || 1, flat = from.clone().addScaledVector(axis, -from.dot(axis)); if (flat.lengthSq() < 1e-6) flat.set(1, 0, 0).cross(axis);
+    const el = 0.3, to = flat.normalize().multiplyScalar(Math.cos(el)).addScaledVector(axis, side * Math.sin(el)).normalize(), narrow = innerWidth < innerHeight ? 1.9 : 1;
+    const d1 = R * narrow * ({ ns: 13, wr: 9, lbv: 7, wd: 5.5 }[s.s.kind] ?? 4.6);
+    this.focus = s.g;
+    this.trip = { z0: this.zoom, z1: 1, g: s, view: 'star', from, to, l0: Math.log(d0), l1: Math.log(d1), q0: this.quat.clone(), up: axis.multiplyScalar(side), t: 0, time: Math.min(9, 2.6 + 0.5 * Math.abs(Math.log10(d0 / d1))) };
+  }
+
   /** Viagem automática: a distância cai em escala logarítmica, então todo trecho tem ritmo parecido. */
   travel(g, view = 'galaxy') {
     this.reanchor(g.pos); this.vel.set(0, 0, 0);
     const bh = describe(g).bh, axis = new THREE.Vector3(0, 0, 1).applyQuaternion(new THREE.Quaternion(...g.quat));
     const d0 = Math.max(len(this.off), bh.rs * 2), from = V(this.off).normalize();
     if (!from.lengthSq()) from.set(0, 0, 1);
-    const side = Math.sign(from.dot(axis)) || 1, el = (view === 'hole' ? 11 : 36) * Math.PI / 180, real = view !== 'hole' && g.over.view;
+    const side = Math.sign(from.dot(axis)) || 1, inside = view === 'inside', el = (view === 'hole' ? 11 : inside ? 3 : 36) * Math.PI / 180, real = view === 'galaxy' && g.over.view;
     const flat = from.clone().addScaledVector(axis, -from.dot(axis));
     if (flat.lengthSq() < 1e-6) flat.set(1, 0, 0).cross(axis);
     // Galáxias do Atlas são mostradas como a Terra as vê, com o norte para cima.
     const to = real ? V(real.dir) : flat.normalize().multiplyScalar(Math.cos(el)).addScaledVector(axis, side * Math.sin(el)).normalize();
+    const sun = inside && g.id === '0.0.0.0.0' && relative(EARTH, g.pos); if (sun) to.copy(V(sun).normalize()); // na Via Láctea, entra-se pela nossa vizinhança
     const narrow = innerWidth < innerHeight ? 1.7 : 1;
-    const d1 = view === 'hole' ? bh.rs * 34 * narrow : g.R * describe(g).visual.view * narrow * (real ? TELE : 1);
+    const d1 = inside ? (sun ? len(sun) * 1.00003 : g.R * 0.42) : view === 'hole' ? bh.rs * 34 * narrow : g.R * describe(g).visual.view * narrow * (real ? TELE : 1);
     this.focus = g;
     this.trip = { z0: this.zoom, z1: real ? 1 / TELE : 1, g, view, from, to, l0: Math.log(d0), l1: Math.log(d1), q0: this.quat.clone(), up: real ? V(real.up) : axis.multiplyScalar(side), t: 0,
       time: Math.min(9, 2.8 + 0.55 * Math.abs(Math.log10(d0 / d1))) };
@@ -74,16 +91,17 @@ export class Ship {
     const look = lookAt(dir.clone().negate(), k.up), turn = Math.min(1, k.t * 2.6);
     this.quat.copy(k.q0).slerp(look, turn * turn * (3 - 2 * turn));
     this.realSpeed = V(this.off).sub(before).length() / Math.max(dt, 1e-3);
-    if (k.t >= 1) { this.trip = null; this.realSpeed = 0; this.setThrottle(Math.log10(d * 0.3)); return k; }
+    if (k.t >= 1) { this.trip = null; this.realSpeed = 0; this.setThrottle(Math.log10(k.view === 'inside' ? k.g.R * 0.0004 : d * 0.3)); return k; }
     return null;
   }
 
   /** @returns viagem concluída neste quadro, se houver */
-  update(dt, input, nearest, target) {
+  update(dt, input, nearest, target, star) {
     if (this.trip) {
       if (input.moving) { this.trip = null; this.focus = null; } else return this.stepTrip(dt);
     }
-    if (nearest && nearest.d < nearest.g.R * 40) this.reanchor(nearest.g.pos);
+    if (star && star.d < Math.max(0.02, star.R * 400)) this.reanchor(star.s.pos);
+    else if (nearest && nearest.d < nearest.g.R * 40) this.reanchor(nearest.g.pos);
     else if (len(this.off) > 5e7) this.reanchor(this.position());
 
     this.rotate(input.yaw * dt, input.pitch * dt, input.roll * dt);
@@ -95,7 +113,8 @@ export class Ship {
       speed = 10 ** this.throttle * (input.boost ? 10 : 1);
       if (this.assist) {
         const cap = (d) => { if (speed > d) { speed = d; this.limited = true; } };
-        const clear = (e) => Math.max(e.d - describe(e.g).bh.rs * HORIZON_STOP, describe(e.g).bh.rs * 0.05);
+        const clear = (e) => { const f = floorOf(e.s ?? e.g); return Math.max(e.d - f, f * 0.02); };
+        if (star && star.d < star.R * 400) cap(clear(star) * (V(star.rel).dot(dir) < 0 ? 4 : 1.1));
         if (nearest && nearest.d < nearest.g.R * 2.5) cap(clear(nearest) * (V(nearest.rel).dot(dir) < 0 ? 4 : 1.1)); // sair é mais rápido que entrar
         if (target && V(target.rel).normalize().dot(dir) > 0.85) cap(clear(target) * 1.1);
       }
@@ -110,6 +129,7 @@ export class Ship {
       const min = describe(nearest.g).bh.rs * HORIZON_STOP, d = len(this.off);
       if (d < min) { const k = min / (d || 1); this.off = d ? this.off.map((o) => o * k) : [0, 0, min]; this.vel.set(0, 0, 0); }
     }
+    if (star && this.anchor === star.s.pos) { const min = star.R * STAR_STOP, d = len(this.off); if (d < min) { const k = min / (d || 1); this.off = d ? this.off.map((o) => o * k) : [0, 0, min]; this.vel.set(0, 0, 0); } }
     const home = relative(this.position(), EARTH), r = len(home);
     this.atEdge = r > UNIVERSE_RADIUS * 0.9995;
     if (r > UNIVERSE_RADIUS) this.off = this.off.map((o, i) => o - home[i] * (1 - UNIVERSE_RADIUS / r));
