@@ -425,3 +425,10 @@ test('buracos negros: numeração própria, escuros, com planetas raros e gelado
   assert.ok(worlds > alone * 0.02 && worlds < alone * 0.16, `${worlds} de ${alone}`); assert.ok(fed > 20 && fed < all * 0.2, String(fed));
   const mw = censusOf(galaxyById('0.0.0.0.0')), near = mw.nearest([20000, 0, 0], 40, true); assert.equal(near.length, 40); assert.deepEqual(near.map((s) => s.id), mw.nearest([20000, 0, 0], 4000, true).slice(0, 40).map((s) => s.id)); for (let i = 1; i < 40; i++) assert.ok(len(near[i].rel.map((x, k) => x - [20000, 0, 0][k])) >= len(near[i - 1].rel.map((x, k) => x - [20000, 0, 0][k])));
 });
+test('calor e aparência: rocha derretida só com vapor, planeta pequeno e jovem já tem crosta', () => {
+  const c = starFor('0.0.0.0.0*1997181996') && bodyById('0.0.0.0.0*1997181996/c', starFor); assert.notEqual(c.cls, 'molten'); assert.ok(!(c.P > 0.01)); assert.ok(Math.abs(c.T - 278.5 * (c.light * (1 - c.A)) ** 0.25) < 25, String(c.T)); assert.ok(c.T > 900 && c.T < 1000, String(c.T));
+  const census = censusOf(galaxyById('0.0.0.0.0')); let molten = 0, belts = 0;
+  for (let i = 1; i < 6000; i++) { const s = census.byNumber(i % 2 ? i * 9973 : i * 22222221); if (!s || s.real) continue; const sys = systemOf(s); belts += sys.belts.length;
+    for (const b of sys.planets) if (b.cls === 'molten') { molten++; assert.ok(b.P > 10 && b.T > 1350, `${b.id} ${b.P} ${b.T}`); } }
+  assert.ok(molten > 5 && belts > 500, `${molten} ${belts}`);
+});
