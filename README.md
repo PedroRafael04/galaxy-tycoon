@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Versão 0.12.1" src="https://img.shields.io/badge/vers%C3%A3o-0.12.1-a9e5c0?labelColor=0a1a14">
+  <img alt="Versão 0.13.0" src="https://img.shields.io/badge/vers%C3%A3o-0.13.0-a9e5c0?labelColor=0a1a14">
   <img alt="Three.js 0.170" src="https://img.shields.io/badge/three.js-0.170-a9e5c0?labelColor=0a1a14">
   <img alt="WebGL 2" src="https://img.shields.io/badge/WebGL-2-a9e5c0?labelColor=0a1a14">
   <img alt="Sem etapa de build" src="https://img.shields.io/badge/build-nenhum-a9e5c0?labelColor=0a1a14">
@@ -120,12 +120,26 @@ Cada mundo tem ficha técnica em três partes: dados físicos, atmosfera e órbi
 
 ### Mundos distantes
 
-Os exoplanetas têm órbita, massa e raio medidos sempre que existe medição. Aparência e clima são hipóteses do jogo, e a ficha marca como estimado o que não foi observado. Fora deles, o gerador monta sistemas em 24 classes de mundos, conforme a estrela, a distância e a gravidade.
+Os exoplanetas têm órbita, massa e raio medidos sempre que existe medição. Aparência e clima são hipóteses do jogo, e a ficha marca como estimado o que não foi observado.
 
 | | | |
 |:-:|:-:|:-:|
-| ![TRAPPIST-1 e](docs/img/trappist-1e.jpg)<br>**TRAPPIST-1 e** | ![TOI-700 d](docs/img/toi-700d.jpg)<br>**TOI-700 d** | ![WASP-12 b](docs/img/wasp-12b.jpg)<br>**WASP-12 b**, deformado pela estrela |
-| ![Mundo de lava gerado](docs/img/mundo-de-lava.jpg)<br>Mundo de lava, gerado | ![Planeta tipo Terra com anéis](docs/img/terra-com-aneis.jpg)<br>Tipo Terra com anéis, gerado | ![Gigante gasoso com anéis](docs/img/gigante-com-aneis.jpg)<br>Gigante gasoso com anéis, gerado |
+| ![TRAPPIST-1 e](docs/img/trappist-1e.jpg)<br>**TRAPPIST-1 e** | ![TOI-700 d](docs/img/toi-700d.jpg)<br>**TOI-700 d** | ![WASP-12 b, deformado pela estrela](docs/img/wasp-12b.jpg)<br>**WASP-12 b**, deformado pela estrela |
+
+### Mundos gerados
+
+Em volta das outras estrelas, o gerador cria mundos de quase 30 classes: gigantes de todas as cores, superjúpiteres, superterras, oceanos globais, protoplanetas derretidos. Cada cor exótica tem uma causa plausível, que a ficha explica: o verde de um gigante vem do metano com enxofre, e um mar púrpura, de micróbios que usam a retina em vez da clorofila. Anéis podem ir até o limite de Roche do planeta, sete vezes o raio dele nos casos extremos.
+
+| | | |
+|:-:|:-:|:-:|
+| ![Gigante roxo com anéis de gelo](docs/img/mundo-roxo.jpg)<br>Gigante roxo com anéis de gelo | ![Gigante índigo e ouro](docs/img/mundo-indigo.jpg)<br>Gigante índigo e ouro | ![Gigante magenta](docs/img/mundo-magenta.jpg)<br>Gigante magenta |
+| ![Superterra com superanel](docs/img/mundo-superanel.jpg)<br>Superterra com superanel | ![Superanel tingido por tolinas](docs/img/mundo-superanel-rosa.jpg)<br>Superanel tingido por tolinas | ![Gigante sem faixas, de ventos caóticos](docs/img/mundo-marmore.jpg)<br>Gigante sem faixas, de ventos caóticos |
+| ![Mundo oceânico](docs/img/mundo-oceanico.jpg)<br>Mundo oceânico | ![Mares púrpura](docs/img/mundo-mar-purpura.jpg)<br>Mares púrpura | ![Mundo de florestas](docs/img/mundo-florestas.jpg)<br>Mundo de florestas |
+| ![Hiceânico: oceano sob céu de hidrogênio](docs/img/mundo-hiceanico.jpg)<br>Hiceânico: oceano sob céu de hidrogênio | ![Primordial, com 336 milhões de anos](docs/img/mundo-primordial.jpg)<br>Primordial, com 336 milhões de anos | ![Megaterra de lava](docs/img/mundo-lava.jpg)<br>Megaterra de lava |
+
+As fichas são coesas. Tudo sai de uma cadeia só: a idade da estrela limita a do planeta, a luz recebida e a massa decidem se há ar, e o ar decide a temperatura. Por isso nenhum mundo gerado é mais velho que a sua estrela, um mundo sólido só tem atmosfera a partir de 600 milhões de anos e mares a partir de 1 bilhão, e água líquida só existe na zona habitável. Uma régua mostra onde o planeta está em relação a ela, e testes automáticos conferem essas regras em dezenas de milhares de mundos.
+
+![Ficha de um gigante gasoso gerado](docs/img/tela-mundo-gerado.jpg)
 
 ![O Sistema Solar visto de cima, com as órbitas](docs/img/tela-sistema-solar.jpg)
 
