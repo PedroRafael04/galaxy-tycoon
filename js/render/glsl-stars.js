@@ -6,13 +6,13 @@ export const RSUN_LY = 7.3532e-8; // raio do Sol em anos-luz
 
 export const pointVert = /* glsl */`
 attribute vec3 aColor; attribute vec2 aData;   // luz visível e raio, em sóis
-uniform vec3 uOffset; uniform float uPx,uRef,uFade,uDpr;
+uniform vec3 uOffset; uniform float uPx,uRef,uFade,uDpr,uOuter;   // raio negativo: estrela de fora do disco, que se vê também com a nave longe (uOuter)
 varying vec3 vC; varying float vHalo;
 void main(){
   vec3 rel=position+uOffset; float d=max(length(rel),1e-14);
-  float s=aData.x/d/d/uRef, ang=aData.y*${RSUN_LY.toExponential()}/d*uPx;     // brilho aparente e raio em pixels
+  float s=aData.x/d/d/uRef, ang=abs(aData.y)*${RSUN_LY.toExponential()}/d*uPx;     // brilho aparente e raio em pixels
   float mag=2.5*log2(max(s,1e-9))*.30103;                                // magnitudes acima da referência
-  float a=clamp(.55*pow(s,.3),.07,2.6)*uFade*(1.-smoothstep(1.2,3.5,ang));
+  float o=step(aData.y,-1e-12), a=clamp(.55*pow(s,.3),.07*(1.-o),2.6)*smoothstep(.0,.02*o+1e-9,s)*mix(uFade,uOuter,o)*(1.-smoothstep(1.2,3.5,ang));
   float size=clamp(2.+.5*max(mag,0.),2.,15.)*uDpr;
   vHalo=smoothstep(3.,9.,mag);
   vC=aColor*a;

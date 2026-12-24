@@ -79,6 +79,10 @@ function start() {
       const s = engine.stars.pick(at, x, y, reach); let near = Infinity; if (s) { const q = at(...ship.vectorTo(s)); if (q) near = Math.hypot(q[0] - x, q[1] - y); }
       return engine.nebulae.pick(at, x, y, reach, H, near) ?? s;
     }
+    if (engine.star) { // no halo: as estrelas em volta, sem atrapalhar o clique na galáxia
+      const b = engine.planets.pick(at, x, y, reach, H); if (b) return b; const n = engine.star, q = at(...n.rel); if (q && n.R / n.d * H > 4 && Math.hypot(q[0] - x, q[1] - y) < Math.min(n.R / n.d * H, 1e4)) return n.s;
+      const s = engine.stars.pick(at, x, y, reach * 0.4); if (s) return s;
+    }
     let best = null, score = Infinity;
     const test = (g, rx, ry, rz, d, faint) => {
       v.set(rx, ry, rz).applyQuaternion(inv); if (v.z >= 0) return;
@@ -223,7 +227,7 @@ function start() {
     near = engine.frame(ship, dt, time, playing && (selected?.star || selected?.neb || selected?.body) ? selected : null);
     if (playing) {
       crossing(now); arriving(now);
-      hud.frame({ ship, planets: engine.planets, cam: engine.camera, near, inside, star: engine.star, cloud: engine.nebulae.closest, shown: engine.stars.shown, selected, hovered, ownedList: owned, w: engine.w, h: engine.h, now });
+      hud.frame({ ship, planets: engine.planets, cam: engine.camera, near, inside, halo: !inside && engine.outer > 0.3 && engine.star ? near?.g : null, star: engine.star, cloud: engine.nebulae.closest, shown: engine.stars.shown, selected, hovered, ownedList: owned, w: engine.w, h: engine.h, now });
       if (selected) dossier.live(act.distance(selected));
     }
     drawer.tick(); perf.frame(now, gap, performance.now() - began);

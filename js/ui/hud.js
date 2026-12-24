@@ -79,7 +79,7 @@ export class Hud {
     for (const { b, d } of list) { if (seen.has(b.id) || (b.kind !== 'planet' && b.R / d < 2e-7)) continue; this.mark(b, 'world', ship, cam, w, h, seen); const m = this.marks.get(b.id); if (!m || !seen.has(b.id)) continue; const hide = m.r > 60 || (face && b !== hub && d > first.d && Math.hypot(m.x - face.x, m.y - face.y) < face.r) || spots.some((s) => Math.abs(s[0] - m.x) < 62 && Math.abs(s[1] - m.y) < 17); m.el.lastChild.style.display = hide ? 'none' : ''; if (!hide) spots.push([m.x, m.y]); }
   }
 
-  frame({ ship, cam, planets, near, inside: host, star, cloud, shown, selected, hovered, ownedList, w, h, now }) {
+  frame({ ship, cam, planets, near, inside: host, halo, star, cloud, shown, selected, hovered, ownedList, w, h, now }) {
     this.needle(selected, ship, cam, w, h);
     const seen = new Set();
     for (const g of ownedList) this.mark(g, g === selected ? 'own sel' : 'own', ship, cam, w, h, seen);
@@ -101,6 +101,10 @@ export class Hud {
       const close = star.d < star.R * 2000, n = describeStar(star.s).name;
       $('#where').textContent = close ? `${n}, ${describe(host).name}` : `${describe(host).name}, interior`;
       $('#near').textContent = close ? `a ${num(star.d / star.R - 1, star.d < star.R * 20 ? 1 : 0)} raios estelares da superfície` : `${num(shown, 0)} estrelas visíveis daqui. A mais próxima: ${n}, a ${dist(star.d)}`;
+    }
+    if (halo && star) { // entre as estrelas do halo, longe do disco
+      const close = star.d < star.R * 2000, n = describeStar(star.s).name; $('#where').textContent = close ? `${n}, ${describe(halo).name}` : `${describe(halo).name}, halo`;
+      $('#near').textContent = close ? `a ${num(star.d / star.R - 1, star.d < star.R * 20 ? 1 : 0)} raios estelares da superfície` : `a ${dist(near.d)} do núcleo. Estrela mais próxima: ${n}, a ${dist(star.d)}`;
     }
     if (host && cloud && cloud.g === host && !(star && star.d < star.R * 2000)) { // dentro de uma nebulosa
       const c = len(ship.vectorTo(cloud)); if (c < cloud.R) { $('#where').textContent = `${nameOf(cloud)}, ${describe(host).name}`; $('#near').textContent = `dentro da nebulosa, a ${dist(c)} do centro${star ? `. Estrela mais próxima: ${describeStar(star.s).name}` : ''}`; }

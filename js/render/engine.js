@@ -8,8 +8,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Field } from './field.js';
 import { Galaxies } from './galaxies.js';
 import { Nucleus } from './nucleus.js';
-import { StarField, insideness } from './stars.js';
-import { censusOf } from '../stellar/census.js';
+import { BUDGET, StarField, haloness, insideness } from './stars.js';
+import { censusOf, reachOf } from '../stellar/census.js';
 import { StarBodies, starRadius } from './star-body.js';
 import { Nebulae } from './nebulae.js';
 import { Planets } from './planets.js';
@@ -57,19 +57,19 @@ export class Engine {
   adapt(dt) {
     const { governor: q, timer } = this; this.planets.pace = timer.ms != null && timer.ms < 5 ? 4 : timer.ms != null && timer.ms < 9 ? 2 : 1;
     if (!q.tick(dt, timer.ms)) return;
-    this.nebulae.quality = q.detail; this.planets.quality = q.detail; this.stars.budget = Math.max(16000, 42000 * q.detail * q.cpu); this.resize();
+    this.nebulae.quality = q.detail; this.planets.quality = q.detail; this.stars.budget = Math.max(26000, BUDGET * q.detail * q.cpu); this.resize();
   }
 
   /** Quanto falta chegar à cena: níveis de galáxias, estrelas, nebulosas e mapas de planetas. */
   pending() {
     const inside = this.inside > 0.001;
-    return this.field.levels.filter((l) => !l.center || l.alpha < 0.9).length + (inside && !this.stars.state?.done ? 1 : 0) + (inside && !this.nebulae.filled ? 1 : 0) + (this.galaxies.stars && !this.galaxies.stars.points ? 1 : 0) + this.planets.pending;
+    return this.field.levels.filter((l) => !l.center || l.alpha < 0.9).length + ((inside || this.outer > 0.001) && !this.stars.state?.done ? 1 : 0) + (inside && !this.nebulae.filled ? 1 : 0) + (this.galaxies.stars && !this.galaxies.stars.points ? 1 : 0) + this.planets.pending;
   }
 
   /** @returns vizinhas ordenadas por distância, para a interface e a navegação */
   frame(ship, dt, time, chosen = null) {
     this.timer.begin();
-    const cam = this.camera, warp = this.warp.measure(ship.motion, dt, this.inside ?? 0), fov = (this.w < this.h ? 75 : 60) * ship.zoom * (1 + 0.24 * warp);   // o campo de visão se abre com a velocidade
+    const cam = this.camera, warp = this.warp.measure(ship.motion, dt, Math.max(this.inside ?? 0, this.outer ?? 0)), fov = (this.w < this.h ? 75 : 60) * ship.zoom * (1 + 0.24 * warp);   // o campo de visão se abre com a velocidade
     if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
     cam.quaternion.copy(ship.quat); cam.updateMatrixWorld(true);
     const px = this.h * this.dpr / (2 * Math.tan(cam.fov * Math.PI / 360)); // pixels por radiano
@@ -80,14 +80,14 @@ export class Engine {
     let first = null;
     for (const e of near) if (!first || e.d / e.g.R < first.d / first.g.R) first = e;
     // Interior da galáxia: o censo de estrelas e as que já aparecem como esferas
-    if (ship.trip) censusOf(ship.trip.g.g ?? ship.trip.g).prepare(4); else if (first && first.d < first.g.R * 3) censusOf(first.g).prepare(2.5); // adianta o mapa da galáxia de destino
-    const inside = this.inside = first ? insideness(first.d, first.g.R) : 0;
-    this.stars.update(inside ? first.g : null, first?.rel.map((x) => -x), { px, dpr: this.dpr, dt, fade: inside, light: this.light });
+    if (ship.trip) censusOf(ship.trip.g.g ?? ship.trip.g).prepare(4); else if (first && first.d < first.g.R * Math.max(3, reachOf(first.g))) censusOf(first.g).prepare(2.5); // adianta o mapa da galáxia de destino
+    const inside = this.inside = first ? insideness(first.d, first.g.R) : 0, outer = this.outer = first ? haloness(first.d, first.g) : 0, among = inside > 0 || outer > 0; // no disco, ou entre as estrelas do halo
+    this.stars.update(among ? first.g : null, first?.rel.map((x) => -x), { px, dpr: this.dpr, dt, fade: inside, light: this.light, outer, clouds: this.nebulae.near });
     const see = (s) => { const rel = ship.vectorTo(s); return { s, rel, d: Math.hypot(rel[0], rel[1], rel[2]) }; };
-    const wanted = new Set(inside ? this.stars.largest() : []); if (chosen?.star === true) wanted.add(chosen);
-    this.star = inside && this.stars.near.length ? this.nearestStar(see) : null;
+    const wanted = new Set(among ? this.stars.largest() : []); if (chosen?.star === true) wanted.add(chosen);
+    this.star = among && this.stars.near.length ? this.nearestStar(see) : null;
     // Sistema estelar: o da estrela mais próxima, ou o do corpo escolhido quando a nave já está chegando nele
-    const target = ship.trip?.g?.body ? ship.trip.g : chosen?.body ? chosen : null, aim = target && see(target.star), host = this.host = inside ? (aim && !(this.star && this.star.d < aim.d) ? { ...aim, R: starRadius(aim.s) } : this.star) : null; if (host) wanted.add(host.s);
+    const target = ship.trip?.g?.body ? ship.trip.g : chosen?.body ? chosen : null, aim = target && see(target.star), host = this.host = among ? (aim && !(this.star && this.star.d < aim.d) ? { ...aim, R: starRadius(aim.s) } : this.star) : null; if (host) wanted.add(host.s);
     const size = (e) => e.s.s.R / e.d, bodies = [...wanted].map(see).sort((a, b) => size(b) - size(a)).slice(0, 2);
     const big = this.bodies.update(bodies, cam, { px, time }) / (this.h * this.dpr * 0.5);
     const worlds = this.planets.update(host, cam, { px, dpr: this.dpr, dt, time, light: this.light, ref: this.stars.mat.uniforms.uRef.value, selected: chosen?.body ? chosen : null, trip: !!ship.trip });

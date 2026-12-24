@@ -5,6 +5,7 @@ import { AU_PER_LY, MSUN_KG } from '../config.js';
 import { big, bigOf, dist, esc, money, num, sci } from '../core/format.js';
 import { NEBULA_TABS, liveNebula, nebulaHead } from './nebula-sheet.js';
 import { BODY_TABS, bodyHead, systemTab } from './planet-sheet.js';
+import { haloCount } from '../stellar/census.js';
 import { systemOf } from '../planet/system.js';
 import { STAR_TABS, liveStar, starHead } from './star-sheet.js';
 
@@ -15,15 +16,15 @@ const M = 'M<sub>☉</sub>';
 export const rows = (d, list) => `<dl>${list.filter(Boolean).map(([k, v, key]) => `<div><dt>${k}</dt><dd>${v}${d.est?.has(key) ? '<small>estimado</small>' : ''}</dd></div>`).join('')}</dl>`;
 
 const TABS = {
-  galaxy(d) {
-    const z = d.zMeasured ?? redshift(d.earthDistance);
+  galaxy(d, g) {
+    const halo = haloCount(g), z = d.zMeasured ?? redshift(d.earthDistance);
     return (d.note ? `<p class="note">${esc(d.note)}</p>` : '') + rows(d, [
       ['Classe de Hubble', esc(d.hubble)], ['Tipo', esc(d.family)], d.con && ['Constelação', esc(d.con)], d.alias && ['Outros nomes', esc(d.alias)],
       ['Distância até a Terra', dist(d.earthDistance)], ['A luz que vemos partiu há', bigOf(lightTravel(d.earthDistance), 'anos')],
       ['Desvio para o vermelho', d.earthDistance > 4.4e10 ? 'no horizonte observável' : `z = ${num(z, z < 0.1 ? 5 : 3)}`],
       ['Diâmetro', dist(d.diameter), 'diameter'], d.half && ['Raio de meia-luz', dist(d.half)], ['Idade', bigOf(d.age * 1e9, 'anos'), 'age'],
       ['Massa total', bigOf(d.total, M), 'total'], ['Halo de matéria escura', bigOf(d.halo, M), 'halo'], ['Massa em estrelas', bigOf(d.stars, M), 'stars'],
-      ['Gás interestelar', d.gas ? bigOf(d.gas, M) : 'não detectado', 'gas'], d.dust && ['Poeira', bigOf(d.dust, M), 'dust'], ['Estrelas', num(d.starCount, 0), 'starCount'],
+      ['Gás interestelar', d.gas ? bigOf(d.gas, M) : 'não detectado', 'gas'], d.dust && ['Poeira', bigOf(d.dust, M), 'dust'], ['Estrelas', num(d.starCount, 0), 'starCount'], halo > 0 && ['Estrelas do halo, além dessas', num(halo, 0)],
       ['Formação estelar', d.sfr ? `${num(d.sfr, d.sfr < 0.01 ? 4 : 2)} ${M}/ano` : 'encerrada', 'sfr'], ['Metalicidade', `${num(d.z, d.z < 0.1 ? 4 : 2)} × solar`, 'z'],
       !d.hideLight && ['Luminosidade', bigOf(d.lum, 'L<sub>☉</sub>'), 'lum'], !d.hideLight && ['Magnitude absoluta', num(d.absMag, 2), 'lum'], !d.hideLight && ['Magnitude aparente daqui', '<span data-live="mag"></span>'],
       ['Índice de cor B−V', num(d.bv, 2), 'bv'], [d.dispersion ? 'Dispersão de velocidades' : 'Velocidade de rotação', `${num(d.velocity, 1)} km/s`, 'velocity'],
@@ -75,7 +76,7 @@ export class Dossier {
   body() {
     const { star, neb, body } = this.g, tab = body ? this.bodyTab : neb ? this.nebTab : star ? this.starTab : this.tab;
     for (const b of this.el.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === tab);
-    $('#d-body').innerHTML = body ? BODY_TABS[tab](this.g) : star && tab === 'system' ? systemTab(this.g) : neb ? NEBULA_TABS[tab](this.g) : star ? STAR_TABS[tab](this.g) : TABS[tab](describe(this.g)); $('#d-body').scrollTop = 0; this.paint = [...$('#d-body').querySelectorAll('[data-thumb]')];
+    $('#d-body').innerHTML = body ? BODY_TABS[tab](this.g) : star && tab === 'system' ? systemTab(this.g) : neb ? NEBULA_TABS[tab](this.g) : star ? STAR_TABS[tab](this.g) : TABS[tab](describe(this.g), this.g); $('#d-body').scrollTop = 0; this.paint = [...$('#d-body').querySelectorAll('[data-thumb]')];
   }
   foot() {
     const d = describe(this.g), deed = this.game.deed(this.g.id), short = d.price - this.game.balance;

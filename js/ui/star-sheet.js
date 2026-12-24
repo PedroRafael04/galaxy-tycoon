@@ -1,6 +1,7 @@
 // Ficha técnica de uma estrela, em três abas: dados físicos, composição e vida.
 import { big, bigOf, dist, esc, num, sci } from '../core/format.js';
 import { describe } from '../universe/galaxy.js';
+import { describeNebula } from '../nebula/describe.js';
 import { describeStar, starMag } from '../stellar/star.js';
 
 const M = 'M<sub>☉</sub>', R = 'R<sub>☉</sub>', L = 'L<sub>☉</sub>';
@@ -14,7 +15,12 @@ const css = (c) => `rgb(${c.map((x) => Math.round(255 * Math.min(1, x) ** 0.55))
 const pct = (x) => (x >= 0.9995 ? '99,99%' : x >= 0.01 ? `${num(x * 100, 1)}%` : `${num(x * 100, x > 1e-4 ? 3 : 5)}%`);
 
 export const liveStar = (s, ly) => starMag(describeStar(s), ly);
-export function starHead(s) { const d = describeStar(s); return { name: d.name, kind: d.title, code: `${d.real ? `Estrela real${s.con ? `, constelação: ${s.con}` : ''}, nº` : 'Nº'} ${num(s.number, 0)} de ${num(describe(s.g).starCount, 0)}, ${describe(s.g).name}` }; }
+export function starHead(s) { const d = describeStar(s); return { name: d.name, kind: d.title, code: `${d.real ? `Estrela real${s.con ? `, constelação: ${s.con}` : ''}, nº` : 'Nº'} ${num(s.number, 0)} de ${num(describe(s.g).starCount, 0)}, ${describe(s.g).name}`, ...where(s) }; }
+/** Estrelas do halo e dos aglomerados têm numeração própria, fora do total do disco. */
+function where(s) {
+  if (s.region === 'halo') return { code: `Estrela do halo, ${describe(s.g).name}` };
+  return s.nest ? { code: `${{ hii: 'Nasceu em', refl: 'Nasceu em', dark: 'Nasce em', wind: s.number % 512 === 1 ? 'Sopra a' : 'Vizinha de', pn: 'Centro de', snr: 'Restou da explosão de' }[s.nest.type]} ${describeNebula(s.nest).name}, ${describe(s.g).name}` } : {};
+}
 
 const mix = (title, list) => `<h3>${title}</h3><ul>${list.map(([n, x]) => `<li><span>${n}</span><span>${pct(x)}</span><i style="width:${Math.max(0.4, 100 * Math.sqrt(x)).toFixed(1)}%"></i></li>`).join('')}</ul>`;
 export const STAR_TABS = {
