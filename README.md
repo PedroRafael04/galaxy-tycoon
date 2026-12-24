@@ -67,6 +67,15 @@ O jogo desenha por WebGL 2, ou seja, pela placa de vídeo. CUDA não é acessív
 - **Medidor:** a tecla `M` mostra quadros por segundo, pior quadro, tempo da placa e do processador e resolução.
 - **Módulo novo:** acrescente-o à lista de `modulepreload` do `index.html`; `npm test` acusa se faltar.
 
+## Desvio para o vermelho
+
+`js/universe/reddening.js` tinge a luz das galáxias conforme a distância até a **nave**: vermelho, laranja, amarelo e, na chegada, a cor real.
+
+- **Física:** o desvio z vem da mesma cosmologia da ficha, e o azul e o verde caem como na lei de Wien.
+- **Licença poética:** `stretch` realça os desvios pequenos, para a cor mudar durante a viagem toda, e `MOST` limita o efeito para nada sumir do céu. A ficha mostra sempre o z verdadeiro, visto da Terra e daqui.
+- **Uma conta só:** a tabela do shader dos pontos (`REDDEN_GLSL`) é gerada das mesmas funções.
+- **Destino:** a galáxia selecionada ganha um brilho próprio enquanto é pequena demais para se ver (`Galaxies.light`).
+
 ## Alta velocidade
 
 `js/render/warp.js` transforma os pontos do céu (estrelas, galáxias e nebulosas) em riscos ao longo do movimento real da nave, abre o campo de visão e estica a imagem nas bordas. A intensidade depende de quantos vizinhos a nave cruza por segundo, não do valor da velocidade: por isso funciona entre estrelas e entre galáxias. Os riscos reaproveitam os shaders dos pontos; ao mudar um deles, mantenha as linhas de `gl_Position` e `gl_PointSize` no mesmo formato. Quem ativa "reduzir movimento" no sistema não vê o efeito.

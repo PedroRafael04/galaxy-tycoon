@@ -334,3 +334,12 @@ test('a página adianta o download de todos os módulos, e só dos que existem',
   const files = readdirSync('js', { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => `${f.parentPath ?? f.path}/${f.name}`.replace(/\\/g, '/')).sort();
   assert.deepEqual(list, files);
 });
+
+// ---- Desvio para o vermelho ----
+import { REDDEN_GLSL, lookFrom, shiftAt, tintAt } from '../js/universe/reddening.js';
+test('a luz avermelha com a distância, do amarelo ao vermelho, e volta à cor original de perto', () => {
+  assert.deepEqual(tintAt(3e6), [1, 1, 1]); let last = [1, 1], shift = 0;
+  for (let d = 4e6; d < 9e10; d *= 1.3) { const [r, g, b] = tintAt(d), now = [g / r, b / r]; assert.ok(shiftAt(d) >= shift && now[0] <= last[0] && now[1] <= last[1] && now[1] <= now[0], String(d)); assert.ok(r >= 0.95 && r < 2.6, `${d} ${r}`); last = now; shift = shiftAt(d); }
+  assert.deepEqual([2.5e6, 5e7, 3e8, 2e9, 7e9, 3e10].map(lookFrom), ['cor original', 'levemente amarelada', 'amarelada', 'alaranjada', 'laranja-avermelhada', 'vermelha']);
+  const list = /\((0\.0+,[^)]*)\)/.exec(REDDEN_GLSL)[1].split(',').map(Number); assert.equal(list.length, 32); assert.ok(Math.abs(list[23] - shiftAt(2 ** 32.5)) < 1e-4); assert.ok(2 ** (21 + 31 / 2) > 9e10);
+});
