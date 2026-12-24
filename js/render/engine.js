@@ -14,6 +14,7 @@ import { StarBodies, starRadius } from './star-body.js';
 import { Nebulae } from './nebulae.js';
 import { Planets } from './planets.js';
 import { GpuTimer, Governor, readGpu } from './gpu.js';
+import { Studio } from './studio.js';
 import { STRETCH, Warp } from './warp.js';
 
 export class Engine {
@@ -30,6 +31,7 @@ export class Engine {
     this.nucleus = new Nucleus(this.scene);
     this.bodies = new StarBodies(this.scene);
     this.planets = new Planets(this.renderer, this.scene);
+    this.studio = new Studio(this.renderer);
     this.light = 1; this.star = null; // luz: a exposição cai quando uma estrela enche a tela
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));

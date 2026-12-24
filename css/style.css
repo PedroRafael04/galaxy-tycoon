@@ -67,6 +67,7 @@ aside>header{display:flex;justify-content:space-between;gap:8px;padding:14px 6px
 .arc{position:relative;height:6px;margin:6px 0 4px;background:var(--line)}.arc i{position:absolute;inset:0 auto 0 0;background:var(--mint)}
 .swatch{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:7px;vertical-align:-1px}
 .tabs{display:grid;grid-auto-flow:column;margin-top:6px;border-bottom:1px solid var(--line)}.tabs button{border:0;border-radius:0;padding:0 6px;background:none;color:var(--dim)}.tabs [aria-selected=true]{color:var(--ink);box-shadow:inset 0 -3px var(--mint)}
+#d-body .photo{display:block;width:calc(100% + 32px);aspect-ratio:16/9;margin:-8px -16px 8px;object-fit:contain;background:#000}@media(max-height:760px){#d-body .photo{aspect-ratio:21/9}}
 #d-body{flex:1;overflow-y:auto;padding:8px 16px;overscroll-behavior:contain}
 .zone{position:relative;margin:14px 0 6px}.zone i{display:block;height:8px;border-radius:4px}.zone b{position:absolute;top:-4px;width:4px;height:16px;margin-left:-2px;border-radius:2px;background:#fff;box-shadow:0 0 0 2px #0a1a14}.zone small{display:flex;justify-content:space-between;margin-top:5px;color:var(--dim)}
 dl div{display:flex;justify-content:space-between;gap:14px;padding:6px 0;border-bottom:1px solid #1b3a2e}dt{color:var(--dim)}dd{margin:0;text-align:right}

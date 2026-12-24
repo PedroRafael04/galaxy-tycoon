@@ -122,8 +122,7 @@ export class Drawer {
       <em>${money(price)}${mode !== 'catalog' && game.deed(g.id) ? ' (sua)' : ''}</em></span></button>
       <button class="go" data-id="${g.id}" data-act="visit">Viajar</button></li>`;
     }).join('') || `<li class="none">${mode === 'catalog' && !total ? 'Abra a Bússola Cósmica, escolha uma galáxia e assine seu primeiro contrato.' : here ? 'Nenhuma galáxia próxima corresponde à busca. Troque o filtro ou voe até outra região.' : mode === 'compass' ? 'Nenhuma galáxia real ou próxima com esse nome. Tente o número de catálogo, como M31 ou NGC 1300.' : 'Nada corresponde a este filtro. Troque o filtro ou voe até outra região.'}</li>`;
-    this.queue.clear(); this.watch.disconnect();
-    for (const c of $('#w-list').querySelectorAll('[data-thumb]')) this.watch.observe(c);
+    this.frames();
   }
 
   renderStars() {
@@ -137,7 +136,7 @@ export class Drawer {
     $('#w-list').innerHTML = list.map(({ g, d, ly, name, group: own, exact }) => `${sort === 'sgroup' && !q && own !== group ? `<li class="group">${STAR_GROUPS[group = own]}</li>` : ''}<li><button class="card" data-id="${g.id}" data-act="select"><canvas width="96" height="96" data-thumb="${g.id}"></canvas>
       <span><b>${esc(name)}</b><small>${esc(d.title)} ${esc(d.cls)}</small><small>a ${dist(ly)}</small><em>${exact ? `nº ${num(g.number, 0)} de ${num(total, 0)}` : g.uf ? `Bandeira: ${esc(g.uf)}` : g.con ? esc(g.con) : ''}</em></span></button>
       <button class="go" data-id="${g.id}" data-act="visit">Viajar</button></li>`).join('') || '<li class="none">Nenhuma estrela real com esse nome no banco. Tente outro nome, a constelação ou um número de catálogo, como HD 48915. Códigos de estrelas geradas valem só na galáxia delas.</li>';
-    this.queue.clear(); this.watch.disconnect(); for (const c of $('#w-list').querySelectorAll('[data-thumb]')) this.watch.observe(c);
+    this.frames();
   }
 
   renderNebulae() {
@@ -152,7 +151,7 @@ export class Drawer {
     $('#w-list').innerHTML = list.map(({ g, d, ly, name, group: own }) => `${sort === 'ngroup' && !q && !here && own !== group ? `<li class="group">${GROUPS_NEB[group = own]}</li>` : ''}<li><button class="card" data-id="${g.id}" data-act="select"><canvas width="96" height="96" data-thumb="${g.id}"></canvas>
       <span><b>${esc(name)}</b><small>${esc(d.kind)}${d.sn ? `, tipo ${esc(d.sn)}` : ''}</small><small>a ${dist(ly)}</small><em>${dist(d.diameter)} de diâmetro</em></span></button>
       <button class="go" data-id="${g.id}" data-act="visit">Viajar</button></li>`).join('') || `<li class="none">${this.waiting ? 'Mapeando as nebulosas desta galáxia…' : here && !q ? 'Nenhuma deste tipo nesta galáxia.' : 'Nenhuma nebulosa com esse nome. Tente o apelido, o número de catálogo, como M42 ou NGC 7293, ou o código de uma nebulosa desta galáxia.'}</li>`;
-    this.queue.clear(); this.watch.disconnect(); for (const x of $('#w-list').querySelectorAll('[data-thumb]')) this.watch.observe(x);
+    this.frames();
   }
 
   renderWorlds() {
@@ -164,8 +163,11 @@ export class Drawer {
     $('#w-list').innerHTML = list.slice(0, WORLD_CAP).map(({ g, d, ly, name, group: own }) => `${sort === 'wgroup' && !q && own !== group ? `<li class="group">${names[group = own]}</li>` : ''}<li><button class="card" data-id="${g.id}" data-act="select"><canvas width="96" height="96" data-thumb="${g.id}"></canvas>
       <span><b>${esc(name)}</b><small>${esc(d.title)}${g.parent ? ` de ${esc(g.parent.name)}` : ''}</small><small>a ${dist(ly)}</small><em>${num(g.km * 2, g.km < 5 ? 1 : 0)} km, ${num(g.T - 273.15, 0).replace('-', '−')} °C</em></span></button>
       <button class="go" data-id="${g.id}" data-act="visit">Viajar</button></li>`).join('') || `<li class="none">${local ? 'Chegue perto de uma estrela com planetas ou escolha outro filtro para ver os mundos reais.' : 'Nenhum mundo com esse nome no banco. Tente o nome da estrela, como TRAPPIST-1 ou Kepler-186.'}</li>`;
-    this.queue.clear(); this.watch.disconnect(); for (const x of $('#w-list').querySelectorAll('[data-thumb]')) this.watch.observe(x);
+    this.frames();
   }
+
+  /** Prepara as imagens da lista: as já feitas voltam na hora, e as outras esperam aparecer na tela. */
+  frames() { this.queue.clear(); this.watch.disconnect(); for (const c of $('#w-list').querySelectorAll('[data-thumb]')) if (!this.act.recall(c)) this.watch.observe(c); }
 
   /** Pinta uma miniatura por quadro para não travar a cena. */
   tick() {

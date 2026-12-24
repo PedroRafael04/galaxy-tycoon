@@ -61,9 +61,10 @@ export class Galaxies {
     return buf;
   }
 
-  create(g) {
+  /** @param size lado do mapa do disco, em pixels */
+  create(g, size = LO) {
     const v = describe(g).visual, d = describe(g), disc = v.kind !== 1;
-    const rt = disc ? this.target(LO) : null; if (rt) this.bake(g, rt);
+    const rt = disc ? this.target(size) : null; if (rt) this.bake(g, rt);
     const jet = v.jet ?? { len: 0, width: 1, gain: 0 }, lobe = v.lobe ?? { dist: 0, size: 1, gain: 0 }, wide = lobe.gain ? lobe.size * 2.6 : 0;
     const z = Math.max(disc ? v.height * 4 + Math.abs(v.warp) + v.puff : 1.35, v.bulgeSize * (disc ? 4 : 1), jet.len * 1.06, lobe.gain ? lobe.dist * 1.12 + wide : 0);
     const xy = Math.max(disc ? 1.02 : 1.35, disc ? v.bulgeSize * 4 : 0, wide, jet.len * 0.07 * jet.width);
@@ -72,7 +73,7 @@ export class Galaxies {
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       uniforms: {
         uCam: { value: new THREE.Vector3() }, uBox: { value: new THREE.Vector3(xy, xy, z) }, uRot: { value: new THREE.Matrix3() },
-        uMap: { value: rt?.texture ?? null }, uTex: { value: LO }, uH: { value: v.height }, uWarp: { value: v.warp }, uDisc: { value: disc ? 1 : 0 },
+        uMap: { value: rt?.texture ?? null }, uTex: { value: size }, uH: { value: v.height }, uWarp: { value: v.warp }, uDisc: { value: disc ? 1 : 0 },
         uBulge: { value: v.bulge }, uQ: { value: v.bulgeQ }, uIn: { value: 0 }, uDustIn: { value: Math.min(1, v.dust) * 5 }, uShell: { value: v.shells }, uPuff: { value: v.puff }, uFade: { value: 0 }, uGain: { value: 1 }, uTint: { value: new THREE.Vector3(1, 1, 1) },
         uJet: { value: jet.len }, uJetW: { value: jet.width }, uJetG: { value: jet.gain }, uJetOne: { value: jet.one ?? 1 }, uLobe: { value: new THREE.Vector3(lobe.dist, lobe.size, lobe.gain) },
         uBs: { value: v.bulgeSize }, uCusp: { value: v.cusp }, uPlum: { value: v.plummer ? 1 : 0 }, uGlare: { value: v.glare }, uGlareR: { value: 1 }, uPx: { value: 1 }, uSteps: { value: 12 }, uTime: { value: 0 },
@@ -83,7 +84,7 @@ export class Galaxies {
     const rot = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion(...g.quat)));
     mat.uniforms.uRot.value.copy(rot);
     this.scene.add(mesh);
-    return { g, rt, mesh, glare: v.glare, box: new THREE.Vector3(xy, xy, z), mat, rot, inv: rot.clone().transpose(), tex: LO, fade: 0 };
+    return { g, rt, mesh, glare: v.glare, box: new THREE.Vector3(xy, xy, z), mat, rot, inv: rot.clone().transpose(), tex: size, fade: 0 };
   }
 
   drop(id, e) { this.scene.remove(e.mesh); e.mat.dispose(); e.rt?.dispose(); this.live.delete(id); if (this.stars?.id === id) this.dropStars(); }

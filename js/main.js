@@ -8,7 +8,6 @@ import { galaxyById } from './universe/cells.js';
 import { describe } from './universe/galaxy.js';
 import { censusOf, starById } from './stellar/census.js';
 import { describeStar } from './stellar/star.js';
-import { starThumb } from './render/star-body.js';
 import { len } from './universe/position.js';
 import { bodyById, nameWith, systemOf } from './planet/system.js';
 import { systemCount } from './ui/planet-sheet.js';
@@ -55,7 +54,9 @@ function start() {
     dive(g) { act.select(g); if (describe(g).bh.none) return; ship.travel(g, 'hole'); closeSmall(); },
     close() { act.select(null); },
     contract(g) { contract.open(g); },
-    thumb(g, c) { if (!g) return; if (g.body) return engine.planets.thumbnail(g, c); if (g.neb) engine.nebulae.thumbnail(g, c); else if (g.star) starThumb(g, c); else engine.galaxies.thumbnail(g, c); },
+    /** Pinta o retrato de um objeto. Falso: ainda falta algo, chame de novo no próximo quadro. */
+    thumb(g, c) { const { studio, planets, nebulae, galaxies } = engine; return !g || studio.portrait(g.id, c, (x) => (g.body ? planets.thumbnail(g, x, studio) : g.neb ? nebulae.thumbnail(g, x, studio) : g.star ? studio.star(g, x) : studio.galaxy(g, x, galaxies))); },
+    recall: (c) => engine.studio.recall(c.dataset.thumb, c),
     distance: (g) => len(ship.vectorTo(g)),
     throttle: (x) => ship.setThrottle(x),
     opened() { if (tight()) act.select(null); },

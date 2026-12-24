@@ -3,6 +3,7 @@
 // Cada corpo tem um retângulo que cobre só a sua área na tela. A superfície é assada na placa de vídeo em mapas de 256 a 2048
 // pontos, em fatias ao longo de vários quadros, e o mapa cresce conforme a nave se aproxima.
 import * as THREE from 'three';
+import { aim, isPhoto } from './studio.js';
 import { makeRng, hash } from '../core/rng.js';
 import { starColor } from '../stellar/evolution.js';
 import { airOf, lookOf } from '../planet/looks.js';
@@ -95,7 +96,7 @@ export class Planets {
       j.rt ??= this.target(j.W); const H = j.W / 2, h = Math.min(H - j.y, Math.max(8, Math.round((j.W > 1500 ? 24 : 64) * this.quality * this.pace))); this.strip(j.rt, m, j.y, h, j.y + h >= H); j.y += h;
       if (j.y >= H) { best.rt.dispose(); best.rt = j.rt; best.W = j.W; best.job = null; } return;
     }
-    while (this.maps.size > 26) { const [k, e] = this.maps.entries().next().value; if (e.seen === this.tick) break; e.rt?.dispose(); e.job?.rt?.dispose(); this.maps.delete(k); }
+    while (this.maps.size > 26) { const [k, e] = this.maps.entries().next().value; if (e.seen === this.tick) break; e.rt?.dispose(); e.job?.rt?.dispose(); e.big?.rt.dispose(); this.maps.delete(k); }
   }
   ringOf(b) { let t = this.rings.get(b.id); if (!t) this.rings.set(b.id, t = ringTexture(b.rings)); return t; }
 
@@ -185,14 +186,20 @@ export class Planets {
   }
 
   /** Retrato do corpo em um <canvas>, iluminado de lado. @returns falso se um mapa real ainda está chegando */
-  thumbnail(b, canvas) {
-    const S = canvas.width, rock = visual(b).look.mode === 'rock', E = this.reachOf(b); let map = null; if (!rock) { const m = this.dressBake(b, 256); if (!m) return false; if (!this.maps.get(b.id)?.rt) { map = this.target(256); this.strip(map, m, 0, 128, true); this.maps.set(b.id, { W: 256, rt: map, job: null, seen: -1, want: 0 }); } }
-    const cam = this.eye ??= new THREE.PerspectiveCamera(30, 1, 0.1, 10), base = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion(...b.quat))), up = V3().set(0, 0, 1).applyMatrix3(base), face = V3().set(b.locked && b.kind === 'moon' ? 1 : 0.95, b.locked && b.kind === 'moon' ? 0.15 : 0.3, b.rings ? 0.42 : 0.2).normalize().applyMatrix3(base);
-    const D = Math.max(1.35, Math.min(b.rings?.alpha < 0.15 ? 1.4 : E, 5)) / Math.sin(13.5 * RAD), rel = face.clone().multiplyScalar(-D * b.R).toArray(); cam.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(V3(), V3().set(...rel), up)); cam.updateMatrixWorld(true);
+  thumbnail(b, canvas, studio) {
+    const H = canvas.height, big = isPhoto(canvas), aspect = canvas.width / H, rock = visual(b).look.mode === 'rock', E = this.reachOf(b); let done = true;
+    if (!rock) {
+      let e = this.maps.get(b.id); if (!e?.rt) { const m = this.dressBake(b, 256), rt = m && this.target(256); if (!m) return false; this.strip(rt, m, 0, 128, true); this.maps.set(b.id, e = Object.assign(e ?? { job: null, seen: -1, want: 0 }, { W: 256, rt })); }
+      if (big && e.W < 1024) { // a foto sai logo com o mapa pequeno e ganha nitidez em poucos quadros, sem travar a cena
+        const m = this.dressBake(b, 1024), g = e.big ??= { rt: this.target(1024), y: 0 }, h = Math.min(512 - g.y, 64 * this.pace); if (!m) return false; this.strip(g.rt, m, g.y, h, g.y + h >= 512); g.y += h;
+        if (g.y >= 512) { e.rt.dispose(); e.rt = g.rt; e.W = 1024; e.big = null; } else { done = false; if (canvas.dataset.early) return false; canvas.dataset.early = 1; }
+      }
+    }
+    const cam = this.eye ??= new THREE.PerspectiveCamera(30, 1, 0.1, 10), base = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion(...b.quat))), up = V3().set(0, 0, 1).applyMatrix3(base), face = V3().set(b.locked && b.kind === 'moon' ? 1 : 0.95, b.locked && b.kind === 'moon' ? 0.15 : 0.3, b.rings ? 0.42 : 0.2).normalize().applyMatrix3(base); cam.aspect = aspect;
+    const wide = b.rings?.alpha < 0.15 ? 1.4 : Math.min(E, 5), D = Math.max(big ? 1.2 : 1.35, big ? Math.max(wide * 0.5, wide * 1.06 / aspect) : wide) / Math.sin(13.5 * RAD), rel = face.clone().multiplyScalar(-D * b.R).toArray(); aim(cam, face, up);
     const right = V3().set(1, 0, 0).applyQuaternion(cam.quaternion), sun = face.clone().multiplyScalar(0.75).addScaledVector(right, -0.55).addScaledVector(V3().set(0, 1, 0).applyQuaternion(cam.quaternion), 0.35).toArray();
     const mesh = this.portrait ??= {}, m = (mesh[rock] ??= new THREE.Mesh(this.quad.geometry, rock ? this.makeRock() : this.makeBall())); m.frustumCulled = false; const keep = [this.camRot, this.camInv]; this.camRot = new THREE.Matrix3().setFromMatrix4(cam.matrixWorld); this.camInv = cam.quaternion.clone().invert();
-    this.draw(m, { b, rel, d: D * b.R }, cam, { color: V3().set(1.32, 1.32, 1.32) }, { px: S / 2 / Math.tan(15 * RAD), time: 0, sun }); [this.camRot, this.camInv] = keep; if (!m.visible) return true;
-    const rt = this.small ??= new THREE.WebGLRenderTarget(S, S, { type: THREE.FloatType, depthBuffer: false }), scene = this.stage ??= new THREE.Scene(), r = this.renderer, old = r.getRenderTarget(); scene.clear(); scene.add(m); r.setRenderTarget(rt); r.clear(); r.render(scene, cam); r.setRenderTarget(old); m.material.owner = null;
-    const px = new Float32Array(S * S * 4), img = new ImageData(S, S); r.readRenderTargetPixels(rt, 0, 0, S, S, px); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = ((S - 1 - y) * S + x) * 4, o = (y * S + x) * 4; for (let k = 0; k < 3; k++) img.data[o + k] = 255 * (1 - Math.exp(-px[i + k] * 1.55)) ** 0.48; img.data[o + 3] = 255; } canvas.getContext('2d').putImageData(img, 0, 0); return true;
+    const seen = this.draw(m, { b, rel, d: D * b.R }, cam, { color: V3().set(1.32, 1.32, 1.32) }, { px: H / 2 / Math.tan(15 * RAD), time: 0, sun }); [this.camRot, this.camInv] = keep; if (!seen) return done;
+    const scene = this.stage ??= new THREE.Scene(); scene.clear(); scene.add(m); studio.shoot(scene, cam, canvas, (x) => (1 - Math.exp(-x * 1.55)) ** 0.48, big ? b.seed : null); m.material.owner = null; return done;
   }
 }

@@ -51,6 +51,10 @@ const TABS = {
   },
 };
 
+/** Foto do objeto no alto da primeira aba, feita com os mesmos shaders do voo. */
+const photo = (g) => { const k = Math.min(2, Math.max(1, devicePixelRatio || 1)); return `<canvas class="photo" width="${Math.round(368 * k)}" height="${Math.round(207 * k)}" data-thumb="${g.id}" role="img" aria-label="Foto do objeto"></canvas>`; };
+const FRONT = ['galaxy', 'star', 'neb', 'body'];
+
 export class Dossier {
   constructor(game, act) {
     this.game = game; this.act = act; this.tab = 'galaxy'; this.starTab = 'star'; this.nebTab = 'neb'; this.bodyTab = 'body'; this.g = null; this.paint = []; this.el = $('#dossier');
@@ -77,7 +81,7 @@ export class Dossier {
   body() {
     const { star, neb, body } = this.g, tab = body ? this.bodyTab : neb ? this.nebTab : star ? this.starTab : this.tab;
     for (const b of this.el.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === tab);
-    $('#d-body').innerHTML = body ? BODY_TABS[tab](this.g) : star && tab === 'system' ? systemTab(this.g) : neb ? NEBULA_TABS[tab](this.g) : star ? STAR_TABS[tab](this.g) : TABS[tab](describe(this.g), this.g); $('#d-body').scrollTop = 0; this.paint = [...$('#d-body').querySelectorAll('[data-thumb]')];
+    $('#d-body').innerHTML = (FRONT.includes(tab) ? photo(this.g) : '') + (body ? BODY_TABS[tab](this.g) : star && tab === 'system' ? systemTab(this.g) : neb ? NEBULA_TABS[tab](this.g) : star ? STAR_TABS[tab](this.g) : TABS[tab](describe(this.g), this.g)); $('#d-body').scrollTop = 0; this.paint = [...$('#d-body').querySelectorAll('[data-thumb]')].filter((c) => !this.act.recall(c));
   }
   foot() {
     const d = describe(this.g), deed = this.game.deed(this.g.id), short = d.price - this.game.balance;

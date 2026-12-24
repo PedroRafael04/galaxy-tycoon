@@ -1,6 +1,7 @@
 // Desenha as nebulosas da galáxia onde a nave está: todas como pontos, e as maiores no céu como volumes de gás.
 // Os volumes são calculados em resolução reduzida, porque gás é difuso, e somados à cena logo depois das estrelas.
 import * as THREE from 'three';
+import { aim, isPhoto } from './studio.js';
 import { catalogOf, lookOf } from '../nebula/catalog.js';
 import { REDDEN, dustOf, opticalDepth } from '../nebula/dust.js';
 import { MAP, paintShape } from '../nebula/visual.js';
@@ -115,15 +116,13 @@ export class Nebulae {
     return best < 0 ? null : c.at(best);
   }
 
-  /** Miniatura em um <canvas>, vista da Terra quando a nebulosa é real. */
-  thumbnail(n, canvas) {
-    const S = canvas.width, rt = this.small ??= new THREE.WebGLRenderTarget(S, S, { type: THREE.FloatType, depthBuffer: false }), cam = this.eyeCam ??= new THREE.PerspectiveCamera(40, 1, 0.1, 10), e = this.create(n), U = e.mesh.material.uniforms;
-    U.uRot.value.identity(); const dir = new THREE.Vector3(0, 0, 1), up = new THREE.Vector3(0, 1, 0); if (n.view) { dir.set(...n.view.dir).applyMatrix3(e.inv); up.set(...n.view.up).applyMatrix3(e.inv); }
-    cam.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(dir, new THREE.Vector3(), up)); cam.updateMatrixWorld(true);
-    U.uCam.value.copy(dir).multiplyScalar(2.7); U.uPx.value = S * 1.37; U.uSteps.value = 40; U.uFade.value = 1; U.uGain.value *= 1.25;
-    const kept = this.volumes; this.volumes = new THREE.Scene(); this.volumes.add(e.mesh); this.draw(rt, cam); this.volumes = kept; e.mesh.material.dispose();
-    const px = new Float32Array(S * S * 4), img = new ImageData(S, S); this.renderer.readRenderTargetPixels(rt, 0, 0, S, S, px); const dark = n.type === 'dark';
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = ((S - 1 - y) * S + x) * 4, o = (y * S + x) * 4; for (let k = 0; k < 3; k++) img.data[o + k] = dark ? [120, 105, 90][k] * (1 - px[i + 3]) * (((x * 7919 + y * 104729 + ((x * y) % 97) * 131) % 211) < 9 ? 1.7 : 0.45) : 255 * (1 - Math.exp(-px[i + k] * 1.5)) ** 0.8; img.data[o + 3] = 255; }
-    canvas.getContext('2d').putImageData(img, 0, 0);
+  /** Retrato em um <canvas>, vista da Terra quando a nebulosa é real. */
+  thumbnail(n, canvas, studio) {
+    const W = canvas.width, H = canvas.height, big = isPhoto(canvas), cam = this.eyeCam ??= new THREE.PerspectiveCamera(40, 1, 0.1, 10), e = this.create(n), U = e.mesh.material.uniforms; cam.aspect = W / H;
+    const dir = new THREE.Vector3(0, 0, 1), up = new THREE.Vector3(0, 1, 0); U.uRot.value.identity(); if (n.view) { dir.set(...n.view.dir).applyMatrix3(e.inv); up.set(...n.view.up).applyMatrix3(e.inv); } aim(cam, dir, up);
+    U.uCam.value.copy(dir).multiplyScalar(2.7); U.uPx.value = H * 1.37; U.uSteps.value = big ? 64 : 40; U.uFade.value = 1; U.uGain.value *= 1.25;
+    const room = this.room ??= new THREE.Scene(); room.clear(); room.add(e.mesh); studio.shoot(room, cam, canvas, (x) => (1 - Math.exp(-x * 1.5)) ** 0.8, big || n.type === 'dark' ? n.seed ?? 7 : null); room.clear(); e.mesh.material.dispose();
+    if (n.type !== 'dark') return; // escura: só se vê pelo que esconde, então o fundo ganha um brilho leve
+    const ctx = canvas.getContext('2d'), img = ctx.getImageData(0, 0, W, H), d = img.data, px = studio.last; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const o = (y * W + x) * 4, free = 1 - Math.min(1, px[((H - 1 - y) * W + x) * 4 + 3]); for (let k = 0; k < 3; k++) d[o + k] += [54, 47, 41][k] * free; } ctx.putImageData(img, 0, 0);
   }
 }

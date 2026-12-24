@@ -29,7 +29,7 @@ function style(st) {
   return o;
 }
 
-class Body {
+export class Body {
   constructor(scene, order) {
     this.mat = new THREE.ShaderMaterial({ vertexShader: bodyVert, fragmentShader: bodyFrag, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       uniforms: { uCamRot: val(new THREE.Matrix3()), uTan: val(new THREE.Vector2()), uCam: val(new THREE.Vector3()), uCol: val(new THREE.Vector3()), uCool: val(new THREE.Vector3()),
