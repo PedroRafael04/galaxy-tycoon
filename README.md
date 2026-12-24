@@ -76,8 +76,17 @@ O jogo desenha por WebGL 2, ou seja, pela placa de vídeo. CUDA não é acessív
 O número de estrelas declarado na ficha é exato: a Via Láctea tem 200.000.000.000 e cada uma tem número, lugar e ficha próprios. Como nenhum computador guarda ou desenha tudo isso, o censo (`js/stellar/census.js`) funciona por demanda:
 
 1. A galáxia é uma caixa com N estrelas. A caixa mostra as suas 24 mais brilhantes e reparte as demais entre oito caixas menores, na proporção da densidade de braços, disco e bojo. A soma nunca muda, e o sorteio é sempre o mesmo.
-2. A nave abre primeiro as caixas que podem conter as estrelas mais brilhantes vistas dali, até cerca de 42 mil pontos na tela. Galáxias pequenas, como Segue 1 (1.562 estrelas), aparecem inteiras.
+2. A nave abre primeiro as caixas que podem conter as estrelas mais brilhantes vistas dali, examinando até 68 mil estrelas. Galáxias pequenas, como Segue 1 (1.562 estrelas), aparecem inteiras.
 3. O identificador é `galáxia*número`, e `byNumber(n)` encontra qualquer estrela descendo a árvore. `npm test` confere a conservação da soma e enumera Segue 1 por completo.
+
+4. **Corte por brilho** (`js/render/stars.js`): cada estrela aparece conforme o próprio brilho visto da nave, comparado ao menor brilho que o censo garante ali (`faint`). Sem esse corte, as caixas abertas aparecem como cubos de estrelas em volta da nave.
+
+**Populações.** Disco jovem, disco velho e bojo somam o total da ficha. Depois do último número, para não mudar nenhuma estrela existente, vêm:
+
+- **Halo** (`haloCount`): 1% a mais nas espirais, com estrelas antigas e pobres em metais, até cerca de 5 raios da galáxia. A designação leva `H/`, e elas aparecem mesmo com a nave fora do disco (`haloness`).
+- **Aglomerados das nebulosas** (`js/stellar/nursery.js`): até 440 estrelas nascidas com cada nebulosa, a anã branca de uma planetária, a Wolf-Rayet de uma bolha. As que acendem o gás no desenho são estrelas reais do censo. A designação leva `N/`, e cada nebulosa reserva 512 números.
+
+Elípticas são sorteadas em um cubo, que `round` (`density.js`) transforma em elipsoide de borda rala.
 
 Massa e idade seguem a função de massa de Kroupa. `evolution.js` transforma as duas em fase, luminosidade, raio e temperatura com receitas aproximadas. Buracos negros estelares não entram na conta e estrelas duplas são tratadas como estrelas separadas.
 

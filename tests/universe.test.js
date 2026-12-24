@@ -47,7 +47,7 @@ test('formatação de valores', () => {
 // ---- Atlas de objetos reais ----
 import { ATLAS, COMPASS } from '../js/universe/atlas.js';
 import { getCell } from '../js/universe/cells.js';
-import { frame, sky } from '../js/universe/sky.js';
+import { frame, sky, turn } from '../js/universe/sky.js';
 
 const real = (id) => galaxyById('@' + id);
 test('o Atlas é fixo: ids únicos, valores finitos e objetos presentes no mapa', () => {
@@ -85,7 +85,7 @@ test('redefinir progresso zera saldo e propriedades, preservando nome e posiçã
 });
 
 // ---- Estrelas ----
-import { Census, starById, censusOf } from '../js/stellar/census.js';
+import { Census, starById, censusOf, haloCount, reachOf } from '../js/stellar/census.js';
 import { starCompass, realStars } from '../js/stellar/famous.js';
 import { describeStar, starMag } from '../js/stellar/star.js';
 import { evolve } from '../js/stellar/evolution.js';
@@ -112,8 +112,30 @@ test('cada número leva sempre à mesma estrela', () => {
       assert.equal(s.number, n); assert.equal(starById(s.id, galaxyById).id, s.id);
       assert.ok(len(s.rel) < g.R * 2.5);
     }
-    assert.equal(a.byNumber(N + 1), null); assert.equal(a.byNumber(0), null);
+    assert.equal(a.byNumber(N + haloCount(g) + 1e12), null); assert.equal(a.byNumber(0), null);
   }
+});
+test('o halo tem estrelas antigas e distantes, sem mexer nas do disco', () => {
+  for (const id of ['0.0.0.0.0', '@m31', '@m104']) {
+    const g = galaxyById(id), c = new Census(g), H = haloCount(g); assert.ok(H > 1e9 && H < c.total * 0.02); let far = 0, above = 0; const z = turn(g.quat, [0, 0, 1]);
+    for (let i = 0; i < 300; i++) { const s = c.byNumber(c.total + 1 + Math.floor((H - 1) * i / 299)), r = len(s.rel); assert.equal(s.region, 'halo'); assert.ok(s.feh < 0.4 && s.age > 5 && r < g.R * reachOf(g)); if (r > g.R * 1.3) far++; if (Math.abs(s.rel[0] * z[0] + s.rel[1] * z[1] + s.rel[2] * z[2]) > g.R * 0.2) above++; }
+    assert.ok(far > 40 && above > 100, `${id}: ${far} ${above}`);
+    const s = c.byNumber(c.total + 12345), { name } = describeStar(s); assert.match(name, /^[A-Z]{2,3} H\//); assert.equal(c.byCode(name), s); assert.equal(starById(s.id, galaxyById).id, s.id);
+  }
+  assert.equal(haloCount(galaxyById('@m87')), 0); assert.equal(haloCount(galaxyById('@segue1')), 0);
+});
+test('o que se vê em volta da nave não tem forma de caixa', () => {
+  const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (const [id, at] of [['@m87', [0.5, 0.2, 0.1]], ['@m87', [0.9, 0.3, 0.2]], ['@ngc147', [0.4, 0.2, 0]]]) {
+    const g = galaxyById(id); if (!g) continue; const c = new Census(g); c.prepare(); const e = turn(g.quat, at.map((x) => x * g.R)), inv = [-g.quat[0], -g.quat[1], -g.quat[2], g.quat[3]], r = c.look(e, 68000, Infinity); let n = 0, m4 = 0;
+    for (const N of r.nodes) for (let i = 0; i < N.k; i++) { const p = N.stars.pos, v = turn(inv, [0, 1, 2].map((k) => p[i * 3 + k] - e[k])), d = len(v), w = smooth(0.16, 0.6, N.stars.look[i * 5 + 3] / d / d / (r.faint || 1e-30)); if (!w) continue; n += w; m4 += w * v.reduce((s, x) => s + (x / d) ** 4, 0); } // média de x⁴+y⁴+z⁴: 0,6 em uma esfera, menos nas quinas de um cubo
+    assert.ok(n > 3000, `${id}: ${n}`); assert.ok(Math.abs(m4 / n - 0.6) < 0.05, `${id}: ${m4 / n}`);
+  }
+});
+test('elípticas rareiam para fora em vez de acabar em uma parede', () => {
+  const c = new Census(galaxyById('@m87')); c.prepare(); const inv = [-c.quat[0], -c.quat[1], -c.quat[2], c.quat[3]], bins = new Array(12).fill(0);
+  for (let i = 0; i < 6000; i++) { const s = c.byNumber(1 + Math.floor((c.total - 1) * ((i * 0.618034) % 1))), v = turn(inv, s.rel); bins[Math.min(11, Math.floor(Math.hypot(v[0], v[1], v[2] / c.visual.bulgeQ) / c.R / 0.2))]++; }
+  const dens = bins.map((n, i) => n / ((i + 1) ** 3 - i ** 3)); for (let i = 2; i < 9; i++) assert.ok(dens[i] < dens[i - 1] * 1.05, dens.join(' ')); assert.ok(dens[8] < dens[2] * 0.02 && bins[5] > 0);
 });
 test('o modelo reproduz o Sol', () => {
   const s = evolve(1, 4.57); assert.ok(Math.abs(s.L - 1) < 0.05 && Math.abs(s.R - 1) < 0.05 && Math.abs(s.T - 5772) < 60);
@@ -219,6 +241,21 @@ test('as nebulosas não se amontoam: há espaço entre elas, regiões ricas e va
     let close = 0; for (let a = 0; a < 400; a++) { const i = kept[Math.floor(a * kept.length / 400)]; for (const j of kept) if (j !== i && Math.hypot(...[0, 1, 2].map((k) => c.pos[i * 3 + k] - c.pos[j * 3 + k])) < c.dat[i * 3] + c.dat[j * 3]) { close++; break; } }
     assert.ok(close < 8, `${id}: ${close}`);
   }
+});
+test('há estrelas e sistemas dentro das nebulosas, e a central existe de verdade', () => {
+  for (const id of ['0.0.0.0.0', '@m31', '@m51']) {
+    const g = galaxyById(id), c = censusOf(g), cat = catalogOf(g); cat.prepare(); let worlds = 0, checked = 0;
+    for (const type of ['hii', 'refl', 'dark', 'wind', 'pn']) {
+      const js = []; for (let j = cat.real.length; j < cat.size && js.length < 6; j += 13) if (cat.typeOf(j) === type && !cat.absent[j]) js.push(j);
+      for (const j of js) {
+        const n = cat.at(j), e = c.nest(j); assert.ok(e.k >= (type === 'pn' ? 1 : 6) && e.k <= 512, `${n.id}: ${e.k}`);
+        for (let i = 0; i < e.k; i += 7) { const s = c.star(e, i), d = len([0, 1, 2].map((k) => s.rel[k] - n.rel[k])); assert.ok(d <= n.R, n.id); assert.equal(starById(s.id, galaxyById), s); assert.equal(c.byCode(describeStar(s).name), s); assert.ok(Number.isFinite(s.s.L + s.s.R + s.s.T)); if (type !== 'pn') { checked++; if (systemOf(s).bodies.length) worlds++; } }
+        if (type === 'pn') assert.equal(c.star(e, 0).s.kind, 'wd'); if (type === 'wind') assert.equal(c.star(e, 0).s.kind, 'wr');
+      }
+    }
+    assert.ok(worlds > checked * 0.3, `${id}: ${worlds} de ${checked}`);
+  }
+  const g = galaxyById('0.0.0.0.0'), m42 = nebulaById('0.0.0.0.0~m42', galaxyById); assert.ok(censusOf(g).nestOf(m42).k >= 40);
 });
 test('nebulosas vizinhas são variadas em tipo, forma e cor', async () => {
   const { lookOf } = await import('../js/nebula/catalog.js');
