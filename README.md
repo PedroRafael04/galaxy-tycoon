@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Versão 0.15.0" src="https://img.shields.io/badge/vers%C3%A3o-0.15.0-a9e5c0?labelColor=0a1a14">
+  <img alt="Versão 0.16.0" src="https://img.shields.io/badge/vers%C3%A3o-0.16.0-a9e5c0?labelColor=0a1a14">
   <img alt="Three.js 0.170" src="https://img.shields.io/badge/three.js-0.170-a9e5c0?labelColor=0a1a14">
   <img alt="WebGL 2" src="https://img.shields.io/badge/WebGL-2-a9e5c0?labelColor=0a1a14">
   <img alt="Sem etapa de build" src="https://img.shields.io/badge/build-nenhum-a9e5c0?labelColor=0a1a14">
@@ -20,6 +20,7 @@
   <a href="#galáxias">Galáxias</a> ·
   <a href="#buracos-negros">Buracos negros</a> ·
   <a href="#estrelas">Estrelas</a> ·
+  <a href="#estrelas-duplas">Estrelas duplas</a> ·
   <a href="#pulsares-e-magnetares">Pulsares</a> ·
   <a href="#nebulosas-e-supernovas">Nebulosas</a> ·
   <a href="#planetas-e-luas">Planetas e luas</a> ·
@@ -34,7 +35,9 @@ O universo tem 93 bilhões de anos-luz de diâmetro e cerca de 2 trilhões de ga
 | Banco de objetos reais | Quantidade |
 |---|---:|
 | Galáxias e quasares | 183 |
-| Estrelas, incluindo 33 estrelas de nêutrons | 994 |
+| Estrelas, incluindo 33 estrelas de nêutrons | 1.010 |
+| Buracos negros estelares | 12 |
+| Estrelas duplas, seis delas com planetas em volta das duas | 20 |
 | Nebulosas, restos de supernova e supernovas | 128 |
 | Corpos do Sistema Solar | 145 |
 | Exoplanetas, em 407 sistemas | 948 |
@@ -73,6 +76,20 @@ A maioria das galáxias grandes guarda um buraco negro no centro, e a nave pode 
 |:-:|:-:|:-:|
 | ![Buraco negro de M87](docs/img/buraco-negro-m87.jpg)<br>**M87**, com jatos | ![Buraco negro de TON 618](docs/img/buraco-negro-ton-618.jpg)<br>**TON 618** | ![Sagittarius A*](docs/img/sagittarius-a.jpg)<br>**Sagittarius A\***, o da Via Láctea |
 
+### Buracos negros estelares
+
+São os restos das estrelas mais massivas: cerca de 100 milhões só na Via Láctea, com 5 a 45 sóis em poucas dezenas de quilômetros. Não emitem luz, e só se percebem porque curvam a imagem do que está atrás. As estrelas, as nebulosas e a companheira que aparecem distorcidas são as mesmas que estão ali no céu.
+
+| | | |
+|:-:|:-:|:-:|
+| ![Gaia BH3](docs/img/gaia-bh3.jpg)<br>**Gaia BH3**, adormecido | ![Cygnus X-1](docs/img/cygnus-x1.jpg)<br>**Cygnus X-1**, alimentado por uma supergigante | ![GRS 1915+105](docs/img/grs-1915.jpg)<br>**GRS 1915+105**, um microquasar |
+
+Quando têm uma estrela por perto, podem roubar gás dela e ganhar um disco brilhante. Alguns poucos solitários guardam planetas, mundos sem sol que só têm o calor do próprio interior:
+
+![Gigante de gelo em volta de um buraco negro, iluminado só pela claridade da galáxia](docs/img/mundo-buraco-negro.jpg)
+
+A Bússola Cósmica lista os mais próximos no filtro "Perto: buracos negros".
+
 ## Estrelas
 
 De anãs vermelhas a hipergigantes, passando por Wolf-Rayet, cefeidas, estrelas de carbono e anãs brancas. Massa e idade definem a fase da vida, o tamanho, a cor, a superfície e o destino de cada uma.
@@ -83,6 +100,14 @@ De anãs vermelhas a hipergigantes, passando por Wolf-Rayet, cefeidas, estrelas 
 | ![Eta Carinae](docs/img/eta-carinae.jpg)<br>**Eta Carinae**, dentro da própria nebulosa | ![Proxima Centauri](docs/img/proxima-centauri.jpg)<br>**Proxima Centauri**, anã vermelha | ![Sirius B](docs/img/sirius-b.jpg)<br>**Sirius B**, anã branca |
 
 Vistas da Terra, as constelações têm o desenho certo: a menos de 25 anos-luz do Sol só existem estrelas reais, e nenhuma estrela inventada brilha a ponto de atrapalhar.
+
+## Estrelas duplas
+
+Quase uma em cada quatro estrelas tem companheira. As duas giram em torno do baricentro, o centro de massa em comum, e os planetas podem seguir três caminhos: orbitar só a estrela A, só a B ou, mais longe, as duas ao mesmo tempo. Cada planeta só nasce onde a órbita é estável.
+
+| Sistema gerado, com planetas em volta de A, de B e das duas | Kepler-16 b, o primeiro planeta confirmado com dois sóis |
+|:-:|:-:|
+| ![Sistema de estrela dupla visto de cima, com as órbitas](docs/img/tela-estrela-dupla.jpg) | ![Kepler-16 b com a ficha técnica aberta](docs/img/tela-kepler-16.jpg) |
 
 ## Pulsares e magnetares
 
@@ -147,7 +172,7 @@ As fichas são coesas. Tudo sai de uma cadeia só: a idade da estrela limita a d
 
 ### Sistemas estelares
 
-Nove em cada dez estrelas geradas da Via Láctea têm planetas, e cerca de um em cada quatro sistemas é enorme: chegam a 20 planetas, mais de cem luas e cinco cinturões.
+Nove em cada dez estrelas geradas da Via Láctea têm planetas, e mais de um em cada cinco sistemas é enorme: chegam a 20 planetas, mais de cem luas e cinco cinturões.
 
 | Sistema Solar | Sistema gerado, com 18 planetas e 133 luas |
 |:-:|:-:|
@@ -224,6 +249,7 @@ A cosmologia, a evolução das estrelas, os buracos negros e os sistemas planet�
 | Formas de nebulosas | medidas no [Digitized Sky Survey 2](https://archive.stsci.edu/dss/) | direitos reservados; o repositório não contém as imagens |
 | Mapas de Marte, de Júpiter e de suas luas | [NASA 3D Resources](https://github.com/nasa/NASA-3D-Resources) | sem direitos autorais |
 | Mapa da Terra | [three-globe](https://github.com/vasturiano/three-globe) | MIT |
+| Buracos negros e estrelas duplas | Gaia Collaboration (2024), El-Badry et al. (2023), Sahu et al. (2025), Miller-Jones et al. (2021) e outros, em `js/data/binaries.js` | dados publicados |
 | Mapa da Lua e motor gráfico | [Three.js](https://github.com/mrdoob/three.js) | MIT |
 
 Criado por [Pedro Rafael](https://github.com/PedroRafael04), com código escrito em parceria com o Claude, da Anthropic. Todas as imagens desta página são capturas do próprio jogo.

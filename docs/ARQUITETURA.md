@@ -74,11 +74,25 @@ O número de estrelas declarado na ficha é exato: a Via Láctea tem 200.000.000
 
 Elípticas são sorteadas em um cubo, que `round` (`density.js`) transforma em elipsoide de borda rala.
 
-Massa e idade seguem a função de massa de Kroupa. `evolution.js` transforma as duas em fase, luminosidade, raio e temperatura com receitas aproximadas. Buracos negros estelares não entram na conta e estrelas duplas são tratadas como estrelas separadas.
+Massa e idade seguem a função de massa de Kroupa. `evolution.js` transforma as duas em fase, luminosidade, raio e temperatura com receitas aproximadas. Buracos negros estelares e companheiras de estrelas duplas não entram na conta: veja a seção a seguir.
 
 ## Bússola Cósmica
 
 É a única busca do jogo. Na aba Galáxias, os filtros "Perto" mostram as até 700 galáxias em volta da nave (`act.around`) e se refazem quando ela muda de vizinhança, exceto com o cursor sobre a lista. A busca por nome vale para as reais e para essas vizinhas.
+
+## Estrelas duplas e buracos negros estelares
+
+Nada disto muda o número, o nome ou o lugar de uma estrela que já existia.
+
+- **Companheiras** (`js/stellar/binary.js`): `pairOf(estrela)` devolve o par ou `null`. O sorteio (`mate`) usa a semente da estrela e fica fora da conta da ficha da galáxia. A é a estrela do censo e a mais brilhante; B tem o id de A mais `:b`. O par guarda `d` (vetor de A até B) e `bary` (de A até o baricentro), em anos-luz.
+- **Sistemas enormes são de estrela única** (`scale`), para continuarem como eram.
+- **Anfitriões** (`hostsOf`, em `js/planet/system.js`): um par tem três, A, B e AB. Cada corpo guarda o seu em `b.h`, e o estado da estrela que o aquece em `b.sun`: use `b.sun`, e não `b.star.s`, em qualquer conta de luz ou de clima. As faixas de órbita estável são as de Holman e Wiegert (1999).
+- **Luz:** a temperatura soma a luz das duas estrelas, mas o desenho ilumina cada mundo só pela mais brilhante do seu anfitrião.
+- **Buracos negros:** cerca de um para cada 2 mil estrelas (`holeCount`), em uma árvore própria do censo (`holes`), com id `galáxia*x123` e designação `BHC X/…`. Como não brilham, são procurados por distância (`look(..., close)`), e não por brilho. A massa sai da estrela original e da metalicidade.
+- **Disco:** só existe quando a companheira transborda o lóbulo de Roche ou sopra um vento forte (`feeding`).
+- **Lente** (`js/render/hole.js`): um passe sobre a cena pronta segue cada raio pela métrica de Schwarzschild e lê a imagem no ponto do céu de onde ele veio. O que está fora da tela é espelhado. Objetos entre a nave e o buraco também são curvados, o que não se nota porque nada cabe ali.
+- **Planetas de buracos negros:** em 9% dos solitários. A claridade que os deixa visíveis no voo é licença poética, e a foto da ficha usa luz artificial.
+- **Reais:** `js/data/binaries.js` traz 12 buracos negros e 20 pares.
 
 ## Fotos e miniaturas
 
