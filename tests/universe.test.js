@@ -275,6 +275,7 @@ import { describeBody } from '../js/planet/describe.js';
 import { worldCompass } from '../js/planet/atlas.js';
 import { airOf, lookOf } from '../js/planet/looks.js';
 import { CLASSES } from '../js/planet/physics.js';
+import { contradictions } from './coherence.js';
 const starFor = (id) => starById(id, galaxyById), sound = (b) => {
   for (const [k, v] of Object.entries({ ...describeBody(b), T: b.T, R: b.R })) if (typeof v === 'number') assert.ok(!Number.isNaN(v), `${b.id} ${k}`);
   assert.ok(b.M > 0 && b.r > 0 && b.T > 0 && b.density > 0.02 && b.density < 130, `${b.id} ${b.density}`); assert.ok(b.cls in CLASSES, b.cls);
@@ -290,6 +291,20 @@ test('Sistema Solar: corpos únicos, ficha finita e lugares certos', () => {
 test('exoplanetas: todo sistema tem estrela, todo planeta tem ficha e id que leva a ele', () => {
   let n = 0; for (const e of EXOPLANETS) { const s = starFor(`0.0.0.0.0*${hostSlug(e)}`); assert.ok(s, e.n); const sys = systemOf(s); assert.equal(sys.bodies.length, e.p.length, e.n); assert.equal(sys.byId.size, e.p.length, e.n); for (const b of sys.bodies) { n++; sound(b); assert.equal(bodyById(b.id, starFor), b); } }
   assert.ok(n > 900); assert.equal(worldCompass().length, n + systemOf(starFor('0.0.0.0.0*sol')).bodies.length); assert.equal(systemOf(starFor('0.0.0.0.0*vega')).bodies.length, 0);
+});
+test('fichas coesas: nenhum mundo sorteado contradiz a própria estrela, a idade ou a luz que recebe', () => {
+  const kinds = new Set(), colors = new Set(), rings = new Set(); let n = 0, big = 0;
+  for (const id of ['0.0.0.0.0', '@m31', '@m87', '@lmc']) {
+    const c = censusOf(galaxyById(id)); for (let i = 1; i <= 700; i++) for (const k of [Math.floor(c.total * (i - 0.5) / 700), 1e6 + i * 99991]) { // a galáxia inteira e, à parte, as estrelas jovens
+      const s = c.byNumber(k); if (!s || s.real) continue;
+      for (const b of systemOf(s).bodies) { n++; assert.deepEqual(contradictions(b), [], `${b.id} ${b.cls} ${b.T.toFixed(0)} K, ${(b.age * 1000).toFixed(1)} Ma, luz ${b.light.toFixed(3)}`); kinds.add(b.cls); const o = lookOf(b); if (o.tone?.name) colors.add(o.tone.name); if (b.rings) rings.add(b.rings.kind); if (b.gas && b.M > 2 * 317.83) big++; }
+    }
+  }
+  assert.ok(n > 30000, String(n)); assert.ok(kinds.size >= 24, `${kinds.size} classes`); assert.ok(colors.size >= 40, `${colors.size} cores`); assert.ok(rings.has('super') && rings.has('thin') && rings.has('random')); assert.ok(big > 50, String(big));
+});
+test('coesão nos mundos reais: ninguém é mais velho que a estrela, e só há mar na zona habitável', () => {
+  const list = [starFor('0.0.0.0.0*sol'), ...EXOPLANETS.map((e) => starFor(`0.0.0.0.0*${hostSlug(e)}`))]; for (const s of list) for (const b of systemOf(s).bodies) assert.deepEqual(contradictions(b).filter((x) => /velho|velha|novo|mar |gelo perto|água na ficha/.test(x)), [], b.id);
+  const age = (k) => describeBody(systemOf(list[0]).byId.get(`0.0.0.0.0*sol/${k}`)).age; assert.equal(age('terra'), 4.54); assert.equal(age('terra-lua'), 4.51);
 });
 test('sistemas sorteados: repetíveis, variados e precisos longe da Terra', () => {
   for (const id of ['0.0.0.0.0', '@m31', '@m87']) {

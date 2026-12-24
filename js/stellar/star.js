@@ -2,6 +2,7 @@
 import { hash, makeRng } from '../core/rng.js';
 import { catalogOf, CATALOGS } from './names.js';
 import { EARTH, relative, len } from '../universe/position.js';
+import { habitable } from '../planet/physics.js';
 import { bolometric, lifeMS, lifeTotal, M_NS, M_WD, starColor, visible } from './evolution.js';
 
 const CLASSES = [['O', 52000, 31500], ['B', 31500, 10000], ['A', 10000, 7300], ['F', 7300, 5950], ['G', 5950, 5300], ['K', 5300, 3880], ['M', 3880, 2300]];
@@ -74,7 +75,7 @@ export function describeStar(st) {
     mass: m, radius: R, km: R * 695700, T, L, Mv, age: st.age, left, dead, feh: st.feh, bv: kind === 'ns' ? null : Math.max(-0.33, Math.min(5, T > 9500 ? -0.33 + 2900 / T : 7090 / (T + 0) - 0.57 + (T < 4000 ? (4000 - T) / 1800 : 0))),
     density: 1.41 * m / R ** 3, gravity: 27.94 * m / R ** 2, escape: esc, rotation, oblate, coreT: dead ? (kind === 'wd' ? 1.2e7 * (L / 1e-3) ** 0.285 : 1e8) : big ? (kind === 'rgb' ? 6e7 : 1.7e8) : kind === 'wr' ? 2.5e8 : 15.7e6 * m ** (m < 1 ? 0.5 : 0.3),
     peak, band: peak < 10 ? 'raios X' : peak < 121 ? 'ultravioleta extremo' : peak < 380 ? 'ultravioleta' : peak < 450 ? 'violeta' : peak < 495 ? 'azul' : peak < 570 ? 'verde' : peak < 590 ? 'amarelo' : peak < 620 ? 'laranja' : peak < 750 ? 'vermelho' : 'infravermelho',
-    zone: kind === 'ns' ? null : [Math.sqrt(L / 1.1), Math.sqrt(L / 0.53)], field: kind === 'ns' ? (magnetar ? rng.range(5e10, 2e11) : period < 0.02 ? rng.range(1e4, 8e4) : rng.range(5e7, 1e9)) : null, fuel: dead ? 'nenhuma' : big && kind !== 'rgb' ? 'hélio e hidrogênio em camadas' : kind === 'rgb' ? 'hidrogênio em camada' : m > 1.3 ? 'hidrogênio (ciclo CNO)' : 'hidrogênio (cadeia próton-próton)',
+    zone: kind === 'ns' ? null : [habitable(st.s).a.hot, habitable(st.s).a.cold], field: kind === 'ns' ? (magnetar ? rng.range(5e10, 2e11) : period < 0.02 ? rng.range(1e4, 8e4) : rng.range(5e7, 1e9)) : null, fuel: dead ? 'nenhuma' : big && kind !== 'rgb' ? 'hélio e hidrogênio em camadas' : kind === 'rgb' ? 'hidrogênio em camada' : m > 1.3 ? 'hidrogênio (ciclo CNO)' : 'hidrogênio (cadeia próton-próton)',
     fate, chem: chemistry(st, f), fromEarth: len(relative(st.pos, EARTH)), fromCore: len(st.rel), est, real: !!st.real, bol: bolometric(T), phase: kind === 'ms' ? f : null,
   };
   memo.set(st, d); return d;

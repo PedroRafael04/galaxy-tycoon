@@ -64,12 +64,12 @@ export class Ship {
     this.trip = { z0: this.zoom, z1: 1, g: s, view: 'star', from, to, l0: Math.log(d0), l1: Math.log(d1), q0: this.quat.clone(), up: axis.multiplyScalar(side), t: 0, time: Math.min(9, 2.6 + 0.5 * Math.abs(Math.log10(d0 / d1))) };
   }
 
-  /** Viagem automática até um planeta, lua ou asteroide: chega pelo lado iluminado, com um pouco de noite à vista. */
+  /** Viagem automática até um planeta, lua ou asteroide: chega pelo lado iluminado, com um pouco de noite à vista e, se houver anéis, acima da face que recebe luz. */
   travelBody(b) {
     this.reanchor(b.pos); this.vel.set(0, 0, 0);
     const d0 = Math.max(len(this.off), b.R * bodyStop(b)), from = V(this.off).normalize(), narrow = innerWidth < innerHeight ? 1.9 : 1; if (!from.lengthSq()) from.set(1, 0, 0);
     const sun = V(b.d).normalize().negate(), axis = V(b.pole), side = new THREE.Vector3().crossVectors(axis, sun); if (side.lengthSq() < 1e-3) side.set(1, 0, 0).cross(sun); side.normalize(); if (side.dot(from) < 0) side.negate();
-    const ring = b.rings && b.rings.out < 8 ? b.rings.out : 0, to = sun.multiplyScalar(0.72).addScaledVector(side, 0.66).addScaledVector(axis, ring ? 0.34 : 0.16).normalize(), d1 = b.R * narrow * (ring ? 1.3 + ring * 1.7 : 3.15);
+    const ring = b.rings && b.rings.out < 8 ? b.rings.out : 0, face = ring && axis.dot(sun) < 0 ? -1 : 1, to = sun.multiplyScalar(0.72).addScaledVector(side, 0.66).addScaledVector(axis, ring ? 0.42 * face : 0.16).normalize(), d1 = b.R * narrow * (ring ? 1.3 + ring * 1.7 : 3.15);
     this.focus = b.g;
     this.trip = { z0: this.zoom, z1: 1, g: b, view: 'body', from, to, l0: Math.log(d0), l1: Math.log(d1), q0: this.quat.clone(), up: axis, t: 0, time: Math.min(9, 2.4 + 0.45 * Math.abs(Math.log10(d0 / d1))) };
   }
