@@ -4,6 +4,8 @@
 // Tudo na ficha de um mundo sai de uma cadeia só, para nunca se contradizer:
 //   estrela → idade do corpo (sempre menor que a dela) → luz recebida → pode ter ar? pode ter mar? → pressão → temperatura → classe → vida.
 // Regras que os testes conferem em milhares de mundos: ver `weather`, `AGES` e `habitable`.
+import { hash, makeRng } from '../core/rng.js';
+
 export const AU_LY = 1 / 63241.1, KM_LY = 1 / 9.4607e12, EARTH_KM = 6371, EARTH_KG = 5.972e24, JUP = 317.83;
 export const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 
@@ -26,6 +28,13 @@ export const greenhouse = (P, k = 1) => (1 + 0.63 * k * P ** 0.62) ** 0.25;
 /** O inverso: pressão (bar) que leva um corpo de equilíbrio Te até a temperatura T. */
 export const pressureFor = (T, Te, k = 1) => (T <= Te ? 0 : (((T / Te) ** 4 - 1) / (0.63 * k)) ** (1 / 0.62));
 
+/** Pressão (bar) em que o gás carbônico congela (ou vira líquido, acima de 217 K). O que passa dela cai e deixa o ar. */
+export const co2Frost = (T) => (T > 304 ? 1e3 : T > 216.6 ? 5.18 * Math.exp(2000 * (1 / 216.6 - 1 / T)) : 10 ** (6.81228 - 1301.679 / (T - 3.494)));
+/** Pressão (bar) do vapor que a rocha derretida solta, conforme a temperatura no ponto mais quente (aproximação de Miguel et al., 2011). */
+export const rockVapor = (T) => 10 ** (T < 2500 ? -6 + 3.7 * clamp((T - 1500) / 1000, -0.3, 1) : -2.3 + 1.8 * clamp((T - 2500) / 700));
+/** Acima disto (K) a rocha comum derrete por inteiro, e a superfície é um oceano de magma. */
+export const MELT = 1350;
+
 // ---- Zona habitável ----
 // Limites de luz (Terra = 1) de Kopparapu et al. (2014), que mudam com a cor da estrela: Vênus recente, estufa descontrolada, estufa máxima, Marte antigo.
 const EDGES = { hot2: [1.776, 2.136e-4, 2.533e-8, -1.332e-11, -3.097e-15], hot: [1.107, 1.332e-4, 1.58e-8, -8.308e-12, -1.931e-15], cold: [0.356, 6.171e-5, 1.698e-9, -3.198e-12, -5.575e-16], cold2: [0.32, 5.547e-5, 1.526e-9, -2.874e-12, -5.011e-16] };
@@ -38,8 +47,12 @@ export function habitable({ kind, L, T }) {
 export const placeOf = (light, zone, loose = false) => (!zone ? (light > 1.1 ? 'hot' : light < 0.36 ? 'cold' : 'mild') : light > zone.S[loose ? 'hot2' : 'hot'] ? 'hot' : light < zone.S[loose ? 'cold2' : 'cold'] ? 'cold' : 'mild');
 
 // ---- Idade ----
-/** Idades (bilhões de anos) que um mundo sólido precisa ter para cada coisa. Antes de `air`, a estrela jovem e os impactos arrancam qualquer atmosfera. */
-export const AGES = { crust: 0.03, air: 0.6, sea: 1, microbes: 1.5, plants: 3.8 };
+/**
+ * Idades (bilhões de anos) que um mundo sólido precisa ter para cada coisa. Antes de `air`, a estrela jovem e os impactos arrancam a atmosfera.
+ * A exceção é o vapor primordial: água e gás carbônico que saem do magma em volume enorme. Perto da estrela o vapor não vira chuva, prende o calor
+ * e mantém o magma por até `magma` (Hamano et al., 2013); na zona habitável ele chove, e a crosta fecha em `crust`.
+ */
+export const AGES = { crust: 0.004, magma: 0.1, air: 0.6, sea: 1, microbes: 1.5, plants: 3.8 };
 /** Quanto tempo depois da estrela (bilhões de anos) um corpo se forma. */
 export function delay(b, rng) {
   if (b.kind === 'asteroid' || b.kind === 'comet' || b.kind === 'dwarf' || b.cls === 'captured') return rng.range(0.0008, 0.006); // sobras do disco: os mais velhos
@@ -47,7 +60,7 @@ export function delay(b, rng) {
   return b.bulk === 'ice' ? rng.range(0.004, 0.03) : rng.range(0.015, 0.11); // rochosos: dezenas de milhões de anos de colisões
 }
 /** Estágio de um mundo sólido, em palavras. */
-export const stageOf = (age, M) => (age < AGES.crust ? 'Recém-nascido' : age < AGES.air ? 'Jovem, sob bombardeio de asteroides' : age < AGES.sea ? 'Jovem, com o ar ainda se formando' : age < 4 ? 'Maduro' : age < 8 ? 'De meia-idade' : 'Antigo');
+export const stageOf = (age, M) => (age < 0.03 ? 'Recém-nascido' : age < AGES.air ? 'Jovem, sob bombardeio de asteroides' : age < AGES.sea ? 'Jovem, com o ar ainda se formando' : age < 4 ? 'Maduro' : age < 8 ? 'De meia-idade' : 'Antigo');
 /** Temperatura (K) que o calor interno sozinho manteria. */
 export const innerHeat = (M, age, gas) => (gas ? (M > 45 ? 97 * (M / JUP) ** 0.5 : 45 * (M / 17) ** 0.35) * (4.5 / Math.max(0.05, age)) ** 0.28 : M > 1e-4 ? 32 * M ** 0.2 : 3);
 const mixT = (a, b) => (a ** 4 + b ** 4 + 57) ** 0.25; // 57 = 2,7 K à quarta: nada fica mais frio que o fundo do universo
@@ -59,10 +72,10 @@ export const flattening = (hours, density) => Math.min(0.2, 8.717 / (hours * hou
 const GAS = new Set(['ammonia', 'water', 'clear', 'alkali', 'silicate', 'icegiant', 'neptunian', 'subneptune', 'puffy']);
 export const isGas = (cls) => GAS.has(cls);
 export const CLASSES = {
-  molten: ['Protoplaneta derretido', 'Acabou de nascer. O calor dos impactos ainda mantém a rocha derretida, e a crosta nem terminou de se formar.'],
+  molten: ['Protoplaneta derretido', 'Nasceu há pouco. Uma atmosfera esmagadora de vapor prende o calor dos impactos, e a rocha continua derretida debaixo das nuvens.'],
   hadean: ['Primordial', 'A crosta é nova, cortada por fendas de lava e crivada de impactos. A estrela jovem varre qualquer gás: ar e mares ainda vão demorar centenas de milhões de anos.'],
   hycean: ['Hiceânico', 'Um oceano morno e sem fim debaixo de um céu espesso de hidrogênio. É um tipo de mundo previsto em 2021, sem igual no Sistema Solar.'],
-  lava: ['Mundo de lava', 'A superfície derrete sob o calor da estrela, e a rocha chega a evaporar.'], mercurial: ['Rochoso calcinado', 'Sem ar para protegê-lo, torra de dia e congela à noite.'],
+  lava: ['Mundo de lava', 'A superfície derrete sob o calor da estrela.'], mercurial: ['Rochoso calcinado', 'Sem ar para protegê-lo, torra de dia e congela à noite.'],
   selena: ['Rochoso sem ar', 'Superfície antiga, marcada por bilhões de anos de impactos.'], iron: ['Ferroso', 'Quase só o núcleo metálico, como se um choque gigante tivesse arrancado o manto.'],
   carbon: ['Carbonáceo', 'Mais carbono que oxigênio: crosta de grafite e carbetos, talvez com diamante no interior.'], venus: ['Mundo estufa', 'O dióxido de carbono prendeu o calor até a superfície virar um forno, sob nuvens que nunca se abrem.'],
   desert: ['Desértico', 'Tem ar, mas quase nenhuma água: dunas, cânions e tempestades de poeira.'], mars: ['Desértico frio', 'Ar rarefeito demais para água líquida. O que havia de água virou gelo.'],
@@ -95,7 +108,7 @@ export function classTitle(b) {
 }
 /** Clima em palavras. Sem ar para espalhar o calor, dia e noite são dois mundos. */
 export function heatWord(b, zone) {
-  const T = b.T; if (b.cls === 'molten') return 'incandescente, pelos impactos da formação';
+  const T = b.T; if (b.cls === 'molten') return 'incandescente, com o calor preso pelo vapor';
   const air = b.gas ?? isGas(b.cls); if (!air && !(b.P > 1e-3) && b.cls !== 'lava') { const day = subsolar(b); return day > 1050 ? 'incandescente de dia, gélido à noite' : day > 330 ? 'escaldante de dia, gélido à noite' : day > 250 ? 'frio de dia, gélido à noite' : T < 90 ? 'gélido' : 'muito frio'; }
   const w = T < 90 ? 'gélido' : T < 170 ? 'muito frio' : T < 262 ? 'frio' : T < 330 ? 'temperado' : T < 500 ? 'quente' : T < 1000 ? 'tórrido' : 'incandescente'; return w === 'temperado' && placeOf(b.light, zone, true) === 'hot' ? 'morno' : w;
 }
@@ -141,7 +154,8 @@ export function interior(b, rng) {
 /**
  * Decide a superfície e a atmosfera de um corpo sólido. Altera b: cls, P, air, T, water, A, life, bio.
  *
- * Garantias: antes de `AGES.air` não há atmosfera e antes de `AGES.sea` não há mar · água líquida só dentro da zona habitável, de uma estrela
+ * Garantias: sem ar, a temperatura sai só da luz, do reflexo e das marés · nenhum gás existe abaixo do ponto em que congelaria · acima de `MELT` a
+ * superfície é de lava · mundo de água perto da estrela tem vapor ou perdeu a água · antes de `AGES.air` não há atmosfera, salvo o vapor primordial, e antes de `AGES.sea` não há mar · água líquida só dentro da zona habitável, de uma estrela
  * estável, com pressão e entre 0 e 55 °C · perto demais, quem tem ar passa de 60 °C · longe demais, ninguém passa de −28 °C · gelo só onde a luz é fraca.
  * @param b { M, r, bulk, light (luz recebida, Terra = 1), Teq0 (equilíbrio sem albedo), tidal (0..1) }
  * @param o { age, zone (de `habitable`), calm (falso se a estrela é gigante ou já morreu), P, water, real, lift }
@@ -149,17 +163,28 @@ export function interior(b, rng) {
 export function weather(b, rng, o = {}) {
   const age = o.age ?? 4.5, where = placeOf(b.light, o.zone, o.real), ratio = holdsAir(b.M, b.r, b.light), luck = rng(), draw = rng.gauss(), dice = rng(), eq = (A) => b.Teq0 * (1 - A) ** 0.25, heat = innerHeat(b.M, age);
   const set = (cls, A, T, P = 0, air = null) => { b.cls = cls; b.A = A; b.T = mixT(T, heat); b.P = P; b.air = air && norm(air); return b; };
+  /** Mundo de água perto demais: o oceano inteiro virou atmosfera. */
+  const vapor = (P) => { const T = Math.max(390, eq(0.5) * greenhouse(P, 0.6)), air = [['Vapor de água', 0.85], ['Dióxido de carbono', 0.1], ['Nitrogênio', 0.05]]; return set(T > MELT ? 'lava' : 'steam', 0.5, T, P, air); };
+  /** Ar frio: o gás carbônico que passa do ponto de congelar vira neve, e com menos dele o mundo esfria mais. Só o que sobra aquece. */
+  const chill = (cls, A, P, air) => {
+    const i = air.findIndex((x) => x[0] === 'Dióxido de carbono'), share = air[i][1] / air.reduce((t, x) => t + x[1], 0), rest = P * (1 - share), at = (p) => mixT(eq(A) * greenhouse(rest + p > 0 ? (rest + p) * clamp(p / (rest + p) * 8) : 0), heat);
+    let p = P * share; if (p > co2Frost(at(p))) { let lo = -30, hi = Math.log10(p); for (let k = 0; k < 60; k++) { const m = (lo + hi) / 2; if (10 ** m > co2Frost(at(10 ** m))) hi = m; else lo = m; } p = 10 ** lo; }
+    const total = rest + p; return set(cls, A, eq(A) * greenhouse(total * clamp(p / total * 8)), total, air.map((x, k) => (k === i ? [x[0], p] : [x[0], rest * x[1] / (air.reduce((t, y) => t + y[1], 0) - air[i][1])])));
+  };
   const icy = b.bulk === 'ice' || b.bulk === 'aquaria', wet = o.water ?? (b.bulk === 'aquaria' ? 1 : rng() < 0.72 ? clamp(0.6 + rng.gauss() * 0.26, 0, 0.97) : rng.range(0, 0.1)); b.water = 0; b.bio = 0; b.life = null; b.sub = null;
-  if (b.tidal > 0.75 && b.M < 0.2) return set('volcanic', 0.55, eq(0.55) + 12, rng.range(1e-10, 3e-8), [['Dióxido de enxofre', 0.92], ['Monóxido de enxofre', 0.06], ['Enxofre', 0.02]]);
+  if (b.tidal > 0.75 && b.M < 0.2 && eq(0.55) < MELT - 100) return set('volcanic', 0.55, eq(0.55) + 12, rng.range(1e-10, 3e-8), [['Dióxido de enxofre', 0.92], ['Monóxido de enxofre', 0.06], ['Enxofre', 0.02]]);
   const given = o.P != null, holds = given ? o.P > 1e-4 : age >= AGES.air && ratio < 1 && !(luck < 0.1 && b.M < 1.5 && !icy) && !(where === 'hot' && ratio > 0.55);
 
   // ---- Sem ar ----
   if (!holds) {
-    if (eq(0.1) > 1050) return set('lava', 0.1, eq(0.1), 10 ** rng.range(-5, -1.5), [['Vapor de sódio', 0.6], ['Oxigênio', 0.25], ['Monóxido de silício', 0.15]]);
-    if (age < AGES.crust && b.M > 0.02 && where !== 'cold' && !given) return set('molten', 0.1, 1850 - 25000 * age + 60 * draw);
-    if (icy && where === 'cold') return set(b.bulk === 'aquaria' || b.tidal > 0.3 ? 'cracked' : 'ice', rng.range(0.35, 0.8), eq(0.55));
-    if (age < AGES.air && b.M > 0.03 && (b.bulk === 'terra' || icy) && !given) return set('hadean', rng.range(0.07, 0.14), eq(0.1));
-    const A = rng.range(0.07, 0.2); return set(b.bulk === 'ferria' ? 'iron' : b.bulk === 'carbonia' ? 'carbon' : b.light > 1.6 ? 'mercurial' : 'selena', A, eq(A));
+    const scorched = eq(0.1) > 1050, near = where === 'hot' || b.light > 1, r = makeRng(hash(b.seed ?? 1, 0x7e39)), u = !scorched && age < 0.03 && b.M > 0.02 && where !== 'cold' && !given ? r() : rng(); // `r`: sorteios à parte, para os outros mundos do sistema não mudarem
+    if (b.bulk === 'aquaria' && near && !scorched && ratio < 1 && !(age < AGES.magma)) return vapor(10 ** r.range(1.6, 2.8)); // o oceano virou céu
+    if (!given && !scorched && b.M > 0.02 && ratio < 1 && (near ? age < AGES.magma : where === 'mild' && age < AGES.crust)) return set('molten', 0.3, clamp(1950 - 5000 * age + 50 * draw, MELT + 50, 1950), 10 ** r.range(1.8, 2.6), [['Vapor de água', r.range(0.6, 0.85)], ['Dióxido de carbono', r.range(0.12, 0.3)], ['Hidrogênio molecular', r.range(0.01, 0.05)], ['Monóxido de carbono', r.range(0.01, 0.05)]]);
+    if (b.bulk === 'aquaria' && near) { b.bulk = 'terra'; if (!o.real) b.r *= solidRadius(b.M, 'terra') / solidRadius(b.M, 'aquaria'); } // a gravidade não segurou o vapor: a água se foi, e ficou a rocha
+    if (scorched) { const hot = 1.414 * eq(0.1), P = rockVapor(hot) * 10 ** (0.8 * u - 0.4), si = clamp((hot - 1800) / 1400); return set('lava', 0.1, eq(0.1), P, [['Vapor de sódio', 0.62 - 0.4 * si], ['Oxigênio', 0.24], ['Monóxido de silício', 0.1 + 0.42 * si], ['Vapor de ferro', 0.03]]); }
+    if (icy && where === 'cold') { const A = 0.35 + 0.45 * u; return set(b.bulk === 'aquaria' || b.tidal > 0.3 ? 'cracked' : 'ice', A, eq(A)); }
+    if (age < AGES.air && b.M > 0.03 && (b.bulk === 'terra' || icy) && !given) { const A = 0.07 + 0.07 * u; return set('hadean', A, eq(A)); }
+    const A = 0.07 + 0.13 * u; return set(b.bulk === 'ferria' ? 'iron' : b.bulk === 'carbonia' ? 'carbon' : b.light > 1.6 ? 'mercurial' : 'selena', A, eq(A));
   }
 
   // ---- Com ar: a pressão nasce da massa, da idade e da sorte, e depois o clima a corrige ----
@@ -168,14 +193,14 @@ export function weather(b, rng, o = {}) {
   if (eq(0.3) > 1050) return set('lava', 0.12, eq(0.12), Math.min(P, 2), [['Monóxido de carbono', 0.5], ['Vapor de sódio', 0.2], ['Monóxido de silício', 0.18], ['Dióxido de carbono', 0.12]]);
 
   if (where === 'hot') { // sem chuva para lavar o dióxido de carbono, o ar engrossa e esquenta
-    if (b.bulk === 'aquaria') { P = given ? P : clamp(P * 40 + 30, 30, 900); return set('steam', 0.5, Math.max(390, eq(0.5) * greenhouse(P, 0.6)), P, [['Vapor de água', 0.85], ['Dióxido de carbono', 0.1], ['Nitrogênio', 0.05]]); }
-    if (!given && dice < 0.6 || P > 4) { P = given ? P : clamp(P * 12 + 8, 8, 260); const A = rng.range(0.6, 0.78); return set('venus', A, Math.max(430, eq(A) * greenhouse(P, 8)), P, [...co2, ['Dióxido de enxofre', rng.range(1e-4, 5e-3)]]); }
+    if (b.bulk === 'aquaria') { P = given ? P : clamp(P * 40 + 30, 30, 900); return vapor(P); }
+    if (!given && dice < 0.6 || P > 4) { P = given ? P : clamp(P * 12 + 8, 8, 260); const A = rng.range(0.6, 0.78); const T = Math.max(430, eq(A) * greenhouse(P, 8)); return set(T > MELT ? 'lava' : 'venus', A, T, P, [...co2, ['Dióxido de enxofre', rng.range(1e-4, 5e-3)]]); }
     if (!given) P = Math.max(P, pressureFor(338 + 20 * dice, eq(0.25)) * 1.02); return set('desert', 0.25, eq(0.25) * greenhouse(P), P, co2);
   }
   if (where === 'cold') {
     if (b.Teq0 < 135) { const T = mixT(eq(0.22) * greenhouse(Math.min(P, 12), 0.35), heat); if (P > 0.05 && T > 62 && icy) return set('titan', 0.22, eq(0.22) * greenhouse(Math.min(P, 12), 0.35), Math.min(P, 12), [['Nitrogênio', 0.94], ['Metano', rng.range(0.01, 0.07)], ['Argônio', 0.005], ['Hidrogênio', 0.001]]);
       if (icy || T < 62) return set(icy ? 'ice' : 'selena', icy ? 0.7 : 0.15, eq(icy ? 0.7 : 0.15), 10 ** rng.range(-6.5, -4.2), [['Nitrogênio', 0.95], ['Metano', 0.04], ['Monóxido de carbono', 0.01]]); } // o próprio ar congela e cai como neve
-    const frozen = icy || wet > 0.12, A = frozen ? 0.6 : 0.22; P = Math.min(P, pressureFor(240, eq(A))); if (!(P > 2e-4)) P = 2e-4; b.water = frozen ? (icy ? 1 : wet) : 0; return set(frozen ? 'snowball' : 'mars', A, eq(A) * greenhouse(P), P, frozen ? n2 : co2);
+    const frozen = icy || wet > 0.12, A = frozen ? 0.6 : 0.22; P = Math.min(P, pressureFor(240, eq(A))); if (!(P > 2e-4)) P = 2e-4; b.water = frozen ? (icy ? 1 : wet) : 0; return chill(frozen ? 'snowball' : 'mars', A, P, frozen ? n2 : co2);
   }
 
   // ---- Zona habitável ----
@@ -192,7 +217,7 @@ export function weather(b, rng, o = {}) {
       return set(all ? 'ocean' : 'terra', 0.3, T, P, [['Nitrogênio', 0.99 - co - (life === 2 ? 0.2 : 0)], ['Dióxido de carbono', co], ['Oxigênio', life === 2 ? rng.range(0.14, 0.26) : life ? rng.range(0.001, 0.02) : 1e-6], ['Argônio', rng.range(0.003, 0.02)], ['Vapor de água', rng.range(0.004, 0.02)]]);
     }
   }
-  if ((wet > 0.12 || icy) && !thin && calm && (T0(eq, P) < 262 || b.light < 0.8)) { b.water = icy ? 1 : wet; P = Math.max(2e-3, Math.min(P, pressureFor(254, eq(0.6)))); return set('snowball', 0.6, eq(0.6) * greenhouse(P), P, n2); }
+  if ((wet > 0.12 || icy) && !thin && calm && (T0(eq, P) < 262 || b.light < 0.8)) { b.water = icy ? 1 : wet; P = Math.max(2e-3, Math.min(P, pressureFor(254, eq(0.6)))); return chill('snowball', 0.6, P, n2); }
   P = given ? P : Math.min(P, pressureFor(322, eq(0.25))); const T = Math.min(326, eq(0.25) * greenhouse(P)); return set(T < 262 ? 'mars' : 'desert', 0.25, T, P, co2);
 }
 const T0 = (eq, P) => eq(0.3) * greenhouse(P);

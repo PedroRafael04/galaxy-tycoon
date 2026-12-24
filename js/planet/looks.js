@@ -89,10 +89,10 @@ export function lookOf(b) {
   const r = (a, c) => rng.range(a, c), marks = () => { const l = []; for (let i = 0, n = rng.int(0, 3); i < n; i++) l.push(mark(r(-70, 70), r(-180, 180), r(0.05, 0.36), 1, null, 1)); return l; };
   const sand = () => toneOf(b, rng, DESERTS, DESERT_TONES, 0.5), frost = () => toneOf(b, rng, ICES, ICE_TONES, 0.5), veil = () => { const t = b.real ? [null, null, '#a9dbe0', '#3f8f9c'] : rng.pick(HAZE_TONES); return { tone: { name: t[0], why: t[1] }, col: shift([t[2]], rng, 8)[0], dark: shift([t[3]], rng, 8)[0] }; }; let t;
   switch (b.cls) {
-    case 'molten': o = { pal: shift(['#0e0b0a', '#1b1311', '#2b1d18', '#43291f', '#6a3d2a'], rng, 5), lava: 1, crater: 0.25, ridge: 0.5, freq: r(1.2, 2.2), hot: 0, glowCol: '#ff7a1c', spec: 0.2 }; break;
+    case 'molten': o = { pal: shift(['#0e0b0a', '#1b1311', '#2b1d18', '#43291f', '#6a3d2a'], rng, 5), lava: 1, crater: 0, ridge: 0.5, freq: r(1.2, 2.2), hot: 0, glowCol: b.T > 1700 ? '#ff7d22' : '#ff5a12', spec: 0.2, clouds: magmaSky(r, rng) }; break;
     case 'hadean': o = rock(shift(rng.pick([['#1b1817', '#2b2624', '#3f3835', '#57504b', '#7d756f'], ['#241714', '#3b2620', '#54382f', '#6f5044', '#987768'], ['#17191c', '#272b30', '#3a4047', '#515a62', '#7a858e']]), rng, 6), { crater: r(0.8, 1.2), ray: r(0.1, 0.6), ridge: r(0.4, 0.9), lava: b.M > 0.2 ? r(0.25, 0.6) : 0, marks: marks() }); break;
     case 'hycean': t = veil(); o = { tone: t.tone, pal: ICES[0], sea: 1, seaCol: '#0f4a5a', shelf: '#2f8f94', clouds: { cover: 1, col: t.col, dark: t.dark, style: 1, height: 0.025 } }; break;
-    case 'lava': o = { pal: shift(rng.pick([['#120d0c', '#1f1614', '#2e211d', '#43312a', '#5e473d'], ['#0f1012', '#1a1c1f', '#282b2f', '#3b3f44', '#565b61']]), rng, 6), lava: clamp((b.T - 850) / 1500, 0.25, 1), crater: 0.15, ridge: 0.7, freq: r(1.4, 2.8), hot: b.locked ? 1 : 0, glowCol: b.T > 2300 ? '#ffb861' : b.T > 1700 ? '#ff7d22' : '#ff5a12' }; break;
+    case 'lava': o = { pal: shift(rng.pick([['#120d0c', '#1f1614', '#2e211d', '#43312a', '#5e473d'], ['#0f1012', '#1a1c1f', '#282b2f', '#3b3f44', '#565b61']]), rng, 6), lava: clamp((b.T - 850) / 1500, 0.25, 1), crater: 0.15, ridge: 0.7, freq: r(1.4, 2.8), hot: b.locked ? 1 : 0, glowCol: b.T > 2300 ? '#ffb861' : b.T > 1700 ? '#ff7d22' : '#ff5a12' }; if (b.P > 5) Object.assign(o, { lava: 1, hot: 0, crater: 0, clouds: magmaSky(r, rng) }); break;
     case 'mercurial': o = rock(shift(rng.pick(ROCKS), rng, 7), { crater: r(0.7, 1.1), ray: r(0.1, 0.7), marks: marks() }); break;
     case 'selena': o = rock(shift(rng.pick(ROCKS), rng, 7), { crater: r(0.6, 1.1), ray: r(0, 0.5), mare: r(0, 0.9), marks: marks() }); break;
     case 'iron': o = rock(shift(rng.pick([['#33302e', '#4f4a46', '#6b645e', '#8a8279', '#b5aca0'], ['#40251c', '#63392a', '#80503c', '#9b6b55', '#c09a86']]), rng), { crater: r(0.6, 1), spec: 0.4, ridge: 0.3, marks: marks() }); break;
@@ -112,6 +112,8 @@ export function lookOf(b) {
   if (b.locked && b.water && b.kind === 'planet' && (b.cls === 'terra' || b.cls === 'ocean')) o.eye = b.T < 285 ? 1 : 0.5;
   return { mode: 'solid', ...defaults(rng), ...o };
 }
+/** Nuvens de vapor sobre um oceano de magma. Na natureza elas talvez o escondessem todo; aqui deixam frestas, por licença poética. */
+const magmaSky = (r, rng) => ({ cover: r(0.45, 0.62), col: shift(['#c9b3a0'], rng, 10)[0], dark: '#7a5f50', style: 0, height: 0.008 });
 const defaults = (rng) => ({ crater: 0.5, ray: 0, crack: 0, ridge: 0, dune: 0, volc: 0, lava: 0, freq: rng.range(1.3, 2.4), relief: 1, spec: 0, sea: -2, seaCol: '#0a2745', shelf: '#1a5a78', veg: 0, vegCol: '#24441f', ice: 2, two: 0, twoCol: '#2a1d14', belt: 0, mare: 0, eye: 0, hot: 0, crackCol: '#7a4a32', bloom: 0, tone: null, glowCol: null, marks: [], clouds: null, rough: 0.5, boulder: 0, bilobe: 0, ravioli: 0, soft: 0, gain: 1 });
 /** Nível do mar no relevo (de -1 a 1) que cobre a fração `water` da superfície. */
 export const seaLevel = (water) => clamp((water - 0.5) * 0.95, -0.55, 0.6);
@@ -125,7 +127,7 @@ export function airOf(b) {
   if (b.cls === 'mars' || b.cls === 'desert') Object.assign(o, { ray: [0.06 * k, 0.06 * k, 0.07 * k], mie: Math.max(0.09, 0.14 * k), haze: b.id?.endsWith('/marte') ? [1, 0.72, 0.5] : rng.pick([[1, 0.72, 0.5], [1, 0.85, 0.62], [0.95, 0.8, 0.7]]) });
   if (b.cls === 'venus') Object.assign(o, { ray: [0.12, 0.13, 0.15], mie: 0.3, haze: [1, 0.9, 0.68], H: 0.006 }); if (b.cls === 'steam') Object.assign(o, { ray: [0.1, 0.16, 0.24], mie: 0.3, haze: [0.95, 0.98, 1], H: 0.01 });
   if (b.cls === 'hycean') Object.assign(o, { ray: [0.05, 0.15, 0.26], mie: 0.2, haze: [0.85, 1, 1], H: 0.016 });
-  if (b.cls === 'titan') Object.assign(o, { ray: [0.02, 0.03, 0.09], mie: 0.5, haze: [1, 0.6, 0.24], H: 0.022 }); if (b.cls === 'lava') Object.assign(o, { ray: [0.05, 0.03, 0.02], mie: 0.08, haze: [1, 0.5, 0.3], H: 0.006 });
+  if (b.cls === 'titan') Object.assign(o, { ray: [0.02, 0.03, 0.09], mie: 0.5, haze: [1, 0.6, 0.24], H: 0.022 }); if (b.cls === 'molten' || b.cls === 'lava' && b.P > 5) Object.assign(o, { ray: [0.09, 0.08, 0.07], mie: 0.18, haze: [1, 0.66, 0.45], H: 0.01 }); else if (b.cls === 'lava') Object.assign(o, { ray: [0.05, 0.03, 0.02], mie: 0.08, haze: [1, 0.5, 0.3], H: 0.006 });
   const sky = skyOf(b); if (sky) o.ray = sky[1].map((x) => x * k);
   return o;
 }
