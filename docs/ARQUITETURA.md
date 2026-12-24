@@ -1,0 +1,144 @@
+# Arquitetura do Galaxy Tycoon
+
+Como o jogo funciona por dentro e o que respeitar ao mexer nele. A apresentação está no [README](../README.md).
+
+Não há etapa de build: são módulos ES e Three.js 0.170 via CDN.
+
+## Estrutura
+
+| Pasta | Responsabilidade |
+|---|---|
+| `js/config.js` | Constantes: semente, escalas, velocidades, saldo inicial |
+| `js/core/` | RNG determinístico, ruído, formatação de números |
+| `js/data/` | Banco fixo de objetos reais (Atlas) |
+| `js/universe/` | Células, galáxias, Atlas, nomes, recursos, cosmologia, posições |
+| `js/stellar/` | Censo das estrelas, densidade, evolução estelar, estrelas reais, ficha |
+| `js/planet/` | Sistemas estelares: gerador, física, aparência, ficha e banco de mundos reais |
+| `js/nebula/` | Catálogo de nebulosas de cada galáxia, aparência e ficha |
+| `js/render/` | Campo de pontos, galáxias volumétricas, céu interno, estrelas de perto, buraco negro, shaders |
+| `js/flight/` | Nave, assistência, viagem automática, entrada |
+| `js/game/` | Saldo, propriedades, salvamento |
+| `js/ui/` | HUD, ficha, contrato, Bússola Cósmica, radar e catálogo |
+| `assets/maps/` | Mapas reais da Terra, da Lua, de Marte, de Júpiter e de três luas de Júpiter |
+| `tools/` | Geradores do banco do Grupo Local, do catálogo de estrelas, das formas das nebulosas, dos exoplanetas e das luas |
+
+`universe`, `stellar` e `game` não dependem de Three.js nem do DOM. Novas regras de economia entram em `js/game/`; preços por kg, em `js/universe/resources.js`.
+
+## Decisões de arquitetura
+
+- **Posição em duas partes** (`position.js`): célula inteira + deslocamento em double. Permite ir de 46 bilhões de anos-luz a frações de UA sem tremor.
+- **Hierarquia de 6 malhas** (`cells.js`): cada nível é 4x maior e guarda galáxias mais raras. Todo ponto de luz é uma galáxia comprável, identificada por `nível.x.y.z.n`.
+- **Origem flutuante**: a câmera fica em (0,0,0) e o universo se move.
+- **Buraco negro** (`nucFrag`): integração de raios na métrica de Schwarzschild. O spin altera a borda interna do disco, mas não o arrasto do espaço-tempo (Kerr).
+
+## Carregamento e placa de vídeo
+
+O jogo desenha por WebGL 2, ou seja, pela placa de vídeo. CUDA não é acessível a partir do navegador.
+
+- **Aquecimento** (`js/render/warmup.js`): antes do título, a tela de carregamento compila todos os shaders em paralelo, faz cada um desenhar poucos pixels, envia os mapas dos planetas à placa, gera a Via Láctea e abre o lugar onde a partida parou.
+- **Programas vivos:** o Three.js apaga um programa quando o último material que o usa é descartado. O `kit` do aquecimento guarda um exemplar de cada tipo, para nada recompilar durante o voo. **Todo material novo criado durante o jogo precisa entrar em `Warmup.collect()`.**
+- **Qualidade** (`Governor`, em `js/render/gpu.js`): mede o tempo real da placa e só reduz a resolução quando ela é o gargalo. Se o atraso é do processador, reduz o número de estrelas. Com folga, recupera o detalhe e calcula a imagem em até 1,41 vez a resolução da tela.
+- **Placa errada:** no Windows, o navegador pode ignorar o pedido pela placa dedicada. A abertura informa a placa em uso e, se for a integrada ou o processador, explica como trocar.
+- **Medidor:** a tecla `M` mostra quadros por segundo, pior quadro, tempo da placa e do processador e resolução.
+- **Módulo novo:** acrescente-o à lista de `modulepreload` do `index.html`; `npm test` acusa se faltar.
+
+## Desvio para o vermelho
+
+`js/universe/reddening.js` tinge a luz das galáxias conforme a distância até a **nave**: vermelho, laranja, amarelo e, na chegada, a cor real.
+
+- **Física:** o desvio z vem da mesma cosmologia da ficha, e o azul e o verde caem como na lei de Wien.
+- **Licença poética:** `stretch` realça os desvios pequenos, para a cor mudar durante a viagem toda, e `MOST` limita o efeito para nada sumir do céu. A ficha mostra sempre o z verdadeiro, visto da Terra e daqui.
+- **Uma conta só:** a tabela do shader dos pontos (`REDDEN_GLSL`) é gerada das mesmas funções.
+- **Destino:** a galáxia selecionada ganha um brilho próprio enquanto é pequena demais para se ver (`Galaxies.light`).
+
+## Alta velocidade
+
+`js/render/warp.js` transforma os pontos do céu (estrelas, galáxias e nebulosas) em riscos ao longo do movimento real da nave, abre o campo de visão e estica a imagem nas bordas. A intensidade depende de quantos vizinhos a nave cruza por segundo, não do valor da velocidade: por isso funciona entre estrelas e entre galáxias. Os riscos reaproveitam os shaders dos pontos; ao mudar um deles, mantenha as linhas de `gl_Position` e `gl_PointSize` no mesmo formato. Quem ativa "reduzir movimento" no sistema não vê o efeito.
+
+## O interior das galáxias
+
+Ao entrar em uma galáxia, o brilho das outras some aos poucos (`others`, em `js/render/galaxies.js`): ficam só a galáxia da nave, a que a envolve e a selecionada. No halo, fora do disco, as outras continuam visíveis. Acima do plano, as estrelas do halo têm uma cota própria e um realce (`veil`, em `js/render/stars.js`), para o céu não ficar vazio; no plano nada muda, por causa das constelações.
+
+O número de estrelas declarado na ficha é exato: a Via Láctea tem 200.000.000.000 e cada uma tem número, lugar e ficha próprios. Como nenhum computador guarda ou desenha tudo isso, o censo (`js/stellar/census.js`) funciona por demanda:
+
+1. A galáxia é uma caixa com N estrelas. A caixa mostra as suas 24 mais brilhantes e reparte as demais entre oito caixas menores, na proporção da densidade de braços, disco e bojo. A soma nunca muda, e o sorteio é sempre o mesmo.
+2. A nave abre primeiro as caixas que podem conter as estrelas mais brilhantes vistas dali, examinando até 68 mil estrelas. As caixas em volta da nave abrem sempre, até a última: sem isso, uma anã vermelha sumiria com os planetas dela quando a nave estivesse ao lado. Galáxias pequenas, como Segue 1 (1.562 estrelas), aparecem inteiras.
+3. O identificador é `galáxia*número`, e `byNumber(n)` encontra qualquer estrela descendo a árvore. `npm test` confere a conservação da soma e enumera Segue 1 por completo.
+
+4. **Corte por brilho** (`js/render/stars.js`): cada estrela aparece conforme o próprio brilho visto da nave, comparado ao menor brilho que o censo garante ali (`faint`). Sem esse corte, as caixas abertas aparecem como cubos de estrelas em volta da nave.
+
+**Populações.** Disco jovem, disco velho e bojo somam o total da ficha. Depois do último número, para não mudar nenhuma estrela existente, vêm:
+
+- **Halo** (`haloCount`): 1% a mais nas espirais, com estrelas antigas e pobres em metais, até cerca de 5 raios da galáxia. A designação leva `H/`, e elas aparecem mesmo com a nave fora do disco (`haloness`).
+- **Aglomerados das nebulosas** (`js/stellar/nursery.js`): até 440 estrelas nascidas com cada nebulosa, a anã branca de uma planetária, a Wolf-Rayet de uma bolha. As que acendem o gás no desenho são estrelas reais do censo. A designação leva `N/`, e cada nebulosa reserva 512 números.
+
+Elípticas são sorteadas em um cubo, que `round` (`density.js`) transforma em elipsoide de borda rala.
+
+Massa e idade seguem a função de massa de Kroupa. `evolution.js` transforma as duas em fase, luminosidade, raio e temperatura com receitas aproximadas. Buracos negros estelares não entram na conta e estrelas duplas são tratadas como estrelas separadas.
+
+## Nomes das estrelas geradas
+
+`js/stellar/names.js` dá a cada estrela uma designação como `HZS KQ4827-M7B3`:
+
+- **Sigla:** o levantamento, conforme o tipo da estrela (`RDS` anãs vermelhas, `HZS` parecidas com o Sol, `OBA` quentes, `RGC` gigantes, `SGC` supergigantes, `WD`, `WR`, `PSR` e outras). HD, TOI e Kepler ficaram de fora porque pertencem a estrelas reais.
+- **Código:** o número da estrela embaralhado por uma conta reversível. É único na galáxia, tem só o comprimento de que ela precisa e funciona na busca da Bússola Cósmica.
+
+O identificador salvo continua sendo `galáxia*número`; o nome é só apresentação.
+
+## Estrelas reais
+
+São cerca de mil, em `js/data/stars-catalog.js` e `js/data/stars-famous.js`:
+
+- O catálogo é **gerado** por `tools/build_stars.py` a partir do [HYG Database v4.1](https://github.com/astronexus/HYG-Database) e mantém a licença CC BY-SA 4.0 da fonte: estrelas com nome próprio, vizinhas a menos de 20 anos-luz, as mais brilhantes do céu e as 27 da bandeira do Brasil.
+- A curadoria traz medidas da literatura e objetos fora do HYG: hipergigantes, Wolf-Rayet, pulsares, magnetares, estrelas S de Sagittarius A* e estrelas de outras galáxias.
+
+A menos de 25 anos-luz do Sol só existem estrelas reais, e nenhuma sorteada é mais brilhante que a magnitude 3,3 vista da Terra. Por isso as constelações aparecem com o desenho certo.
+
+Pulsares e magnetares acrescentados depois levam `late: true` e ocupam os últimos números do censo, no lugar de estrelas sorteadas. Assim, nenhuma outra estrela muda de número, lugar ou nome. Faça o mesmo com qualquer estrela real nova.
+
+## Sistemas estelares, planetas, luas e asteroides
+
+- **Sistema Solar** (`js/data/solar-system.js` e `solar-moons.js`): 145 corpos. Os planetas estão na posição do dia em que a página foi aberta; nos corpos menores ela é aproximada.
+- **Exoplanetas** (`js/data/exoplanets.js`): 948 planetas de 407 sistemas, gerados por `tools/build_exoplanets.py` a partir do [Open Exoplanet Catalogue](https://github.com/OpenExoplanetCatalogue/open_exoplanet_catalogue) (MIT). `planet-notes.js` traz a curadoria dos célebres. Órbita, massa e raio são medidos quando a ficha não diz "estimado"; aparência, atmosfera e clima são hipóteses do modelo.
+- **Estrela real sem planeta conhecido** não ganha planetas inventados.
+- **Sorteados** (`js/planet/system.js`): cerca de 70% das estrelas têm sistema. Tipo e metalicidade da estrela, linha do gelo, luz recebida e gravidade decidem o que se forma, quem segura atmosfera e qual das 24 classes resulta (`physics.js`). O sorteio usa a semente da estrela e não toca no RNG do censo.
+- **Nomes:** planeta `HZS KQ4827-M7B3 b`, lua `… b II`, asteroide `A/QX214`, planeta anão `D/QX214`.
+- **Precisão:** a posição de um corpo é a da estrela mais um vetor local `d` (`position.js`), o que dá centímetros a qualquer distância da Terra. O id é `estrela/corpo`, ou `estrela/planeta-lua`.
+- **Desenho** (`js/render/planets.js`, `glsl-planet.js`): a placa de vídeo assa a superfície em mapas de 256 a 2048 pontos, em fatias. A esfera recebe relevo, oceano com reflexo, nuvens que giram à parte, atmosfera com espalhamento de luz, anéis com sombra mútua e eclipses. Corpos irregulares são formas 3D deformadas, sem mapa.
+- **Órbitas paradas:** os corpos não andam durante a sessão. A rotação aparece 60 vezes mais rápida.
+- **Licença poética:** as atmosferas são mais espessas que na realidade, e a exposição se ajusta para que Netuno não fique escuro.
+
+Os mapas vêm do [NASA 3D Resources](https://github.com/nasa/NASA-3D-Resources) (NASA/JPL-Caltech/USGS, sem direitos autorais), do [three-globe](https://github.com/vasturiano/three-globe) (Terra, MIT) e dos exemplos do [Three.js](https://github.com/mrdoob/three.js) (Lua, MIT). Onde o mapa oficial tem falhas ou é fictício (luas de Saturno e de Urano, Plutão), o corpo é gerado com as suas feições conhecidas.
+
+## Nebulosas, restos de supernova e supernovas
+
+- **Reais:** 128 objetos em `js/data/nebulae.js`, com coordenadas e tamanhos do OpenNGC e distâncias da literatura. A distância de muitos deles ainda é incerta, sobretudo a das planetárias.
+- **Formas medidas:** 41 nebulosas irregulares (`js/data/nebula-shapes.js`) foram medidas em imagens do [Digitized Sky Survey 2](https://archive.stsci.edu/dss/) por `tools/fit_nebulae.py` e guardadas como somas de gaussianas. A profundidade, que nenhuma imagem mostra, é inventada pelo modelo.
+- **Modelos 3D:** planetárias, bolhas e a maioria dos restos de supernova são cascas com 16 parâmetros (`js/nebula/visual.js`), orientadas como a Terra as vê.
+- **Geradas:** `js/nebula/catalog.js` calcula quantas cada galáxia tem pela formação estelar e pelo número de estrelas, até 32 mil. O sorteio é por índice, nos mesmos braços e bojo das estrelas, e não consome o RNG do censo. A menos de 6 mil anos-luz do Sol só há objetos reais.
+- **Variedade:** os berçários, as nebulosas de reflexão e as escuras têm nove famílias de forma, e as cascas têm sete variações. A família e a paleta saem do lugar da nebulosa, para que as vizinhas sejam diferentes; `npm test` confere isso.
+- **Poeira interestelar** (`js/nebula/dust.js`): cada nebulosa perde luz conforme a poeira entre ela e a nave, com um disco opaco no plano e uma névoa fina em toda parte. A mesma conta existe no shader dos pontos (`VEIL`): ao mudar uma, mude a outra. Para ver mais longe, aumente `CLEAR` e `HAZE`.
+- **Detalhe por distância:** de longe, só uma mancha macia na cor do gás dominante; a forma surge entre 14 e 42 pixels de raio, e a paleta própria, no volume.
+- **Espaço entre elas** (`Catalog.thin`): complexos ricos, vazios e distância mínima. As retiradas ficam em `absent`; as demais conservam número, nome e lugar. Cada galáxia mostra no máximo duas supernovas geradas.
+- **Licença poética:** nebulosas de reflexão e bolhas são mais comuns que na natureza, e parte das cores imita as paletas de telescópio. Toda galáxia com mais de 1 milhão de estrelas tem ao menos uma supernova ativa, e até as anãs têm duas planetárias. As supernovas reais já se apagaram e aparecem no brilho máximo.
+- **Desenho:** de longe, um ponto por nebulosa; acima de 17 pixels de raio, até sete volumes calculados por *raymarching* em resolução reduzida (`js/render/glsl-nebula.js`).
+
+O DSS tem direitos reservados e termos de uso próprios. O repositório não contém as imagens, só os números medidos, mas vale consultar esses termos antes de um uso comercial.
+
+## Galáxias reais
+
+O jogo traz 183 galáxias e quasares reais, que nunca são sorteados:
+
+- `js/data/local-group.js`: 129 galáxias do Grupo Local e da sua periferia. É **gerado** por `tools/build_local_group.py` a partir do [Local Volume Database](https://github.com/apace7/local_volume_database) (Pace 2025, CC0).
+- `js/data/famous.js`: 53 objetos célebres, curados à mão. Coordenadas, tamanhos e ângulos foram conferidos com o [OpenNGC](https://github.com/mattiaverga/OpenNGC) (CC BY-SA 4.0), e o sentido dos braços das principais espirais com o Digitized Sky Survey.
+- A Via Láctea fica em `js/universe/galaxy.js`.
+
+Cada objeto está na direção e distância reais, com o disco inclinado como o vemos da Terra. O que não foi medido é preenchido pelo modelo do jogo e aparece como **estimado** na ficha. Valores disputados, como a massa de Phoenix A, trazem uma nota.
+
+Para acrescentar um objeto, inclua uma linha em `famous.js` (os campos estão descritos no topo do arquivo) e rode `npm test`.
+
+Dentro de 5,6 milhões de anos-luz da Terra só existem galáxias reais.
+
+## Cuidado ao mexer
+
+Mudar a ordem de chamadas do RNG em `cells.js`, `galaxy.js` ou `census.js`, ou a `UNIVERSE_SEED`, altera o universo inteiro e invalida os ids dos saves. Os ids do Atlas (`@m31`) também não podem mudar. Se for necessário, incremente `SAVE_VERSION`.
