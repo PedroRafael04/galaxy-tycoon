@@ -1,29 +1,42 @@
 // Shaders das nebulosas: pontos e manchas vistos de longe, e o volume de gás e poeira visto de perto e por dentro.
 import { SAFE } from './glsl.js';
+import { REDDEN } from '../nebula/dust.js';
 
 // ---------------------------------------------------------------- De longe: um ponto por nebulosa
+/** Poeira interestelar no caminho até a nave: a mesma conta de nebula/dust.js. uDisc: opacidade, espessura e raio do disco, e névoa geral. */
+const VEIL = /* glsl */`
+uniform vec3 uAxis; uniform vec4 uDisc;
+float slabF(float z){ return sign(z)*uDisc.y*(1.-exp(-abs(z)/uDisc.y)); }
+float veil(vec3 a,vec3 d,float len){
+  float z0=dot(a,uAxis), dz=dot(d,uAxis), s=abs(dz)<uDisc.y*.02?exp(-abs(z0)/uDisc.y):(slabF(z0+dz)-slabF(z0))/dz, q=0.;
+  for(int i=0;i<3;i++) q+=min(1.6,2.2*exp(-1.7*length(a+d*(.15+.35*float(i)))/uDisc.z))/3.;
+  return len*(uDisc.x*s*q+uDisc.w); }`;
 export const farVert = /* glsl */`
 attribute vec3 aColor; attribute vec3 aData; attribute float aNear; attribute float aForm;   // [raio, luz, tipo: 0 nuvem, 1 planetária, 2 supernova]; aNear: quanto o volume já a substitui
 uniform vec3 uEye; uniform float uPx,uRef,uFade,uDpr,uLight;
-varying vec3 vC; varying float vKind,vSeed,vBig,vForm;
-void main(){ vForm=aForm;
-  vec3 rel=position-uEye; float d=max(length(rel),1e-9), ang=aData.x/d*uPx/uDpr, s=aData.y/d/d/uRef;
-  float cloud=.36*smoothstep(.25,3.,ang)*(1.-.35*smoothstep(12.,50.,ang)), dot1=min(.55*pow(s,.3),aData.z>1.5?3.2:.5)*step(.004,s);
-  float a=max(cloud,aData.z>1.5?dot1:dot1*(1.-smoothstep(1.,4.,ang)))*(1.-aNear);
-  vBig=smoothstep(3.,9.,ang); vKind=aData.z; vSeed=fract(aData.x*7.13)*17.;
-  float px=aData.z>1.5?clamp(5.+4.5*log2(1.+s),5.,30.):clamp(ang*2.2,2.2,90.);
-  vC=aColor*a*uFade*uLight;
+varying vec3 vC; varying float vKind,vSeed,vBig,vForm;${VEIL}
+void main(){ vForm=aForm; vSeed=fract(aData.x*7.13)*17.;
+  vec3 rel=position-uEye; float d=max(length(rel),1e-9), ang=aData.x/d*uPx/uDpr;
+  float tau=veil(uEye,rel,d)*(.7+.6*fract(vSeed*3.7));                                   // a poeira é irregular: cada linha de visada tem a sua
+  vec3 dim=exp(-tau*vec3(${REDDEN.join(',')})); float s=aData.y*dim.g/d/d/uRef; bool nova=aData.z>1.5;
+  float cloud=.165*smoothstep(.5,9.,ang)*(1.+.7*smoothstep(12.,45.,ang)), dot1=min(.42*pow(s,.3),nova?2.2:.16)*smoothstep(.004,.03,s);   // longe, só um brilho tênue
+  float a=(nova?dot1:max(cloud*dim.g,dot1*(1.-smoothstep(2.,7.,ang))))*(1.-aNear);
+  vBig=smoothstep(14.,42.,ang); vKind=aData.z;                                             // a forma só aparece quando a nebulosa é grande no céu
+  float px=nova?clamp(2.5+3.*log2(1.+s),2.5,17.):clamp(ang*2.5,2.2,110.);
+  vC=aColor*(dim/max(dim.g,1e-6))*a*uFade*uLight;
   gl_Position=projectionMatrix*mat4(mat3(viewMatrix))*vec4(rel/d,1.); gl_Position.z=0.; gl_PointSize=a<.004?0.:px*uDpr; }`;
 export const farFrag = /* glsl */`
 precision highp sampler3D;
 uniform sampler3D uNoise; varying vec3 vC; varying float vKind,vSeed,vBig,vForm;
 float sq2(float x){ return x*x; }
 void main(){ vec2 q=gl_PointCoord*2.-1.; float r=dot(q,q); if(r>1.) discard; float w=1.-r, k;
-  if(vKind>1.5){ float x=abs(q.x),y=abs(q.y); k=exp(-r*30.)*2.2+exp(-sqrt(r)*6.)*.5+.5*(exp(-x*42.-y*3.5)+exp(-y*42.-x*3.5)); }
-  else { float n=texture(uNoise,vec3(q*.32,vSeed*.13)).r*.65+texture(uNoise,vec3(q*.8,vSeed*.31)).g*.35; float an=vSeed*1.7; vec2 v=mat2(cos(an),sin(an),-sin(an),cos(an))*q; float R=length(v), m=w;
-    if(vForm>.5&&vForm<1.5) m=exp(-sq2((R-.58)/.2))*1.1; else if(vForm>1.5&&vForm<2.5) m=smoothstep(1.2,.4,abs(v.x)/(.12+.8*abs(v.y)))*w*1.2; else if(vForm>2.5&&vForm<3.5) m=smoothstep(-.05,.1,v.y+(n-.5)*.7)*exp(-max(v.y,0.)*1.6)*w*1.4;
-    else if(vForm>3.5&&vForm<4.5) m=w*pow(1.-abs(2.*n-1.),4.)*1.3; else if(vForm>4.5&&vForm<5.5) m=smoothstep(1.,.3,abs(v.x)/(.15+.4*(1.-v.y)))*w*1.1; else if(vForm>6.5&&vForm<7.5) m=w*(.25+sq2(max(0.,.5+.5*cos(2.*(atan(v.y,v.x)+R*4.)))));
-    k=mix(exp(-r*2.4),smoothstep(.4,.82,n+.42*m-.2)*(.5+n)*smoothstep(0.,.25,m),vBig); }
+  if(vKind>1.5) k=exp(-r*26.)*1.9+exp(-sqrt(r)*7.)*.35;
+  else { float an=vSeed*1.7; vec2 v=mat2(cos(an),sin(an),-sin(an),cos(an))*q; vec2 o=v*vec2(1.,1.25+.9*fract(vSeed*5.3));                 // de longe: mancha macia, alongada e irregular
+    float n=texture(uNoise,vec3(q*.32,vSeed*.13)).r*.65+texture(uNoise,vec3(q*.8,vSeed*.31)).g*.35; k=exp(-dot(o,o)*3.2/(.35+1.3*n))*(.3+1.4*n*n);
+    if(vBig>0.){ v*=1.12; float R=length(v), m=w;
+      if(vForm>.5&&vForm<1.5) m=exp(-sq2((R-.55)/.3)); else if(vForm>1.5&&vForm<2.5) m=smoothstep(1.5,.2,abs(v.x)/(.16+.8*abs(v.y)))*w*1.2; else if(vForm>2.5&&vForm<3.5) m=smoothstep(-.2,.25,v.y+(n-.5)*.7)*exp(-max(v.y,0.)*1.6)*w*1.4;
+      else if(vForm>3.5&&vForm<4.5) m=w*pow(1.-abs(2.*n-1.),3.)*1.2; else if(vForm>4.5&&vForm<5.5) m=smoothstep(1.2,.1,abs(v.x)/(.18+.4*(1.-v.y)))*w*1.1; else if(vForm>6.5&&vForm<7.5) m=w*(.3+sq2(max(0.,.5+.5*cos(2.*(atan(v.y,v.x)+R*4.)))));
+      k=mix(k,smoothstep(.2,.95,n+.5*m-.15)*(.45+.8*n)*smoothstep(0.,.5,m)*1.25,vBig); } }
   gl_FragColor=vec4(vC*k*w,1.); }`;
 
 // ---------------------------------------------------------------- De perto: volume. Tudo em raios da nebulosa.
@@ -35,7 +48,7 @@ precision highp sampler3D;
 varying vec3 vP;${SAFE}
 uniform sampler3D uNoise; uniform sampler2D uMap;
 uniform vec3 uCam,cIn,cMid,cOut; uniform vec4 uA,uB,uC,uD,uCloud,uForm,uStars[6];
-uniform float uMode,uShape,uGain,uDust,uSeed,uThin,uBlue,uCs,uPx,uSteps,uFade,uTime;
+uniform float uMode,uShape,uGain,uDust,uSeed,uThin,uBlue,uCs,uPx,uSteps,uFade,uTime,uSoft; uniform vec3 uVeil;   // uVeil: cor da luz que atravessa a poeira; uSoft: 1 longe .. 0 perto
 vec4 nz(vec3 p){ return texture(uNoise,p); }
 float ridge(float n){ return 1.-abs(2.*n-1.); }
 #define SEED fract(uSeed*vec3(.6180,.7549,.5698))   // lugar próprio de cada nebulosa no ruído
@@ -58,7 +71,7 @@ void shell(vec3 p,float r,out vec3 e,out float k){
   float inside=smoothstep(rs,rs*.72,r), t=smoothstep(-.9,.9,x+(b.g-.5)*1.4*f);
   vec3 col=mix(cMid,cOut,snr>.5?smoothstep(.42,.6,b.b):t);
   e=col*sh*.085/uA.y + mix(cIn,cMid,.3*smoothstep(.3,1.,r/max(rs,1e-3)))*inside*uB.w*(.45+1.1*a.g*a.g+.6*fil*f)*mix(.5,.26,snr);
-  float out1=smoothstep(rs*.98,rs*1.05,r), hal=uC.x*out1*exp(-(r-rs)*4.)*(.6+.8*a.g);           // halo, com cascas concêntricas
+  float out1=smoothstep(rs*.98,rs*1.05,r), hal=uC.x*out1*smoothstep(1.,.8,r)*exp(-(r-rs)*4.)*(.6+.8*a.g);           // halo, com cascas concêntricas
   if(uC.y>.5) hal*=.35+1.3*pow(max(0.,.5+.5*cos((r-rs)*uC.y*18.)),4.);
   e+=mix(cOut,cMid,.4)*hal*.8;
   if(uC.z>0.){ float c=nz(dir*1.35+s).r*.55+nz(dir*3.1+s).g*.45, hd=smoothstep(.56,.68,c); // nós cometários, com caudas para fora
@@ -127,16 +140,19 @@ void cloud(vec3 p,float r,out vec3 e,out float k){
   else if(F<6.5){ body=0.; tone=0.; for(int i=0;i<4;i++){ vec3 k0=fract(s*float(i+3)*1.71)*2.-1.; float R0=.2+.22*fract(s.x*float(i+1)*3.3), x=(length(u-k0*.5+(b.rgb-.5)*.22)-R0)/.045; float g=exp(-x*x); body+=g; tone=max(tone,g*float(i)*.33); } body=min(body,1.6)*limit*1.3+.03*limit; n+=.08; fall=0.; }   // 6 bolhas agrupadas
   else if(F<7.5){ float sp=atan(q.y,q.x)+rr*4.2+a.b*2., arm=sq(max(0.,.5+.5*cos(sp*2.))); body=smoothstep(1.02,.2,rr)*exp(-sq(q.z/.24))*(.05+2.*arm); tone=smoothstep(.1,.85,rr); fall=.3; }   // 7 redemoinho
   else { body=smoothstep(.98,.3,rr); tone=smoothstep(-.18,.18,u.x*.8+u.y*.5+(a.r-.5)*1.1); float an=atan(u.y,u.x)+(b.r-.5)*1.3; lane=pow(abs(cos(an*1.5+uSeed)),26.)*smoothstep(.75,.2,rr)*2.2; fall=.6; }   // 8 duas cores, cortada por poeira
-  float d=smoothstep(.40,.66,n+min(body,1.)*.3-.12)*body;
+  vec4 w0=nz(u*1.75*uCloud.x+s*6.+(b.rgb-.5)*.4); float out1=smoothstep(.3,.95,r+(a.b-.5)*.6), fray=w0.r*.5+ridge(w0.g)*.5-.55;
+  float d=smoothstep(.36-.1*uSoft,.78+.14*uSoft+.16*out1,n+min(body,1.)*.3-.12+fray*(.3+.5*out1))*body*(1.-.6*out1);   // desfia e rala para fora, em vez de terminar em um contorno
+  vec3 m0=u*.95+(a.rgb-.5)*1.7+(b.rgb-.5)*.5; float m1=dot(m0,m0), rim0=smoothstep(1.,.45,r+(b.g-.5)*.7)*smoothstep(1.,.9,r);
+  float mist=(exp(-m1*2.2)*smoothstep(.4,.72,a.g*.3+b.b*.4+w0.b*.3)*1.1+exp(-m1*1.4)*pow(ridge(w0.r),12.)*.5*(1.-uSoft))*rim0;   // fiapos de gás ralo em volta
   if(uCloud.w>.5&&uCloud.w<1.5){ e=cOut*d*.05; k=d*uDust*3.2*(.4+b.g)*edge; return; }                                      // escura
   float rc=length(p)*(1.+(b.g-.5)*.8), cav=uCloud.y>0.?smoothstep(uCloud.y*.55,uCloud.y*1.5,rc):1.;
   if(uCloud.w>1.5){ float g=0.; for(int i=0;i<3;i++) if(uStars[i].w>0.){ vec3 h=p-uStars[i].xyz; g+=uStars[i].w/(.03+dot(h,h)*5.); }     // reflexão: a luz cai com a distância às estrelas
-    e=mix(cOut,cIn,smoothstep(1.,7.,g))*d*min(g,9.)*.3*(.4+1.2*c.g*c.g+.6*pow(ridge(c.r),3.)); k=d*uDust*(1.1+c.b)+lane*uDust*5.; e*=edge; return; }
+    e=mix(cOut,cIn,smoothstep(1.,7.,g))*d*min(g,9.)*.3*(.4+1.2*c.g*c.g+.6*pow(ridge(c.r),3.)); k=d*uDust*(1.1+c.b)+lane*uDust*5.; e=e*edge+cOut*mist*.3; return; }
   float front=sq(ridge(clamp(d,0.,1.)))*body, veil=.25+1.5*c.g*c.g+.9*pow(ridge(c.r),4.);
   float tt=tone<0.?smoothstep(.05,.85,rc+.25*(b.b-.5)):clamp(tone+(b.b-.5)*.5,0.,1.); vec3 col=tt<.5?mix(cIn,cMid,tt*2.):mix(cMid,cOut,tt*2.-1.);
-  e=col*(d*veil*cav*1.55+front*(.3+1.1*pow(ridge(c.r),5.)))*exp(-rc*fall)*mix(1.05,1.6,step(.9,fall))+cIn*exp(-rc*rc*9.)*.2*step(.2,fall);
+  e=col*(d*veil*cav*1.55+front*(.2+1.1*pow(ridge(c.r),5.))*(1.-out1))*exp(-rc*fall)*mix(1.05,1.6,step(.9,fall))+cIn*exp(-rc*rc*9.)*.2*step(.2,fall);
   float pil=nz(normalize(p+1e-4)*1.05+s*4.).r; float dust=smoothstep(uCloud.z*.2+.36,.68,b.b*.55+c.b*.2+pil*.35)*smoothstep(.16,.5,rc);
-  k=(dust*min(body,1.)*mix(4.,9.,fall)+d*.25+lane*9.)*uDust; e*=(1.-.6*dust)*edge; k*=edge; }
+  k=(dust*min(body,1.)*mix(4.,9.,fall)+d*.25+lane*5.*(1.-out1)*smoothstep(.3,.75,n+fray*.7+.12))*uDust; e=e*(1.-.6*dust)*edge+mix(cOut,cMid,.4)*mist*.4; k=k*edge+mist*uDust*.25; e=mix(vec3(dot(e,vec3(.35,.45,.2))),e,.84); }
 
 void main(){
   vec3 o=uCam,d=normalize(vP-uCam),col=vec3(0.); float tm=-dot(o,d), b2=dot(o,o)-tm*tm, T=1.;
@@ -151,6 +167,6 @@ void main(){
   for(int i=0;i<6;i++){ vec4 s=uStars[i]; if(s.w<=0.) continue; vec3 v=s.xyz-o; float t=dot(v,d); if(t<=0.) continue; float x=length(cross(v,d))/length(v)*uPx, vis=mix(1.,T,.4)*smoothstep(14.,90.,uPx/D);
     col+=mix(vec3(.62,.76,1.),vec3(1.),.35)*s.w*vis*(3.4*exp(-x*x/2.6)+.16*exp(-x/3.)+.03*exp(-x/10.)); }
   if(uMode>3.5&&uMode<4.5&&tm>0.){ float x=sqrt(max(b2,0.))/D*uPx, R=uPx/D; col+=mix(cIn,vec3(1.),.4)*(1.6*exp(-x/(R*.07+3.))+.1*exp(-x/(R*.45+10.)))*smoothstep(1.,.7,sqrt(max(b2,0.))); }
-  gl_FragColor=safe(vec4(col,1.-T)*uFade);
+  gl_FragColor=safe(vec4(col*uVeil,(1.-T)*uVeil.g)*uFade);
 }`;
 export const overFrag = /* glsl */`uniform sampler2D uTex; varying vec2 vUv; void main(){ gl_FragColor=texture2D(uTex,vUv); }`;
