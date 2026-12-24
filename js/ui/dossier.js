@@ -7,6 +7,7 @@ import { big, bigOf, dist, esc, money, num, sci } from '../core/format.js';
 import { NEBULA_TABS, liveNebula, nebulaHead } from './nebula-sheet.js';
 import { BODY_TABS, bodyHead, systemTab } from './planet-sheet.js';
 import { haloCount } from '../stellar/census.js';
+import { gapTo } from './hud.js';
 import { systemOf } from '../planet/system.js';
 import { STAR_TABS, liveStar, starHead } from './star-sheet.js';
 
@@ -91,9 +92,9 @@ export class Dossier {
   }
   live(ly) {
     if (!this.g) return;
-    $('#d-dist').textContent = `a ${dist(ly)} de você`;
+    $('#d-dist').textContent = `a ${gapTo(this.g, ly)} de você`;
     const c = this.paint[0]; if (c && this.act.thumb(this.act.byId(c.dataset.thumb), c) !== false) this.paint.shift(); // um retrato por quadro
-    const far = this.el.querySelector('[data-live=far]'); if (far) far.textContent = dist(ly);
+    const far = this.el.querySelector('[data-live=far]'); if (far) far.textContent = gapTo(this.g, ly);
     const shift = this.el.querySelector('[data-live=z]'); if (shift) { const z = redshift(ly); shift.textContent = z < 5e-6 ? 'nenhum, cor original' : `z = ${num(z, z < 0.1 ? 5 : 3)}, ${lookFrom(ly)}`; }
     const el = this.el.querySelector('[data-live=mag]'); if (el) el.textContent = num(this.g.neb ? liveNebula(this.g, ly) : this.g.star ? liveStar(this.g, ly) : apparentMag(describe(this.g), ly), 1);
   }

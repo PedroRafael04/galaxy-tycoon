@@ -1,6 +1,7 @@
 // A nave: posição de altíssima precisão, voo livre com acelerador logarítmico, órbita e viagem automática.
 import * as THREE from 'three';
-import { SPEED_MAX, SPEED_MIN, UNIVERSE_RADIUS } from '../config.js';
+import { UNIVERSE_RADIUS } from '../config.js';
+import { clampThrottle, follow, HOLD, pace } from './throttle.js';
 import { relative, offset, len, EARTH } from '../universe/position.js';
 import { describe } from '../universe/galaxy.js';
 import { starFrame, starRadius } from '../render/star-body.js';
@@ -24,7 +25,8 @@ export class Ship {
     this.off = [0, 0, 1e5];      // deslocamento em relação à referência, em anos-luz
     this.quat = new THREE.Quaternion();
     this.vel = new THREE.Vector3();
-    this.throttle = 4.3; this.assist = true; this.trip = null; this.focus = null;
+    this.throttle = 4.3; this.pace = null; // ritmo atual, em log10; nulo com a nave parada
+    this.assist = true; this.trip = null; this.focus = null;
     this.motion = new THREE.Vector3(); // velocidade real, com direção: na viagem automática, vem da trajetória
     this.realSpeed = 0; this.limited = false; this.atEdge = false;
     this.zoom = 1;               // campo de visão: abaixo de 1, a câmera age como teleobjetiva
@@ -52,7 +54,8 @@ export class Ship {
     this.quat.premultiply(world).normalize();
   }
 
-  setThrottle(x) { this.throttle = Math.max(SPEED_MIN, Math.min(SPEED_MAX, x)); }
+  setThrottle(x) { this.throttle = clampThrottle(x); }
+  halt() { this.vel.set(0, 0, 0); this.pace = null; this.trip = null; }
 
   /** Viagem automática até uma estrela, terminando com ela inteira na tela. */
   travelStar(s) {
@@ -139,22 +142,24 @@ export class Ship {
     else if (nearest && nearest.d < nearest.g.R * 40) this.reanchor(nearest.g.pos);
     else if (len(this.off) > 5e7) this.reanchor(this.position());
 
+    if (input.gas) this.setThrottle(this.throttle + input.gas * HOLD * dt);
     this.rotate(input.yaw * dt, input.pitch * dt, input.roll * dt);
     const dir = new THREE.Vector3(input.x, input.y, -input.z);
     if (input.moving) this.zoom += (1 - this.zoom) * (1 - Math.exp(-dt * 1.2));
     let speed = 0; this.limited = false;
     if (dir.lengthSq()) {
       dir.normalize().applyQuaternion(this.quat);
-      speed = 10 ** this.throttle * (input.boost ? 10 : 1);
+      this.pace = pace(this.pace, this.throttle + (input.boost ? 1 : 0), dt); speed = 10 ** this.pace; let limit = Infinity;
       if (this.assist) {
-        const cap = (d) => { if (speed > d) { speed = d; this.limited = true; } };
+        const cap = (d) => { limit = Math.min(limit, d); };
         const clear = (e) => { const f = floorOf(e.s ?? e.g); return Math.max(e.d - f, f * 0.02); };
         if (world) cap(clear(world) * (V(world.rel).dot(dir) < 0 ? 3 : 1));
         if (star && star.d < Math.max(star.R * 400, star.reach ?? 0)) cap(clear(star) * (V(star.rel).dot(dir) < 0 ? 4 : 1.1));
         if (nearest && nearest.d < nearest.g.R * 2.5) cap(clear(nearest) * (V(nearest.rel).dot(dir) < 0 ? 4 : 1.1)); // sair é mais rápido que entrar
         if (target && V(target.rel).normalize().dot(dir) > 0.85) cap(clear(target) * 1.1);
+        if (speed >= limit * 0.98) { this.limited = true; speed = Math.min(speed, limit); this.pace = Math.log10(speed); this.throttle = follow(this.throttle, this.pace, dt); }
       }
-    }
+    } else this.pace = null;
     const goal = dir.multiplyScalar(speed);
     this.vel.lerp(goal, 1 - Math.exp(-dt * (speed ? 4 : 7)));
     if (!speed && this.vel.length() < 10 ** this.throttle * 1e-3) this.vel.set(0, 0, 0);
@@ -177,7 +182,7 @@ export class Ship {
   save(at = null) { return { anchor: this.anchor, at: at && this.anchor === at.pos ? at.id : undefined, off: this.off, quat: this.quat.toArray(), throttle: this.throttle }; }
   load(s, byId) {
     if (!s?.anchor || !s.off?.every(Number.isFinite)) return false;
-    this.anchor = (s.at && byId?.(s.at)?.pos) || s.anchor; this.off = [...s.off]; this.quat.fromArray(s.quat); this.setThrottle(s.throttle); this.trip = null; this.vel.set(0, 0, 0); this.motion.set(0, 0, 0);
+    this.anchor = (s.at && byId?.(s.at)?.pos) || s.anchor; this.off = [...s.off]; this.quat.fromArray(s.quat); this.setThrottle(s.throttle); this.halt(); this.motion.set(0, 0, 0);
     return true;
   }
 }

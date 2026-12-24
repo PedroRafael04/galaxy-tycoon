@@ -121,7 +121,7 @@ function start() {
     hover(x, y) { if (playing && performance.now() - hoverAt > 90) { hoverAt = performance.now(); hovered = hud.hit(x, y) ?? pick(x, y, 12); canvas.style.cursor = hovered ? 'pointer' : ''; } },
     wheel(d) { ship.setThrottle(ship.throttle + d); },
     key(code) {
-      if (code === 'Space') { ship.vel.set(0, 0, 0); ship.trip = null; }
+      if (code === 'Space') ship.halt();
       if (code === 'KeyG' && selected) act.visit(selected);
       if (code === 'KeyB' && (selected || near)) act.dive(selected ? selected.g ?? selected : near.g);
       if (code === 'KeyI' && (selected || near)) act.enter(selected ? selected.g ?? selected : near.g);
@@ -141,7 +141,7 @@ function start() {
   const toggleOrbit = () => { orbitMode = !orbitMode; $('#b-orbit').setAttribute('aria-pressed', orbitMode); };
   const toggleLines = () => { const p = engine.planets; p.lines = !p.lines; $('#b-lines').setAttribute('aria-pressed', p.lines); };
   $('#b-lines').onclick = toggleLines; $('#b-assist').onclick = toggleAssist; $('#b-orbit').onclick = toggleOrbit;
-  $('#b-stop').onclick = () => { ship.vel.set(0, 0, 0); ship.trip = null; };
+  $('#b-stop').onclick = () => ship.halt();
   $('#b-compass').onclick = () => drawer.open('compass'); $('#b-catalog').onclick = () => drawer.open('catalog');
   $('#b-help').onclick = () => $('#help').showModal();
   $('#h-close').onclick = () => $('#help').close();
@@ -232,7 +232,7 @@ function start() {
     near = engine.frame(ship, dt, time, playing && (selected?.star || selected?.neb || selected?.body) ? selected : null);
     if (playing) {
       crossing(now); arriving(now);
-      hud.frame({ ship, planets: engine.planets, cam: engine.camera, near, inside, halo: !inside && engine.outer > 0.3 && engine.star ? near?.g : null, star: engine.star, cloud: engine.nebulae.closest, shown: engine.stars.shown, selected, hovered, ownedList: owned, w: engine.w, h: engine.h, now });
+      hud.frame({ ship, planets: engine.planets, cam: engine.camera, near, inside, halo: !inside && engine.outer > 0.3 && engine.star ? near?.g : null, star: engine.star, cloud: engine.nebulae.closest, shown: engine.stars.shown, selected, hovered, ownedList: owned, w: engine.w, h: engine.h, now, dt });
       if (selected) dossier.live(act.distance(selected));
     }
     drawer.tick(); perf.frame(now, gap, performance.now() - began);

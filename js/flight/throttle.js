@@ -1,0 +1,24 @@
+// Acelerador: tudo em log10 de anos-luz por segundo. Regras puras, sem Three.js, para os testes.
+import { AU_PER_LY, LY_M, SPEED_MAX, SPEED_MIN } from '../config.js';
+
+export const NOTCH = 0.1;   // um clique da roda: 26% a mais; dez cliques, dez vezes
+export const HOLD = 0.7;    // teclas + e −: ordens de grandeza por segundo
+const RAMP = 1.2;           // a nave ganha no máximo isto (ordens de grandeza por segundo)
+const START = 1.2;          // partindo do repouso, começa este tanto abaixo do acelerador
+const FALL = 3;             // com a assistência segurando, o acelerador desce até o limite neste ritmo
+
+export const clampThrottle = (x) => Math.max(SPEED_MIN, Math.min(SPEED_MAX, x));
+
+/** Ritmo da nave neste quadro: sobe aos poucos até `want`, desce na hora. `prev` nulo: ela estava parada. */
+export const pace = (prev, want, dt) => Math.min(want, (prev ?? want - START) + RAMP * dt);
+
+/** Acelerador sob o limite da assistência. Ele acompanha a velocidade real: se ficasse alto e escondido, a nave seria arremessada ao sair do limite. */
+export const follow = (throttle, cap, dt) => (throttle <= cap ? throttle : clampThrottle(Math.max(cap, throttle - FALL * dt)));
+
+/** Giro da roda (ou dos dedos no trackpad) em passos do acelerador. */
+export const wheelStep = (deltaY, mode = 0) => { const px = deltaY * (mode === 1 ? 33 : mode === 2 ? 100 : 1); return -Math.sign(px) * Math.min(1, Math.abs(px) / 100) * NOTCH || 0; };
+
+const lg = Math.log10, KM = lg(LY_M / 1000), AU = lg(AU_PER_LY), words = (k) => (k < 3 ? String(10 ** k) : k < 6 ? `${10 ** (k - 3)} mil` : k < 9 ? `${10 ** (k - 6)} ${k === 6 ? 'milhão' : 'milhões'}` : `${10 ** (k - 9)} bilhão`);
+const row = (from, to, zero, unit) => Array.from({ length: to - from + 1 }, (_, i) => ({ at: from + i - zero, text: from + i >= 0 && (from + i) % 2 === 0 ? `${words(from + i)} ${unit}` : '' }));
+/** Traços da régua: potências de dez em km/s, UA/s e anos-luz/s. */
+export const TICKS = [...row(-1, 7, KM, 'km/s'), ...row(0, 3, AU, 'UA/s'), ...row(-1, 9, 0, 'a.l./s')].filter((t) => t.at >= SPEED_MIN - 0.01 && t.at <= SPEED_MAX);
