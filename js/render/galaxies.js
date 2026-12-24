@@ -70,7 +70,11 @@ export class Galaxies {
   }
 
   drop(id, e) { this.scene.remove(e.mesh); e.mat.dispose(); e.rt?.dispose(); this.live.delete(id); if (this.stars?.id === id) this.dropStars(); }
-  dropStars() { this.scene.remove(this.stars.points); this.stars.points.geometry.dispose(); this.stars.points.material.dispose(); this.stars = null; }
+  dropStars() { const p = this.stars.points; if (p) { this.scene.remove(p); p.geometry.dispose(); p.material.dispose(); } this.stars = null; }
+  grains(few) {
+    return new THREE.ShaderMaterial({ vertexShader: starVert, fragmentShader: fieldFrag, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+      uniforms: { uCam: { value: new THREE.Vector3() }, uRot: { value: new THREE.Matrix3() }, uFade: { value: 0 }, uDpr: { value: 1 }, uBig: { value: few ? 2 : 1 } } });
+  }
 
   /** @param list [{ g, rel, d }] vizinhas, com vetor câmera->galáxia */
   update(list, { px, dpr, dt, time, nucleus, inside = 0, light = 1 }) {
@@ -103,14 +107,16 @@ export class Galaxies {
     const top = want.reduce((m, e) => (!m || e.g.R / e.d > m.g.R / m.d ? e : m), null), big = top && top.g.R / top.d * px > 130 * dpr && this.live.get(top.g.id);
     if (this.stars && this.stars.id !== (big ? top.g.id : null)) this.dropStars();
     if (big) {
-      if (!this.stars) this.stars = this.makeStars(top.g);
+      if (!this.stars) this.stars = { id: top.g.id, job: this.makeStars(top.g), points: null };
+      if (!this.stars.points) { const t = performance.now(); for (;;) { const r = this.stars.job.next(); if (r.done) { this.stars.points = r.value; break; } if (performance.now() - t > 3) return; } }
       const e = this.live.get(top.g.id), u = this.stars.points.material.uniforms, ang = top.g.R / top.d * px / dpr;
       u.uCam.value = e.mat.uniforms.uCam.value; u.uRot.value = e.rot; u.uDpr.value = dpr;
       u.uFade.value = e.mat.uniforms.uFade.value * Math.min(1, (ang - 130) / 500) * (describe(top.g).visual.grains < 6000 ? 3 : 1.1) * (1 - inside); // dentro da galáxia, as estrelas do censo assumem
     }
   }
 
-  makeStars(g) {
+  /** Semeia as estrelas em fatias, para não travar um quadro. */
+  *makeStars(g) {
     const v = describe(g).visual, n = v.grains, S = 256, random = makeRng(g.seed ^ 0x57a5), few = n < 6000, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
     const G = () => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(6.2832 * random());
     let cdf, px;
@@ -120,6 +126,7 @@ export class Galaxies {
     }
     const share = v.kind === 1 || v.kind === 5 ? 1 : 0.18 + v.bulge * 0.4;
     for (let i = 0; i < n; i++) {
+      if ((i & 511) === 511) yield;
       let x, y, z, c;
       if (random() < share) { // bojo: raio log-uniforme, para haver estrelas em toda escala de aproximação
         const r = v.plummer ? Math.min(1.5, 0.27 / Math.sqrt((random() * 0.97 + 0.01) ** (-2 / 3) - 1)) : v.kind === 1 ? 10 ** (-3.5 * random() ** 1.6) * 0.9 : 10 ** (-0.75 - 3 * random()) * (0.5 + v.bulge);
@@ -139,11 +146,9 @@ export class Galaxies {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
-    const points = new THREE.Points(geo, new THREE.ShaderMaterial({ vertexShader: starVert, fragmentShader: fieldFrag, depthTest: false, depthWrite: false, transparent: true,
-      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
-      uniforms: { uCam: { value: null }, uRot: { value: null }, uFade: { value: 0 }, uDpr: { value: 1 }, uBig: { value: few ? 2 : 1 } } }));
+    const points = new THREE.Points(geo, this.grains(few));
     points.frustumCulled = false; points.renderOrder = 100; this.scene.add(points);
-    return { id: g.id, points };
+    return points;
   }
 
   /** Miniatura em um <canvas>, vista de cima. */

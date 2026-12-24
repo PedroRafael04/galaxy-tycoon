@@ -13,6 +13,7 @@ import { censusOf } from '../stellar/census.js';
 import { StarBodies, starRadius } from './star-body.js';
 import { Nebulae } from './nebulae.js';
 import { Planets } from './planets.js';
+import { GpuTimer, Governor, readGpu } from './gpu.js';
 import { STRETCH, Warp } from './warp.js';
 
 export class Engine {
@@ -37,11 +38,11 @@ export class Engine {
     const output = new OutputPass(); // granulado de meio tom: evita degraus visíveis nos halos quase pretos
     output.material.fragmentShader = output.material.fragmentShader.replace(/\}\s*$/, '  gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;\n}');
     this.composer.addPass(output);
-    this.maxDpr = Math.min(devicePixelRatio || 1, 1.5); this.scale = 1; this.slow = 0; this.calm = 0;
+    this.maxDpr = Math.min(devicePixelRatio || 1, 1.5); this.governor = new Governor(); const gl = this.renderer.getContext(); this.gpu = readGpu(gl); this.timer = new GpuTimer(gl);
     this.resize(); addEventListener('resize', () => this.resize());
   }
 
-  get dpr() { return this.maxDpr * this.scale; }
+  get dpr() { return Math.min(2, this.maxDpr * this.governor.scale); }
 
   resize() {
     this.w = innerWidth; this.h = innerHeight;
@@ -52,16 +53,22 @@ export class Engine {
     this.composer.setPixelRatio(this.dpr); this.composer.setSize(this.w, this.h);
   }
 
-  /** Reduz a resolução interna se os quadros ficarem caros e recupera quando sobra folga. */
+  /** Ajusta resolução e detalhe à folga da placa e do processador. */
   adapt(dt) {
-    if (dt > 0.2) return;
-    if (dt > 1 / 38) { this.slow += dt; this.calm = 0; } else { this.slow = Math.max(0, this.slow - dt * 2); this.calm += dt < 1 / 55 ? dt : 0; }
-    if (this.slow > 0.9 && this.scale > 0.45) { this.scale *= 0.82; this.slow = 0; this.nebulae.quality = Math.max(0.35, this.nebulae.quality * 0.75); this.stars.budget = Math.max(16000, this.stars.budget * 0.75); this.planets.quality = Math.max(0.3, this.planets.quality * 0.75); this.failed = this.scale; this.resize(); }
-    else if (this.calm > 12 && this.scale < 1) { this.scale = Math.min(1, this.scale * 1.15); this.calm = 0; this.resize(); }
+    const { governor: q, timer } = this; this.planets.pace = timer.ms != null && timer.ms < 5 ? 4 : timer.ms != null && timer.ms < 9 ? 2 : 1;
+    if (!q.tick(dt, timer.ms)) return;
+    this.nebulae.quality = q.detail; this.planets.quality = q.detail; this.stars.budget = Math.max(16000, 42000 * q.detail * q.cpu); this.resize();
+  }
+
+  /** Quanto falta chegar à cena: níveis de galáxias, estrelas, nebulosas e mapas de planetas. */
+  pending() {
+    const inside = this.inside > 0.001;
+    return this.field.levels.filter((l) => !l.center || l.alpha < 0.9).length + (inside && !this.stars.state?.done ? 1 : 0) + (inside && !this.nebulae.filled ? 1 : 0) + (this.galaxies.stars && !this.galaxies.stars.points ? 1 : 0) + this.planets.pending;
   }
 
   /** @returns vizinhas ordenadas por distância, para a interface e a navegação */
   frame(ship, dt, time, chosen = null) {
+    this.timer.begin();
     const cam = this.camera, warp = this.warp.measure(ship.motion, dt, this.inside ?? 0), fov = (this.w < this.h ? 75 : 60) * ship.zoom * (1 + 0.24 * warp);   // o campo de visão se abre com a velocidade
     if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
     cam.quaternion.copy(ship.quat); cam.updateMatrixWorld(true);
@@ -91,6 +98,7 @@ export class Engine {
     this.galaxies.update(near, { px, dpr: this.dpr, dt, time, nucleus, inside, light: this.light });
     this.warp.draw(ship.motion, cam, this.w, this.h);
     this.composer.render(dt);
+    this.timer.end();
     this.near = near; this.first = first;
     return first;
   }

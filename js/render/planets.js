@@ -40,7 +40,7 @@ function ringTexture(r) {
 export class Planets {
   constructor(renderer, scene) {
     this.renderer = renderer; this.scene = scene; this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), null); this.quad.frustumCulled = false; this.bakeScene = new THREE.Scene(); this.bakeScene.add(this.quad); this.flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); blank.needsUpdate = true; this.blank = blank; this.images = new Map(); this.maps = new Map(); this.rings = new Map(); this.quality = 1; this.lines = true; this.near = []; this.shown = []; this.system = null; this.size = 0; this.closest = null;
+    const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); blank.needsUpdate = true; this.blank = blank; this.images = new Map(); this.maps = new Map(); this.rings = new Map(); this.quality = 1; this.pace = 1; /* fatias maiores quando a placa tem folga */ this.lines = true; this.near = []; this.shown = []; this.system = null; this.size = 0; this.closest = null;
     this.solid = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: quadVert, fragmentShader: solidFrag, ...FULL, uniforms: { ...vecs(['uSeed', 'uP0', 'uP1', 'uP2', 'uP3', 'uP4', 'uSeaCol', 'uShelf', 'uVegCol', 'uTwoCol', 'uCrackCol', 'uTint']), ...floats(['uW', 'uCrater', 'uRay', 'uCrack', 'uRidge', 'uDune', 'uVolc', 'uLava', 'uFreq', 'uRelief', 'uSea', 'uVeg', 'uIce', 'uTwo', 'uBelt', 'uMare', 'uEye', 'uHot', 'uSoft', 'uGain', 'uMapOn', 'uExtraOn', 'uCover', 'uStyle']), uOct: val(6), uMap: val(blank), uExtra: val(blank), uMark: four(8), uMarkC: four(8), uMarkK: val(new Array(8).fill(1)), uMarks: val(0) } });
     this.gas = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: quadVert, fragmentShader: gasFrag, ...FULL, uniforms: { ...vecs(['uSeed', 'uP0', 'uP1', 'uP2', 'uP3', 'uP4', 'uTint']), ...floats(['uW', 'uBands', 'uTurb', 'uContrast', 'uWisps', 'uHex', 'uPolar', 'uMapOn', 'uWash']), uMap: val(blank), uStorms: val(0), uStorm: four(8), uStormC: four(8), uMark: four(8), uMarkC: four(8), uMarkK: val(new Array(8).fill(1)), uMarks: val(0) } });
     const mesh = (mat) => { const m = new THREE.Mesh(this.quad.geometry, mat); m.frustumCulled = false; m.visible = false; scene.add(m); return m; };
@@ -81,12 +81,14 @@ export class Planets {
     const top = this.quality < 0.6 ? 1024 : 2048, want = Math.min(top, radius < 34 ? 256 : radius < 170 ? 1024 : 2048); if (e.W < want && (!e.job || e.job.W < want)) { e.job?.rt?.dispose(); e.job = { W: want, y: 0, rt: null }; }
     e.want = radius; e.seen = this.tick; return e;
   }
+  /** Quantos corpos na tela ainda esperam o mapa que pediram. */
+  get pending() { return this.shown.filter((b) => this.maps.get(b.id)?.job).length; }
   bake() { // um corpo por vez, o maior na tela primeiro; os mapas pequenos saem no mesmo quadro
     let best = null, body = null; for (const b of this.shown) { const e = this.maps.get(b.id); if (e?.job && e.seen === this.tick && (!best || (best.rt && !e.rt) || (!!best.rt === !!e.rt && e.want > best.want))) { best = e; body = b; } }
     let left = 3; while (best && left-- > 0) {
       const j = best.job, m = this.dressBake(body, best.rt || j.W <= 256 ? j.W : 256); if (!m) return;
       if (!best.rt) { const W = Math.min(256, j.W), rt = this.target(W); this.strip(rt, m, 0, W / 2, true); best.rt = rt; best.W = W; if (j.W <= W) best.job = null; best = null; for (const b of this.shown) { const e = this.maps.get(b.id); if (e?.job && !e.rt && e.seen === this.tick) { best = e; body = b; break; } } continue; }
-      j.rt ??= this.target(j.W); const H = j.W / 2, h = Math.min(H - j.y, Math.max(8, Math.round((j.W > 1500 ? 24 : 64) * this.quality))); this.strip(j.rt, m, j.y, h, j.y + h >= H); j.y += h;
+      j.rt ??= this.target(j.W); const H = j.W / 2, h = Math.min(H - j.y, Math.max(8, Math.round((j.W > 1500 ? 24 : 64) * this.quality * this.pace))); this.strip(j.rt, m, j.y, h, j.y + h >= H); j.y += h;
       if (j.y >= H) { best.rt.dispose(); best.rt = j.rt; best.W = j.W; best.job = null; } return;
     }
     while (this.maps.size > 26) { const [k, e] = this.maps.entries().next().value; if (e.seen === this.tick) break; e.rt?.dispose(); e.job?.rt?.dispose(); this.maps.delete(k); }
@@ -126,6 +128,8 @@ export class Planets {
   neighbours(b) { return (b.shaders ??= [b.parent, ...(b.parent?.moons ?? b.moons)].filter((o) => o && o !== b && o.R > b.R * 0.02).sort((p, q) => q.R - p.R).slice(0, 4)); }
 
   // ---- Sistema ----
+  lineMaterial(color) { return new THREE.ShaderMaterial({ vertexShader: lineVert, fragmentShader: lineFrag, ...ADD, uniforms: { uFrom: val(V3()), uCol: val(V3().set(...color)), uA: val(0) } }); }
+  beltMaterial(tint, r) { return new THREE.ShaderMaterial({ vertexShader: beltVert, fragmentShader: beltFrag, ...ADD, uniforms: { uFrom: val(V3()), uTint: val(V3().set(...tint)), uDpr: val(1), uSunR: val(r), uA: val(0) } }); }
   enter(sys) {
     if (this.system === sys) return; this.system = sys; for (const c of this.group.children.slice()) { this.group.remove(c); c.geometry.dispose(); c.material.dispose(); } this.orbits = []; this.belts = []; for (const m of [...this.balls, ...this.rocks]) m.visible = false; this.near = []; this.closest = null; if (!sys) { this.dots.visible = false; return; }
     const color = { planet: [0.42, 0.72, 0.58], dwarf: [0.55, 0.5, 0.38], moon: [0.4, 0.5, 0.62], asteroid: [0.45, 0.4, 0.34], comet: [0.35, 0.5, 0.6] };
@@ -133,13 +137,13 @@ export class Planets {
       const N = b.kind === 'planet' ? 320 : 160, p = new Float32Array((N + 1) * 3), t = new Float32Array(N + 1), k = b.orbit.a * AU_LY, o0 = orbitPoint(b.orbit, b.orbit.E);
       for (let i = 0; i <= N; i++) { const s = i / N * 2 - 1, E = b.orbit.E + Math.PI * (0.25 * s + 0.75 * s ** 3), q = orbitPoint(b.orbit, E); for (let j = 0; j < 3; j++) p[i * 3 + j] = (q[j] - o0[j]) * k; t[i] = Math.max(0, -s); } // pontos relativos ao corpo e mais densos perto dele
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aT', new THREE.BufferAttribute(t, 1));
-      const l = new THREE.Line(g, new THREE.ShaderMaterial({ vertexShader: lineVert, fragmentShader: lineFrag, ...ADD, uniforms: { uFrom: val(V3()), uCol: val(V3().set(...color[b.kind])), uA: val(0) } })); l.frustumCulled = false; l.renderOrder = 1080; l.visible = false; l.body = b; this.orbits.push(l); this.group.add(l);
+      const l = new THREE.Line(g, this.lineMaterial(color[b.kind])); l.frustumCulled = false; l.renderOrder = 1080; l.visible = false; l.body = b; this.orbits.push(l); this.group.add(l);
     }
     sys.belts.forEach((belt, i) => {
       const r = makeRng(hash(sys.star.seed, i, 0xbe17)), N = Math.round(belt.n * (this.quality < 0.6 ? 0.5 : 1)), p = new Float32Array(N * 3), dat = new Float32Array(N * 2), f = sys.frame, arc = belt.arcs && Math.atan2(...['y', 'x'].map((k) => belt.arcs[0].d.reduce((s, x, j) => s + x * f[k][j], 0)));
       for (let n = 0; n < N; n++) { const a = belt.arcs ? arc + (n & 1 ? 1 : -1) * belt.arcs[1] * RAD + r.gauss() * 0.16 : r() * Math.PI * 2, q = (belt.in + (belt.out - belt.in) * (r() + r()) / 2) * AU_LY, z = r.gauss() * belt.thick * 0.45 * q, x = Math.cos(a) * q, y = Math.sin(a) * q; for (let j = 0; j < 3; j++) p[n * 3 + j] = f.x[j] * x + f.y[j] * y + f.z[j] * z; dat[n * 2] = r(); dat[n * 2 + 1] = r() ** 6; }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aData', new THREE.BufferAttribute(dat, 2));
-      const m = new THREE.Points(g, new THREE.ShaderMaterial({ vertexShader: beltVert, fragmentShader: beltFrag, ...ADD, uniforms: { uFrom: val(V3()), uTint: val(V3().set(...belt.tint)), uDpr: val(1), uSunR: val(belt.out * AU_LY), uA: val(0) } })); m.frustumCulled = false; m.renderOrder = 1079; m.belt = belt; this.belts.push(m); this.group.add(m);
+      const m = new THREE.Points(g, this.beltMaterial(belt.tint, belt.out * AU_LY)); m.frustumCulled = false; m.renderOrder = 1079; m.belt = belt; this.belts.push(m); this.group.add(m);
     });
   }
 
