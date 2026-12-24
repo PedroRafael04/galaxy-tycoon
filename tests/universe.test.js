@@ -147,7 +147,7 @@ test('estrelas reais: ficha válida, nomes únicos, brilho e distância coerente
     const d = describeStar(s);
     for (const v of [d.mass, d.radius, d.T, d.L, d.Mv, d.age, d.gravity, d.escape, d.rotation]) assert.ok(Number.isFinite(v) && (v > 0 || v === d.Mv), s.name);
     if (s.mag != null && s.mag < 3) assert.ok(Math.abs(starMag(d, d.fromEarth) - s.mag) < 0.05, s.name);
-    assert.ok(Math.abs(d.chem.surface.reduce((a, x) => a + x[1], 0) - 1) < 0.05, s.name);
+    if (s.s.kind !== 'bh') assert.ok(Math.abs(d.chem.surface.reduce((a, x) => a + x[1], 0) - 1) < 0.05, s.name);
   }
   assert.ok(len(relative(all.find((s) => s.name === 'Sol').pos, EARTH)) === 0);
 });
@@ -182,7 +182,7 @@ test('a designação leva à estrela, e a sigla combina com o tipo', () => {
     const c = censusOf(galaxyById(id));
     for (const f of [0.02, 0.4, 0.8, 1]) {
       const s = c.byNumber(Math.max(c.real.length + 1, Math.floor(c.last * f))), { name } = describeStar(s);
-      assert.match(name, /^[A-Z]{2,3} ([A-Z]{2})?\d{4}(-[A-Z0-9]+)?$/); assert.ok(name.split(' ')[0] in CATALOGS);
+      assert.match(name, /^[A-Z]{2,3} ([A-Z]{2})?\d{4}(-[A-Z0-9]+)?( A)?$/); assert.ok(name.split(' ')[0] in CATALOGS);
       assert.equal(c.byCode(name), s); assert.equal(c.byCode(name.toLowerCase().replace('-', '')), s); assert.equal(c.byCode('XX ' + s.tag), null);
     }
   }
@@ -312,7 +312,7 @@ test('mundos são comuns também entre as estrelas que se veem no céu, e há si
     for (const e of c.look(rel, 68000, Infinity).nodes) for (let i = 0; i < e.k; i++) { const s = c.star(e, i); if (s && !s.real) seen.push([s.s.L / s.rel.reduce((x, y, j) => x + (y - rel[j]) ** 2, 0), s]); }
     const top = seen.sort((a, b) => b[0] - a[0]).slice(0, 600).map((x) => systemOf(x[1])), has = top.filter((s) => s.bodies.length), huge = has.filter((s) => s.planets.length >= 9);
     assert.ok(has.length > top.length * 0.6, `${id}: ${has.length} de ${top.length} com mundos`); assert.ok(huge.length > top.length * 0.08, `${id}: ${huge.length} enormes`); assert.ok(huge.some((s) => s.belts.length >= 3) && huge.some((s) => countOf(s).moon >= 20), id);
-    for (const s of huge) { assert.ok(s.bodies.length <= 400, `${s.id}: ${s.bodies.length}`); assert.equal(s.byId.size, s.bodies.length, s.id); const p = s.planets.slice().sort((a, b) => a.orbit.a - b.orbit.a); for (let i = 1; i < p.length; i++) assert.ok(p[i - 1].orbit.a * (1 + p[i - 1].orbit.e) < p[i].orbit.a * (1 - p[i].orbit.e), `${p[i].id}: órbitas se cruzam`); for (const b of s.bodies) assert.deepEqual(contradictions(b), [], b.id); }
+    for (const s of huge) { assert.ok(s.bodies.length <= 400, `${s.id}: ${s.bodies.length}`); assert.equal(s.byId.size, s.bodies.length, s.id); for (const h of s.hosts) { const p = s.planets.filter((b) => b.h === h).sort((a, b) => a.orbit.a - b.orbit.a); for (let i = 1; i < p.length; i++) assert.ok(p[i - 1].orbit.a * (1 + p[i - 1].orbit.e) < p[i].orbit.a * (1 - p[i].orbit.e), `${p[i].id}: órbitas se cruzam`); } for (const b of s.bodies) assert.deepEqual(contradictions(b), [], b.id); }
   }
 });
 test('sistemas sorteados: repetíveis, variados e precisos longe da Terra', () => {
@@ -377,4 +377,51 @@ test('ao lado de qualquer estrela, por mais fraca que seja, o censo a encontra',
     }
     assert.equal(far, 0, id);
   }
+});
+
+// ---- Estrelas duplas e buracos negros estelares ----
+import { innerLimit, isco, outerLimit, pairOf } from '../js/stellar/binary.js';
+import { holeCount } from '../js/stellar/census.js';
+import { nameWith } from '../js/planet/system.js';
+nameWith((s) => describeStar(s).name);
+const AU = 63241.1, twins = (id, n, from = 1e6) => { const c = censusOf(galaxyById(id)), out = []; for (let i = 1; out.length < n && i < n * 60; i++) { const s = c.byNumber(from + i * 99991); if (s && !s.real && pairOf(s)) out.push(s); } return out; };
+test('estrelas duplas: B acompanha A, o baricentro fica entre as duas e os ids levam de volta', () => {
+  for (const id of ['0.0.0.0.0', '@m31', '@m87']) for (const s of twins(id, 120)) {
+    const p = pairOf(s), { a, b } = p; assert.equal(a, s); assert.equal(pairOf(b), p); assert.equal(starFor(b.id), b); assert.equal(systemOf(b), systemOf(a));
+    const d = Math.hypot(...relative(b.pos, a.pos)) * AU; assert.ok(d >= p.sep * (1 - p.e) * 0.999 && d <= p.sep * (1 + p.e) * 1.001, `${s.id} ${d} ${p.sep}`); assert.ok(p.sep * (1 - p.e) > (a.s.R + b.s.R) * 0.00465047, `${s.id}: as estrelas se tocam`);
+    assert.ok(Math.abs(Math.hypot(...p.bary) * a.s.m - Math.hypot(...p.d.map((x, i) => x - p.bary[i])) * b.s.m) < 1e-9 * Math.hypot(...p.d) * a.s.m); // m1·r1 = m2·r2
+    const [x, y] = [describeStar(a), describeStar(b)]; assert.ok(x.name.endsWith(' A') && y.name === x.name.replace(/ A$/, ' B')); const c = censusOf(a.g); assert.equal(c.byCode(x.name), a); assert.equal(c.byCode(y.name), b); assert.equal(c.byCode(x.name.replace(/ A$/, '')), a);
+  }
+});
+test('planetas de estrelas duplas: só em órbitas estáveis, em volta de A, de B ou do baricentro', () => {
+  const seen = { '': 0, B: 0, AB: 0 }; let n = 0;
+  for (const id of ['0.0.0.0.0', '@m31', '@m87', '@lmc']) for (const s of twins(id, 350)) {
+    const sys = systemOf(s), p = pairOf(s), m = p.a.s.m + p.b.s.m; assert.equal(sys.byId.size, sys.bodies.length, s.id); assert.doesNotMatch(sys.name, / (A|B|AB)$/);
+    for (const h of sys.hosts) if (sys.planets.some((b) => b.h === h)) seen[h.key]++;
+    for (const b of sys.bodies) {
+      n++; sound(b); assert.deepEqual(contradictions(b), [], `${b.id} ${b.cls}`); if (b.parent) continue; const far = b.orbit.a, { key, d } = b.h;
+      if (key === 'AB') assert.ok(far > p.sep * outerLimit(Math.min(p.a.s.m, p.b.s.m) / m, p.e), `${b.id} perto demais das duas`); else assert.ok(far < p.sep * innerLimit((key ? p.a : p.b).s.m / m, p.e), `${b.id} longe demais de ${key || 'A'}`);
+      const r = Math.hypot(...b.d.map((x, i) => x - d[i])) * AU; assert.ok(r > far * (1 - b.orbit.e) * 0.999 && r < far * (1 + b.orbit.e) * 1.001, b.id); assert.equal(bodyById(b.id, starFor), b);
+      if (b.kind === 'planet') assert.match(b.name, key === 'AB' ? / AB [a-z]$/ : key ? / B [a-z]$/ : / A [a-z]$/);
+    }
+  }
+  assert.ok(n > 5000 && Object.values(seen).every((x) => x > 60), JSON.stringify(seen));
+});
+test('duplas reais: Kepler-16 b gira em torno das duas, e Sirius B está no lugar certo', () => {
+  for (const [id, planets] of [['kepler16', 1], ['kepler34', 1], ['kepler35', 1], ['kepler47', 3], ['toi1338', 1], ['nnser', 2]]) { const sys = systemOf(starFor(`0.0.0.0.0*${id}`)); assert.equal(sys.planets.length, planets, id); for (const b of sys.planets) { assert.equal(b.h.key, 'AB', b.name); assert.ok(b.orbit.a > sys.pair.sep * 2.2, b.name); } }
+  const s = starFor('0.0.0.0.0*sirius'), p = pairOf(s), au = Math.hypot(...relative(p.b.pos, s.pos)) * AU; assert.equal(p.b.name, 'Sirius B'); assert.ok(au > 8 && au < 32); assert.equal(starFor('0.0.0.0.0*siriusb'), p.b); assert.ok(s.pair && starFor('0.0.0.0.0*cygnusx1:b').s.kind === 'bh');
+});
+test('buracos negros: numeração própria, escuros, com planetas raros e gelados', () => {
+  assert.ok(Math.abs(isco(0) - 3) < 1e-9 && isco(0.998) < 0.65); let all = 0, alone = 0, worlds = 0, coldest = 0, fed = 0;
+  for (const id of ['0.0.0.0.0', '@m31', '@m87']) {
+    const g = galaxyById(id), c = censusOf(g), total = holeCount(g); assert.ok(total > 1e6);
+    for (let i = 0; i < 700; i++) {
+      const n = 1 + Math.floor((total - 1) * i / 699), s = c.hole(n), d = describeStar(s); all++; assert.equal(s.number, n); assert.equal(starFor(s.id), s); assert.equal(s.s.kind, 'bh'); assert.ok(s.s.m >= 5 && s.s.m <= 45, String(s.s.m)); assert.ok(d.hole.since > 0 && s.age < 13.8);
+      assert.equal(c.byCode(d.name), s); if (s.s.acc) { fed++; assert.ok(pairOf(s)); } const p = pairOf(s), sys = systemOf(s);
+      for (const b of sys.bodies) { sound(b); assert.deepEqual(contradictions(b), [], `${b.id} ${b.cls}`); } if (p) continue; alone++; if (!sys.bodies.length) continue; worlds++;
+      for (const b of sys.bodies) { coldest = Math.max(coldest, b.parent || b.gas ? 0 : b.T); assert.ok(b.light === 0 || b.light < 1e-9); assert.ok(b.T < (b.gas ? 240 : 90) || b.tidal > 0.3, `${b.id} ${b.cls} ${b.T}`); assert.ok(b.age < s.age - (s.age - d.hole.since) + 1e-9, 'mais velho que o colapso'); }
+    }
+  }
+  assert.ok(worlds > alone * 0.02 && worlds < alone * 0.16, `${worlds} de ${alone}`); assert.ok(fed > 20 && fed < all * 0.2, String(fed));
+  const mw = censusOf(galaxyById('0.0.0.0.0')), near = mw.nearest([20000, 0, 0], 40, true); assert.equal(near.length, 40); assert.deepEqual(near.map((s) => s.id), mw.nearest([20000, 0, 0], 4000, true).slice(0, 40).map((s) => s.id)); for (let i = 1; i < 40; i++) assert.ok(len(near[i].rel.map((x, k) => x - [20000, 0, 0][k])) >= len(near[i - 1].rel.map((x, k) => x - [20000, 0, 0][k])));
 });
