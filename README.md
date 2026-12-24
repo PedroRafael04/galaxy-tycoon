@@ -56,6 +56,17 @@ Não há etapa de build: são módulos ES e Three.js 0.170 via CDN.
 - **Origem flutuante**: a câmera fica em (0,0,0) e o universo se move.
 - **Buraco negro** (`nucFrag`): integração de raios na métrica de Schwarzschild. O spin altera a borda interna do disco, mas não o arrasto do espaço-tempo (Kerr).
 
+## Carregamento e placa de vídeo
+
+O jogo desenha por WebGL 2, ou seja, pela placa de vídeo. CUDA não é acessível a partir do navegador.
+
+- **Aquecimento** (`js/render/warmup.js`): antes do título, a tela de carregamento compila todos os shaders em paralelo, faz cada um desenhar poucos pixels, envia os mapas dos planetas à placa, gera a Via Láctea e abre o lugar onde a partida parou.
+- **Programas vivos:** o Three.js apaga um programa quando o último material que o usa é descartado. O `kit` do aquecimento guarda um exemplar de cada tipo, para nada recompilar durante o voo. **Todo material novo criado durante o jogo precisa entrar em `Warmup.collect()`.**
+- **Qualidade** (`Governor`, em `js/render/gpu.js`): mede o tempo real da placa e só reduz a resolução quando ela é o gargalo. Se o atraso é do processador, reduz o número de estrelas. Com folga, recupera o detalhe e calcula a imagem em até 1,41 vez a resolução da tela.
+- **Placa errada:** no Windows, o navegador pode ignorar o pedido pela placa dedicada. A abertura informa a placa em uso e, se for a integrada ou o processador, explica como trocar.
+- **Medidor:** a tecla `M` mostra quadros por segundo, pior quadro, tempo da placa e do processador e resolução.
+- **Módulo novo:** acrescente-o à lista de `modulepreload` do `index.html`; `npm test` acusa se faltar.
+
 ## Alta velocidade
 
 `js/render/warp.js` transforma os pontos do céu (estrelas, galáxias e nebulosas) em riscos ao longo do movimento real da nave, abre o campo de visão e estica a imagem nas bordas. A intensidade depende de quantos vizinhos a nave cruza por segundo, não do valor da velocidade: por isso funciona entre estrelas e entre galáxias. Os riscos reaproveitam os shaders dos pontos; ao mudar um deles, mantenha as linhas de `gl_Position` e `gl_PointSize` no mesmo formato. Quem ativa "reduzir movimento" no sistema não vê o efeito.

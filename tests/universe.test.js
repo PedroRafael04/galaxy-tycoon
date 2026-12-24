@@ -247,3 +247,37 @@ test('sistemas sorteados: repetíveis, variados e precisos longe da Terra', () =
   }
   const s = [...Array(40)].map((_, i) => censusOf(galaxyById('@m87')).byNumber(5e6 + i)).find((x) => systemOf(x).bodies.length), b = systemOf(s).bodies[0], r = relative(b.pos, s.pos); r.forEach((x, i) => assert.equal(x, b.d[i])); // sem perda, a 54 milhões de anos-luz
 });
+
+// ---- Placa de vídeo e carregamento ----
+import { readFileSync, readdirSync } from 'node:fs';
+import { Governor, NATIVE, STEPS, classifyGpu } from '../js/render/gpu.js';
+test('o jogo reconhece placa dedicada, integrada e desenho por processador', () => {
+  for (const [raw, name, kind] of [
+    ['ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 (0x00002786) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'NVIDIA GeForce RTX 4070', 'dedicated'],
+    ['ANGLE (AMD, AMD Radeon RX 6700 XT (0x000073DF) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'AMD Radeon RX 6700 XT', 'dedicated'],
+    ['ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'AMD Radeon Graphics', 'integrated'],
+    ['ANGLE (Intel, Intel(R) UHD Graphics 770 (0x00004680) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Intel UHD Graphics 770', 'integrated'],
+    ['ANGLE (Intel, Intel(R) Arc(TM) A770 Graphics (0x000056A0) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Intel Arc A770 Graphics', 'dedicated'],
+    ['ANGLE (NVIDIA, Vulkan 1.3.242 (NVIDIA GeForce RTX 4070 (0x00002786)), NVIDIA)', 'NVIDIA GeForce RTX 4070', 'dedicated'],
+    ['NVIDIA GeForce GTX 980, or similar', 'NVIDIA GeForce GTX 980', 'dedicated'], ['NVIDIA GeForce RTX 3060/PCIe/SSE2', 'NVIDIA GeForce RTX 3060', 'dedicated'],
+    ['ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)', 'Apple M2', 'unknown'], ['', 'não informada', 'unknown'],
+  ]) assert.deepEqual(classifyGpu(raw), { name, kind });
+  assert.equal(classifyGpu('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)').kind, 'software');
+  assert.equal(classifyGpu('ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)').kind, 'software');
+});
+test('a qualidade só cai quando a placa é o gargalo, e volta quando há folga', () => {
+  const run = (q, s, dt, gpu) => { for (let t = 0; t < s; t += dt) q.tick(dt, typeof gpu === 'function' ? gpu(q) : gpu); return q; };
+  const cost = (native) => (q) => native * q.scale ** 2;
+  let q = run(new Governor(), 20, 1 / 20, 3); assert.equal(q.step, NATIVE); assert.ok(q.cpu < 1); // placa ociosa, processador lento
+  run(q, 60, 1 / 60, 9); assert.equal(q.cpu, 1); assert.equal(q.step, NATIVE);
+  q = run(new Governor(), 6, 1 / 20, 40); assert.ok(q.step < NATIVE && q.detail < 1); run(q, 400, 1 / 60, 3); assert.equal(q.detail, 1); // o detalhe também volta
+  q = run(new Governor(), 60, 1 / 144, cost(2)); assert.equal(q.step, STEPS.length - 1); // placa forte: imagem maior que a tela
+  q = run(new Governor(), 60, 1 / 60, null); assert.equal(q.step, NATIVE); // sem cronômetro, nunca passa da resolução nativa
+  q = run(new Governor(), 10, 0.25, 220); assert.ok(q.step < NATIVE); assert.equal(run(new Governor(), 10, 0.25, null).step, NATIVE);
+  q = new Governor(); for (let i = 0; i < 4; i++) q.tick(0.15, 40); assert.equal(q.step, NATIVE); // engasgos logo após carregar não contam
+});
+test('a página adianta o download de todos os módulos, e só dos que existem', () => {
+  const list = [...readFileSync('index.html', 'utf8').matchAll(/modulepreload" href="(js\/[^"]+)"/g)].map((m) => m[1]).sort();
+  const files = readdirSync('js', { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => `${f.parentPath ?? f.path}/${f.name}`.replace(/\\/g, '/')).sort();
+  assert.deepEqual(list, files);
+});
