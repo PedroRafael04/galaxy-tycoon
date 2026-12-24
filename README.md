@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Versão 0.14.0" src="https://img.shields.io/badge/vers%C3%A3o-0.14.0-a9e5c0?labelColor=0a1a14">
+  <img alt="Versão 0.15.0" src="https://img.shields.io/badge/vers%C3%A3o-0.15.0-a9e5c0?labelColor=0a1a14">
   <img alt="Three.js 0.170" src="https://img.shields.io/badge/three.js-0.170-a9e5c0?labelColor=0a1a14">
   <img alt="WebGL 2" src="https://img.shields.io/badge/WebGL-2-a9e5c0?labelColor=0a1a14">
   <img alt="Sem etapa de build" src="https://img.shields.io/badge/build-nenhum-a9e5c0?labelColor=0a1a14">
@@ -38,6 +38,10 @@ O universo tem 93 bilhões de anos-luz de diâmetro e cerca de 2 trilhões de ga
 | Nebulosas, restos de supernova e supernovas | 128 |
 | Corpos do Sistema Solar | 145 |
 | Exoplanetas, em 407 sistemas | 948 |
+
+Cada objeto tem uma ficha técnica com foto, desenhada na hora pelos mesmos shaders do voo. Dá para ver como ele é antes de decidir viajar até lá:
+
+![Fichas da Galáxia do Sombrero, de Betelgeuse, de Saturno e de Europa, cada uma com a foto do objeto](docs/img/fichas.jpg)
 
 ## Galáxias
 
@@ -128,7 +132,7 @@ Os exoplanetas têm órbita, massa e raio medidos sempre que existe medição. A
 
 ### Mundos gerados
 
-Nove em cada dez estrelas geradas da Via Láctea têm sistema, e cerca de um em cada quatro sistemas é enorme: até 20 planetas, mais de cem luas e cinco cinturões. Em volta delas, o gerador cria mundos de quase 30 classes: gigantes de todas as cores, superjúpiteres, superterras, oceanos globais, protoplanetas derretidos. Cada cor exótica tem uma causa plausível, que a ficha explica: o verde de um gigante vem do metano com enxofre, e um mar púrpura, de micróbios que usam a retina em vez da clorofila. Anéis podem ir até o limite de Roche do planeta, sete vezes o raio dele nos casos extremos.
+Em volta das outras estrelas, o gerador cria mundos de quase 30 classes: gigantes de todas as cores, superjúpiteres, superterras, oceanos globais, protoplanetas derretidos. Cada cor exótica tem uma causa plausível, que a ficha explica: o verde de um gigante vem do metano com enxofre, e um mar púrpura, de micróbios que usam a retina em vez da clorofila. Anéis podem ir até o limite de Roche do planeta, sete vezes o raio dele nos casos extremos.
 
 | | | |
 |:-:|:-:|:-:|
@@ -141,7 +145,13 @@ As fichas são coesas. Tudo sai de uma cadeia só: a idade da estrela limita a d
 
 ![Ficha de um gigante gasoso gerado](docs/img/tela-mundo-gerado.jpg)
 
-![O Sistema Solar visto de cima, com as órbitas](docs/img/tela-sistema-solar.jpg)
+### Sistemas estelares
+
+Nove em cada dez estrelas geradas da Via Láctea têm planetas, e cerca de um em cada quatro sistemas é enorme: chegam a 20 planetas, mais de cem luas e cinco cinturões.
+
+| Sistema Solar | Sistema gerado, com 18 planetas e 133 luas |
+|:-:|:-:|
+| ![O Sistema Solar visto de cima, com as órbitas](docs/img/tela-sistema-solar.jpg) | ![Sistema HZS HN6803-L7V7, com 18 planetas, 133 luas e 4 cinturões](docs/img/tela-sistema-enorme.jpg) |
 
 ## O jogo de magnata
 
@@ -150,7 +160,7 @@ As fichas são coesas. Tudo sai de uma cadeia só: a idade da estrela limita a d
 3. **Compre.** O contrato traz as cláusulas da galáxia escolhida. Assine, pague e receba o selo de quitado.
 4. **Administre.** As propriedades ficam no catálogo, com viagem rápida.
 
-| Bússola Cósmica e ficha de recursos | Contrato assinado |
+| Bússola Cósmica, com as galáxias próximas, e ficha técnica | Contrato assinado |
 |:-:|:-:|
 | ![Bússola Cósmica e ficha da Galáxia do Sombrero](docs/img/tela-bussola.jpg) | ![Contrato de compra da Galáxia do Sombrero](docs/img/tela-contrato.jpg) |
 

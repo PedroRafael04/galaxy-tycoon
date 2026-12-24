@@ -80,6 +80,14 @@ Massa e idade seguem a função de massa de Kroupa. `evolution.js` transforma as
 
 É a única busca do jogo. Na aba Galáxias, os filtros "Perto" mostram as até 700 galáxias em volta da nave (`act.around`) e se refazem quando ela muda de vizinhança, exceto com o cursor sobre a lista. A busca por nome vale para as reais e para essas vizinhas.
 
+## Fotos e miniaturas
+
+`js/render/studio.js` fotografa os objetos para a ficha, a Bússola Cósmica e o contrato, com os shaders do voo.
+
+- **Tamanho do alvo:** `Studio.target` cria um alvo do tamanho exato do canvas. Ler além dos limites de um alvo devolve pixels pretos sem acusar erro: era o que apagava as miniaturas da Bússola depois que uma ficha era aberta.
+- **Foto ou miniatura:** acima de 200 pixels de largura (`isPhoto`) o desenho ganha detalhe. A foto de um planeta sai primeiro com o mapa de 256 pontos e fica nítida quando o de 1024 termina, em fatias.
+- **Álbum:** as imagens prontas ficam guardadas (12 fotos e 400 miniaturas), e uma lista refeita as recupera na hora. Uma imagem toda preta é tratada como falha: o jogo tenta de novo e não a guarda.
+
 ## Nomes das estrelas geradas
 
 `js/stellar/names.js` dá a cada estrela uma designação como `HZS KQ4827-M7B3`:
