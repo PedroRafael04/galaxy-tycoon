@@ -57,7 +57,7 @@ export function appearance(n, r) {
     const k = variety(n, 7, [1, 2, 3, 3], 2), wind = t === 'wind'; v.form = [r.range(0.1, 0.5), 0, 0, 0];
     if (k === 1 || k === 4) v.form[1] = r.range(0.44, 0.56); if (k === 2) v.form[0] = r.range(0.9, 1.5); if (k === 3) { v.p[0] = 0.5; v.p[2] = r.range(1.6, 1.95); }
     if (k === 5) { v.p[3] = 1; v.p[4] = r.range(0.12, 0.4); v.p[5] = r.range(1.2, 2.2); } if (k === 6) { v.p[6] = r.range(0.75, 0.95); v.p[2] = 1; } if (k === 4) v.p[15] = 1;
-    if (wind) { v.p[7] = r.range(0.01, 0.12); v.p[11] = r.range(0.7, 1); v.gain = 0.75; if (k === 0) { v.p[12] = r.range(0.4, 0.6); v.p[13] = 0.8; } }
+    v.p[8] = wind ? 0.16 + 0.2 * v.p[15] : 0.09; if (wind) { v.p[7] = r.range(0.01, 0.12); v.p[11] = r.range(0.7, 1); v.gain = 0.75; if (k === 0) { v.p[12] = r.range(0.4, 0.6); v.p[13] = 0.8; } }
     v.pal = wind ? WIND_PAL[variety(n, WIND_PAL.length, [1, 2, 3, 4], 3)] : SNR_ALL[variety(n, SNR_ALL.length, [1, 3, 4, 2], 5)];
   }
   if (!real && (t === 'hii' || t === 'refl' || t === 'dark')) {

@@ -7,6 +7,7 @@ import { EARTH, offset, relative, len } from '../universe/position.js';
 import { frame, sky, turn } from '../universe/sky.js';
 import { NEBULAE } from '../data/nebulae.js';
 import { censusOf } from '../stellar/census.js';
+import { noise3 } from '../core/noise.js';
 import { appearance, PALETTES } from './visual.js';
 
 export const TYPES = {
@@ -60,6 +61,9 @@ function buildReal() {
 export const realNebulae = (g) => { if (!REAL.size) buildReal(); return REAL.get(g.id) ?? []; };
 export const nebulaCompass = () => { realNebulae(MILKY_WAY); return [...REAL.values()].flat(); };
 
+/** Cor vista de longe, onde só o gás dominante conta: hidrogênio rosado, luz azul espalhada, oxigênio esverdeado. */
+const FAR = { hii: [0.95, 0.42, 0.5], refl: [0.42, 0.55, 0.95], wind: [0.6, 0.6, 0.75], pn: [0.45, 0.8, 0.75], snr: [0.8, 0.5, 0.5] };
+
 // ---- Sorteadas ----
 export class Catalog {
   constructor(g) { this.g = g; this.counts = nebulaCounts(g); this.real = realNebulae(g); this.total = this.counts.total; this.made = new Map(); this.next = 0; this.census = censusOf(g); this.size = this.total + this.real.length;
@@ -81,7 +85,28 @@ export class Catalog {
     return { i, type, seed, age, sn, R, rel, lum: type === 'sn' ? 10 ** r.range(8.9, 9.8) : 0 };
   }
 
-  put(j, s, v) { this.form[j] = v.mode ? (v.p[3] > 0.5 ? 2 : 1) : v.shape ? 0 : v.form[0]; const c = PALETTES[v.pal]; this.pos.set(s.rel, j * 3); const m = s.type === 'dark' ? [0, 0, 0] : c[1].map((x, k) => 0.7 * x + 0.2 * c[2][k] + 0.1 * c[0][k]); this.col.set(m, j * 3); this.dat.set([s.R, s.lum || (s.type === 'pn' ? 400 : s.type === 'dark' ? 0 : 60 * s.R * s.R), s.type === 'sn' ? 2 : s.type === 'pn' ? 1 : 0], j * 3); }
+  /**
+   * Quais das sorteadas existem de fato. O gás se junta em grandes complexos, com vazios entre eles, e duas nebulosas não ocupam o mesmo
+   * lugar: as maiores ficam, e as que cairiam em cima delas saem. As demais não mudam de número, nome ou lugar.
+   */
+  thin() {
+    const { g, pos, dat } = this, n0 = this.real.length, gone = this.absent = new Uint8Array(this.size), cell = 320, grid = new Map(), key = (x, y, z) => (x * 73856093) ^ (y * 19349663) ^ (z * 83492791);
+    const seen = { ...this.counts }, list = [], wide = Math.min(2600, g.R * 0.12), seed = hash(g.seed, 0x601d), sfr = describe(g).sfr; let novas = 0; const types = {};
+    const drop = (j) => { gone[j] = 1; seen[this.typeOf(j)]--; dat[j * 3] = dat[j * 3 + 1] = 0; };
+    const claim = (j) => { const R = dat[j * 3], x = pos[j * 3], y = pos[j * 3 + 1], z = pos[j * 3 + 2], r = R * 3.4 + 130, lo = [x, y, z].map((v) => Math.floor((v - r) / cell)), hi = [x, y, z].map((v) => Math.floor((v + r) / cell));
+      for (let a = lo[0]; a <= hi[0]; a++) for (let b = lo[1]; b <= hi[1]; b++) for (let c = lo[2]; c <= hi[2]; c++) { const k = key(a, b, c); let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(j); } };
+    const free = (j) => { const R = dat[j * 3], x = pos[j * 3], y = pos[j * 3 + 1], z = pos[j * 3 + 2]; for (const o of grid.get(key(Math.floor(x / cell), Math.floor(y / cell), Math.floor(z / cell))) ?? []) if (Math.hypot(pos[o * 3] - x, pos[o * 3 + 1] - y, pos[o * 3 + 2] - z) < 1.7 * (R + dat[o * 3]) + Math.min(130, g.R * 0.01)) return false; return true; };
+    this.real.forEach((n, j) => { if (n.type !== 'sn') claim(j); });
+    for (let i = 0; i < this.total; i++) { const t = this.typeAt(i), j = n0 + i; if (t === 'sn') { if (++novas > (sfr > 1.5 ? 2 : 1)) drop(j); } else if (t !== 'pn') list.push(j); }
+    list.sort((a, b) => dat[b * 3] - dat[a * 3]);
+    for (const j of list) {
+      const t = this.typeOf(j), k = (types[t] = (types[t] ?? 0) + 1), a = noise3(seed, pos[j * 3] / wide, pos[j * 3 + 1] / wide, pos[j * 3 + 2] / wide) * 0.7 + noise3(seed + 1, pos[j * 3] / wide * 2.7, pos[j * 3 + 1] / wide * 2.7, pos[j * 3 + 2] / wide * 2.7) * 0.3, keep = Math.max(0.04, Math.min(1, (a - 0.36) * 4));
+      if (k > 2 && ((hash(seed, j) % 1000) / 1000 > keep || !free(j))) drop(j); else claim(j); // as duas maiores de cada tipo ficam sempre
+    }
+    this.counts.seen = { ...seen, total: this.total - gone.reduce((s, x) => s + x, 0) };
+  }
+
+  put(j, s, v) { this.form[j] = v.mode ? (v.p[3] > 0.5 ? 2 : 1) : v.shape ? 0 : v.form[0]; const c = PALETTES[v.pal]; this.pos.set(s.rel, j * 3); const far = FAR[s.type], m = s.type === 'dark' ? [0, 0, 0] : c[1].map((x, k) => { const p = 0.7 * x + 0.2 * c[2][k] + 0.1 * c[0][k]; return far ? 0.6 * far[k] + 0.4 * p : p; }); this.col.set(m, j * 3); this.dat.set([s.R, s.lum || (s.type === 'pn' ? 400 : s.type === 'dark' ? 0 : 60 * s.R * s.R), s.type === 'sn' ? 2 : s.type === 'pn' ? 1 : 0], j * 3); }
 
   /** Prepara o catálogo em fatias de tempo. @returns verdadeiro quando pronto */
   prepare(ms = Infinity) {
@@ -89,7 +114,7 @@ export class Catalog {
     const t = performance.now(), n0 = this.real.length;
     if (!this.next) this.real.forEach((n, j) => this.put(j, n, lookOf(n)));
     while (this.next < this.total) { const s = this.seed(this.next); this.put(n0 + this.next, s, lookOf(s)); this.next++; if ((this.next & 31) === 0 && performance.now() - t > ms) return false; }
-    return this.ready = true;
+    this.thin(); return this.ready = true;
   }
 
   /** Nebulosa pelo lugar nas listas: primeiro as reais, depois as sorteadas. */
@@ -105,7 +130,7 @@ export class Catalog {
   /** As k mais próximas de um ponto (em relação ao centro, eixos do universo). @returns [[posição na lista, distância]] */
   nearest(eye, k, ok = () => true) {
     const out = [], end = this.real.length + this.next;
-    for (let j = 0; j < end; j++) { const d = Math.hypot(this.pos[j * 3] - eye[0], this.pos[j * 3 + 1] - eye[1], this.pos[j * 3 + 2] - eye[2]) ; if (out.length === k && d >= out[k - 1][1]) continue; if (!ok(this.typeOf(j))) continue; let a = out.length; while (a && out[a - 1][1] > d) a--; out.splice(a, 0, [j, d]); if (out.length > k) out.pop(); }
+    for (let j = 0; j < end; j++) { if (this.absent?.[j]) continue; const d = Math.hypot(this.pos[j * 3] - eye[0], this.pos[j * 3 + 1] - eye[1], this.pos[j * 3 + 2] - eye[2]) ; if (out.length === k && d >= out[k - 1][1]) continue; if (!ok(this.typeOf(j))) continue; let a = out.length; while (a && out[a - 1][1] > d) a--; out.splice(a, 0, [j, d]); if (out.length > k) out.pop(); }
     return out;
   }
   typeOf(j) { return j < this.real.length ? this.real[j].type : this.typeAt(j - this.real.length); }
@@ -113,7 +138,7 @@ export class Catalog {
   search(text) {
     const key = (s) => s.toUpperCase().replace(/−/g, '-').replace(/\./g, ',').replace(/\s/g, ''), q = key(text), m = /^(HII|RFN|DKN|WRB|PN|SNR|SN)?G?\d/.exec(q); if (!m || q.length < 5) return [];
     if (!this.prepare(60)) return []; const out = [], from = this.real.length;
-    for (let i = 0; i < this.total && out.length < 12; i++) { const j = (from + i) * 3, c = coords(this.g, [this.pos[j], this.pos[j + 1], this.pos[j + 2]]); if (key(TYPES[this.typeAt(i)].code + c).includes(q)) out.push(this.at(from + i)); }
+    for (let i = 0; i < this.total && out.length < 12; i++) { if (this.absent[from + i]) continue; const j = (from + i) * 3, c = coords(this.g, [this.pos[j], this.pos[j + 1], this.pos[j + 2]]); if (key(TYPES[this.typeAt(i)].code + c).includes(q)) out.push(this.at(from + i)); }
     return out;
   }
 }

@@ -50,7 +50,7 @@ function start() {
     current: () => inside,
     byNumber: (g, n) => censusOf(g).byNumber(n),
     byCode: (g, code) => censusOf(g).byCode(code),
-    nebulae: (g, ok) => { const c = catalogOf(g); if (!c.prepare(40)) return null; const eye = g === inside ? ship.vectorTo(g).map((x) => -x) : [0, 0, 0]; return { counts: c.counts, list: c.nearest(eye, 80, ok).map(([j]) => c.at(j)) }; },
+    nebulae: (g, ok) => { const c = catalogOf(g); if (!c.prepare(40)) return null; const eye = g === inside ? ship.vectorTo(g).map((x) => -x) : [0, 0, 0]; return { counts: c.counts.seen, list: c.nearest(eye, 80, ok).map(([j]) => c.at(j)) }; },
     nebulaByCode: (g, code) => catalogOf(g).search(code),
     dive(g) { act.select(g); if (describe(g).bh.none) return; ship.travel(g, 'hole'); closeSmall(); },
     close() { act.select(null); },
