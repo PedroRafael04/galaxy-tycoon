@@ -8,9 +8,89 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=IBM+Plex+Sans:wght@400;500;600&family=Mr+De+Haviland&display=swap">
 <link rel="stylesheet" href="css/style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<!-- Todos os módulos de uma vez, sem esperar um pedir o outro. npm test confere esta lista. -->
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/EffectComposer.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/RenderPass.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/UnrealBloomPass.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/ShaderPass.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/OutputPass.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/Pass.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/MaskPass.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/shaders/CopyShader.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/shaders/LuminosityHighPassShader.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/shaders/OutputShader.js">
+<link rel="modulepreload" href="js/config.js">
+<link rel="modulepreload" href="js/core/format.js">
+<link rel="modulepreload" href="js/core/noise.js">
+<link rel="modulepreload" href="js/core/rng.js">
+<link rel="modulepreload" href="js/data/exoplanets.js">
+<link rel="modulepreload" href="js/data/famous.js">
+<link rel="modulepreload" href="js/data/local-group.js">
+<link rel="modulepreload" href="js/data/nebula-shapes.js">
+<link rel="modulepreload" href="js/data/nebulae.js">
+<link rel="modulepreload" href="js/data/planet-notes.js">
+<link rel="modulepreload" href="js/data/solar-moons.js">
+<link rel="modulepreload" href="js/data/solar-system.js">
+<link rel="modulepreload" href="js/data/stars-catalog.js">
+<link rel="modulepreload" href="js/data/stars-famous.js">
+<link rel="modulepreload" href="js/flight/input.js">
+<link rel="modulepreload" href="js/flight/ship.js">
+<link rel="modulepreload" href="js/game/state.js">
+<link rel="modulepreload" href="js/main.js">
+<link rel="modulepreload" href="js/nebula/catalog.js">
+<link rel="modulepreload" href="js/nebula/describe.js">
+<link rel="modulepreload" href="js/nebula/visual.js">
+<link rel="modulepreload" href="js/planet/atlas.js">
+<link rel="modulepreload" href="js/planet/describe.js">
+<link rel="modulepreload" href="js/planet/looks.js">
+<link rel="modulepreload" href="js/planet/physics.js">
+<link rel="modulepreload" href="js/planet/system.js">
+<link rel="modulepreload" href="js/render/engine.js">
+<link rel="modulepreload" href="js/render/field.js">
+<link rel="modulepreload" href="js/render/galaxies.js">
+<link rel="modulepreload" href="js/render/glsl-nebula.js">
+<link rel="modulepreload" href="js/render/glsl-planet.js">
+<link rel="modulepreload" href="js/render/glsl-stars.js">
+<link rel="modulepreload" href="js/render/glsl.js">
+<link rel="modulepreload" href="js/render/gpu.js">
+<link rel="modulepreload" href="js/render/nebulae.js">
+<link rel="modulepreload" href="js/render/nucleus.js">
+<link rel="modulepreload" href="js/render/planets.js">
+<link rel="modulepreload" href="js/render/star-body.js">
+<link rel="modulepreload" href="js/render/stars.js">
+<link rel="modulepreload" href="js/render/warmup.js">
+<link rel="modulepreload" href="js/render/warp.js">
+<link rel="modulepreload" href="js/stellar/census.js">
+<link rel="modulepreload" href="js/stellar/density.js">
+<link rel="modulepreload" href="js/stellar/evolution.js">
+<link rel="modulepreload" href="js/stellar/famous.js">
+<link rel="modulepreload" href="js/stellar/names.js">
+<link rel="modulepreload" href="js/stellar/star.js">
+<link rel="modulepreload" href="js/ui/arrival.js">
+<link rel="modulepreload" href="js/ui/contract.js">
+<link rel="modulepreload" href="js/ui/dossier.js">
+<link rel="modulepreload" href="js/ui/drawer.js">
+<link rel="modulepreload" href="js/ui/guilloche.js">
+<link rel="modulepreload" href="js/ui/hud.js">
+<link rel="modulepreload" href="js/ui/loader.js">
+<link rel="modulepreload" href="js/ui/nebula-sheet.js">
+<link rel="modulepreload" href="js/ui/perf.js">
+<link rel="modulepreload" href="js/ui/planet-sheet.js">
+<link rel="modulepreload" href="js/ui/star-sheet.js">
+<link rel="modulepreload" href="js/universe/atlas.js">
+<link rel="modulepreload" href="js/universe/cells.js">
+<link rel="modulepreload" href="js/universe/cosmology.js">
+<link rel="modulepreload" href="js/universe/galaxy.js">
+<link rel="modulepreload" href="js/universe/names.js">
+<link rel="modulepreload" href="js/universe/position.js">
+<link rel="modulepreload" href="js/universe/resources.js">
+<link rel="modulepreload" href="js/universe/sky.js">
 </head>
-<body class="title">
+<body class="title loading">
 <canvas id="space" aria-label="Vista do universo"></canvas>
+<canvas id="l-rosette" aria-hidden="true"></canvas>
 <div id="marks"></div>
 <div id="needle" hidden><i></i><span></span></div>
 
@@ -19,9 +99,11 @@
 <section id="opening">
   <h1>Galaxy Tycoon</h1>
   <p>O universo observável está à venda. Voe até uma galáxia, avalie seus recursos, assine o contrato.</p>
+  <div id="load"><div id="l-bar" role="progressbar" aria-label="Carregando o jogo" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div><div id="l-line"><span id="l-text">Baixando o jogo</span><b id="l-num">0%</b></div><small>A primeira vez é a mais demorada. Depois, o navegador costuma reaproveitar os shaders já compilados.</small></div>
   <div id="t-actions"><button id="t-play" class="main" type="button">Começar a explorar</button><button id="t-reset" type="button">Redefinir Meu Progresso</button></div>
   <p id="t-msg" role="status"></p>
   <p id="t-note">93 bilhões de anos-luz de diâmetro, cerca de 2 trilhões de galáxias</p>
+  <p id="t-gpu"></p><button id="t-fix" type="button" hidden>Como resolver</button>
 </section>
 
 <header id="bar">
@@ -33,6 +115,8 @@
     <button id="b-help" type="button">Ajuda</button>
   </nav>
 </header>
+
+<section id="perf" aria-label="Medidor de desempenho" hidden><dl id="p-rows"></dl></section>
 
 <aside id="drawer" hidden aria-labelledby="w-title">
   <header><h2 id="w-title">Radar</h2><button id="w-close" class="x" type="button" aria-label="Fechar">×</button></header>
@@ -100,12 +184,27 @@
     <div><dt>Botão direito</dt><dd>orbitar o planeta, a estrela, a nebulosa, a galáxia ou o buraco negro</dd></div><div><dt>Clique</dt><dd>selecionar uma galáxia ou, dentro dela, uma estrela, nebulosa, planeta, lua ou asteroide</dd></div>
     <div><dt>G</dt><dd>viajar até a selecionada</dd></div><div><dt>I, B</dt><dd>entrar na galáxia, mergulhar no buraco negro</dd></div><div><dt>N, L</dt><dd>entrar no sistema da estrela, mostrar ou esconder as órbitas</dd></div>
     <div><dt>C</dt><dd>Bússola Cósmica, com galáxias, estrelas, planetas e nebulosas reais</dd></div><div><dt>T, P</dt><dd>radar, propriedades</dd></div><div><dt>Espaço</dt><dd>parar</dd></div>
-    <div><dt>O, V</dt><dd>modo órbita, assistência de aproximação</dd></div><div><dt>H</dt><dd>esconder a interface</dd></div>
+    <div><dt>O, V</dt><dd>modo órbita, assistência de aproximação</dd></div><div><dt>H, M</dt><dd>esconder a interface, medidor de desempenho</dd></div>
   </dl>
   <p>No celular: arraste para girar, segure Avançar para voar e use dois dedos ou a barra para acelerar.</p>
+  <button id="h-gpu" type="button">Desempenho e placa de vídeo</button>
 </dialog>
 
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<dialog id="gpu" aria-labelledby="g-title">
+  <button id="g-close" class="x" type="button" aria-label="Fechar">×</button>
+  <h2 id="g-title">Placa de vídeo</h2>
+  <p id="g-now"></p>
+  <p id="g-soft" hidden>Primeiro, abra as configurações do navegador, entre em Sistema e ative a aceleração gráfica (ou de hardware). Depois, reinicie o navegador.</p>
+  <h3>Para usar a placa dedicada no Windows</h3>
+  <ol>
+    <li>Abra Configurações, Sistema, Tela, Elementos gráficos.</li>
+    <li>Adicione o seu navegador à lista e escolha a opção Alto desempenho.</li>
+    <li>Feche todas as janelas do navegador e abra o jogo de novo.</li>
+  </ol>
+  <p>No Chrome, a opção <code>chrome://flags/#force-high-performance-gpu</code> faz o mesmo. Em computador de mesa, confira também se o cabo do monitor está ligado na placa dedicada, e não na placa-mãe.</p>
+  <button id="g-perf" type="button">Mostrar medidor de desempenho</button>
+</dialog>
+
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

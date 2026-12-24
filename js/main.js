@@ -18,6 +18,9 @@ import { Contract } from './ui/contract.js';
 import { Drawer } from './ui/drawer.js';
 import { Hud } from './ui/hud.js';
 import { Arrival } from './ui/arrival.js';
+import { Loader } from './ui/loader.js';
+import { Perf } from './ui/perf.js';
+import { Warmup, breathe } from './render/warmup.js';
 import { START_BALANCE } from './config.js';
 import { money, num } from './core/format.js';
 
@@ -63,7 +66,7 @@ function start() {
     },
   };
   const closeSmall = () => { if (narrow()) { if (drawer.mode) drawer.open(drawer.mode); $('#dossier').hidden = true; } };
-  const dossier = new Dossier(game, act), contract = new Contract(game, act), drawer = new Drawer(game, act, byId), hud = new Hud(game, act), arrival = new Arrival();
+  const dossier = new Dossier(game, act), contract = new Contract(game, act), drawer = new Drawer(game, act, byId), hud = new Hud(game, act), arrival = new Arrival(), perf = new Perf(engine);
 
   // ---- Seleção: a galáxia visível mais próxima do cursor ----
   const v = new THREE.Vector3();
@@ -120,6 +123,7 @@ function start() {
       if (code === 'KeyP') drawer.open('catalog');
       if (code === 'KeyV') toggleAssist();
       if (code === 'KeyO') toggleOrbit();
+      if (code === 'KeyM') perf.toggle();
       if (code === 'KeyH') document.body.classList.toggle('bare');
       if (code === 'Escape') { if (document.body.classList.contains('bare')) document.body.classList.remove('bare'); else if (drawer.mode) drawer.open(drawer.mode); else act.select(null); }
     },
@@ -146,11 +150,36 @@ function start() {
   };
   $('#t-reset').onblur = () => $('#t-reset').classList.contains('sure') && setTimeout(() => askReset(false), 200);
   ship.reanchor(home.pos);
-  $('#t-play').onclick = () => {
+  const depart = () => {
     playing = true; input.enabled = true; document.body.classList.remove('title');
     if (!ship.load(game.data.ship, byId)) { ship.travel(home); act.select(home); if (narrow()) $('#dossier').hidden = true; }
   };
-  game.connectCloud().then((r) => { if (r === 'loaded') { canContinue(); if (playing) ship.load(game.data.ship, byId); } });
+  $('#t-play').onclick = async () => {
+    if (busy) return;
+    if (game.data.ship && spot() !== prepared) { busy = true; loader.show(); try { await arrive(loader.stage(1)); } catch (e) { console.warn('Preparo do destino falhou.', e); } finally { busy = false; loader.hide(); engine.governor.rest(); } }
+    depart();
+  };
+  const cloud = game.connectCloud().then((r) => { if (r === 'loaded') { canContinue(); if (playing) ship.load(game.data.ship, byId); } });
+
+  // ---- Carregamento: shaders, mapas, a Via Láctea e o lugar onde a partida parou ----
+  const loader = new Loader(), warm = new Warmup(engine); let busy = true, prepared = '';
+  const spot = () => { const s = game.data.ship; return s ? JSON.stringify([s.anchor, s.at, s.off?.map((x) => +x.toPrecision(3))]) : ''; };
+  async function arrive(report) {
+    prepared = spot(); if (!ship.load(game.data.ship, byId)) return;
+    const text = 'Abrindo o lugar onde você parou'; report(0, text); engine.frame(ship, 0.05, 0); await breathe();
+    if (engine.inside > 0.001 && engine.first) await warm.galaxy(engine.first.g, describe(engine.first.g).name, (x, t) => report(x * 0.4, t));
+    await warm.settle(ship, text, (x, t) => report(0.4 + x * 0.6, t));
+  }
+  async function load() {
+    const shaders = loader.stage(0.5), maps = loader.stage(0.1), milky = loader.stage(0.12), sky = loader.stage(0.1), last = loader.stage(0.18);
+    try {
+      await warm.compile(shaders); await warm.maps(maps); await warm.galaxy(home, 'a Via Láctea', milky);
+      sky(0, 'Procurando sua partida salva'); await Promise.race([cloud, new Promise((r) => setTimeout(r, 4000))]);
+      if (game.data.ship) await arrive(last);
+      poseTitle(0); await warm.settle(ship, 'Abrindo o universo observável', game.data.ship ? () => {} : sky);
+    } catch (e) { console.error('Parte do carregamento falhou; o jogo segue e compila o que faltar durante o voo.', e); }
+    busy = false; canContinue(); loader.hide(); engine.governor.rest(2); document.body.classList.add('ready');
+  }
 
   // ---- Entrada na galáxia ----
   $('#where').onclick = () => { const s = engine.star, c = engine.nebulae.closest, w = engine.planets.closest, sys = engine.planets.system; if (sys && engine.host.d < sys.radius && !(s && s.d < s.R * 40)) return act.select(w && w.d < w.b.R * 2500 ? w.b : sys.star); if (inside && c && !(s && s.d < s.R * 2000) && act.distance(c) < c.R) return act.select(c); act.select(s && s.d < s.R * 2000 ? s.s : near && near.d < near.g.R * 1.3 ? near.g : null); };
@@ -174,18 +203,20 @@ function start() {
   // ---- Laço principal ----
   const persist = () => { if (playing && !ship.trip) { game.data.ship = ship.save(engine.planets.closest?.b); game.saveLocal(); } };
   setInterval(persist, 5000); addEventListener('pagehide', persist);
-  document.addEventListener('visibilitychange', () => document.hidden && persist());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); else engine.governor.rest(); });
   let last = performance.now(), time = 0;
+  function poseTitle(dt) { // a Via Láctea gira atrás do título
+    title += dt * 0.05;
+    const q = new THREE.Quaternion(...home.quat), n = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+    const p = new THREE.Vector3(Math.cos(title), Math.sin(title), 0.62).normalize().applyQuaternion(q), d = home.R * (narrow() ? 3 : 1.75);
+    ship.reanchor(home.pos); ship.off = [p.x * d, p.y * d, p.z * d];
+    ship.quat.setFromRotationMatrix(new THREE.Matrix4().lookAt(p, new THREE.Vector3(), n));
+    if (narrow()) ship.rotate(0, 0.3, 0); else ship.rotate(0.3, 0, 0);
+  }
   function frame(now) {
-    const dt = Math.min(0.1, (now - last) / 1000); engine.adapt((now - last) / 1000); last = now; time += dt;
-    if (!playing) { // a Via Láctea gira atrás do título
-      title += dt * 0.05;
-      const q = new THREE.Quaternion(...home.quat), n = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
-      const p = new THREE.Vector3(Math.cos(title), Math.sin(title), 0.62).normalize().applyQuaternion(q), d = home.R * (narrow() ? 3 : 1.75);
-      ship.off = [p.x * d, p.y * d, p.z * d];
-      ship.quat.setFromRotationMatrix(new THREE.Matrix4().lookAt(p, new THREE.Vector3(), n));
-      if (narrow()) ship.rotate(0, 0.3, 0); else ship.rotate(0.3, 0, 0);
-    } else {
+    if (busy) { last = now; if (!api.paused) requestAnimationFrame(frame); return; } // o carregamento está usando a nave e a placa
+    const began = performance.now(), gap = now - last, dt = Math.min(0.1, gap / 1000); engine.adapt(gap / 1000); last = now; time += dt;
+    if (!playing) poseTitle(dt); else {
       const rel = selected && ship.vectorTo(selected);
       ship.update(dt, input.read(), near, rel && { [selected.star || selected.neb || selected.body ? 's' : 'g']: selected, rel, d: len(rel) }, engine.star && { ...engine.star, reach: engine.planets.system?.star === engine.star.s ? engine.planets.system.radius : 0 }, engine.planets.closest);
     }
@@ -195,16 +226,15 @@ function start() {
       hud.frame({ ship, planets: engine.planets, cam: engine.camera, near, inside, star: engine.star, cloud: engine.nebulae.closest, shown: engine.stars.shown, selected, hovered, ownedList: owned, w: engine.w, h: engine.h, now });
       if (selected) dossier.live(act.distance(selected));
     }
-    drawer.tick();
+    drawer.tick(); perf.frame(now, gap, performance.now() - began);
     if (!api.paused) requestAnimationFrame(frame);
   }
-  const api = window.__game = { engine, ship, game, act, galaxyById, byId, describe, describeStar, frame, paused: false, get inside() { return inside; } };
-  document.body.classList.add('ready');
-  requestAnimationFrame(frame);
+  const api = window.__game = { engine, ship, game, act, galaxyById, byId, describe, describeStar, frame, paused: false, get inside() { return inside; }, get busy() { return busy; } };
+  load(); requestAnimationFrame(frame);
 }
 
 try { start(); } catch (e) {
   console.error(e);
-  $('#t-play').hidden = true;
+  document.body.classList.remove('loading'); $('#t-play').hidden = true;
   $('#t-note').textContent = 'Este navegador não conseguiu iniciar o WebGL 2. Ative a aceleração de hardware ou tente outro navegador.';
 }
