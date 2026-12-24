@@ -51,6 +51,12 @@ O jogo desenha por WebGL 2, ou seja, pela placa de vídeo. CUDA não é acessív
 - **Uma conta só:** a tabela do shader dos pontos (`REDDEN_GLSL`) é gerada das mesmas funções.
 - **Destino:** a galáxia selecionada ganha um brilho próprio enquanto é pequena demais para se ver (`Galaxies.light`).
 
+## Acelerador
+
+`js/flight/throttle.js` guarda as regras, em log10 de anos-luz por segundo e sem Three.js, para os testes. `ship.throttle` é o que o jogador pede e `ship.pace` é o ritmo do momento: sobe no máximo `RAMP` ordens de grandeza por segundo e desce na hora. `follow` baixa o acelerador até o limite da assistência; sem isso, ele ficaria alto e escondido, e a nave seria arremessada ao sair do limite. **Qualquer limite novo de velocidade precisa passar por `cap`, em `ship.js`.** `js/ui/speed-bar.js` desenha a régua, com 6 ordens de grandeza à vista (`SPAN`), e nunca salta para o ponto clicado.
+
+`gapTo` (`js/ui/hud.js`) dá a distância que falta, usada ao lado do objeto, na agulha e na ficha.
+
 ## Alta velocidade
 
 `js/render/warp.js` transforma os pontos do céu (estrelas, galáxias e nebulosas) em riscos ao longo do movimento real da nave, abre o campo de visão e estica a imagem nas bordas. A intensidade depende de quantos vizinhos a nave cruza por segundo, não do valor da velocidade: por isso funciona entre estrelas e entre galáxias. Os riscos reaproveitam os shaders dos pontos; ao mudar um deles, mantenha as linhas de `gl_Position` e `gl_PointSize` no mesmo formato. Quem ativa "reduzir movimento" no sistema não vê o efeito.

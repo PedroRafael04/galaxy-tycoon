@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Versão 0.17.0" src="https://img.shields.io/badge/vers%C3%A3o-0.17.0-a9e5c0?labelColor=0a1a14">
+  <img alt="Versão 0.18.0" src="https://img.shields.io/badge/vers%C3%A3o-0.18.0-a9e5c0?labelColor=0a1a14">
   <img alt="Three.js 0.170" src="https://img.shields.io/badge/three.js-0.170-a9e5c0?labelColor=0a1a14">
   <img alt="WebGL 2" src="https://img.shields.io/badge/WebGL-2-a9e5c0?labelColor=0a1a14">
   <img alt="Sem etapa de build" src="https://img.shields.io/badge/build-nenhum-a9e5c0?labelColor=0a1a14">
@@ -207,7 +207,8 @@ O saldo inicial é de US$ 10 tredecilhões (10⁴³). A Via Láctea custa cerca 
 | `A` `D` `R` `F` | deslizar para os lados, subir e descer |
 | Arrastar ou setas | girar a nave para o lado do movimento |
 | `Q` `E` | inclinar |
-| Roda do mouse | acelerador, de metros a bilhões de anos-luz por segundo |
+| Roda do mouse | acelerador: dez cliques deixam a nave dez vezes mais rápida |
+| `+` `−` | acelerador, enquanto a tecla estiver pressionada |
 | `Shift` | dez vezes mais rápido |
 | Botão direito | orbitar o objeto mais próximo |
 | Clique | selecionar galáxia, estrela, nebulosa, planeta ou lua |
@@ -220,6 +221,15 @@ O saldo inicial é de US$ 10 tredecilhões (10⁴³). A Via Láctea custa cerca 
 | `H` `M` | esconder a interface, medidor de desempenho |
 
 No celular, arraste para girar e segure **Avançar** para voar.
+
+### Velocidade
+
+As velocidades vão de metros a bilhões de anos-luz por segundo. Para o ajuste ser fino em qualquer escala:
+
+- **Régua:** a barra mostra só as velocidades próximas da atual, e a régua corre junto. Segurar o cursor na ponta leva a régua adiante.
+- **Aceleração gradual:** a nave leva quase um segundo para ficar dez vezes mais rápida, mesmo que o acelerador suba de uma vez. A freada é bem mais rápida.
+- **Sem arremesso:** quando a assistência de aproximação segura a nave, o acelerador desce junto. Ao sair de perto do objeto, ela continua no ritmo em que estava.
+- **Distância na tela:** o objeto selecionado mostra ao lado quanto falta para chegar a ele. Fora da vista, a distância aparece junto da agulha. Em planetas e estrelas, conta até a superfície; em galáxias e nebulosas, até o centro.
 
 ![Viagem em alta velocidade entre galáxias](docs/img/alta-velocidade.jpg)
 
