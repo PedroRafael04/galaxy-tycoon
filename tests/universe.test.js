@@ -48,6 +48,7 @@ test('formatação de valores', () => {
 import { ATLAS, COMPASS } from '../js/universe/atlas.js';
 import { getCell } from '../js/universe/cells.js';
 import { frame, sky, turn } from '../js/universe/sky.js';
+import { clampThrottle, follow, NOTCH, pace, TICKS, wheelStep } from '../js/flight/throttle.js';
 
 const real = (id) => galaxyById('@' + id);
 test('o Atlas é fixo: ids únicos, valores finitos e objetos presentes no mapa', () => {
@@ -431,4 +432,12 @@ test('calor e aparência: rocha derretida só com vapor, planeta pequeno e jovem
   for (let i = 1; i < 6000; i++) { const s = census.byNumber(i % 2 ? i * 9973 : i * 22222221); if (!s || s.real) continue; const sys = systemOf(s); belts += sys.belts.length;
     for (const b of sys.planets) if (b.cls === 'molten') { molten++; assert.ok(b.P > 10 && b.T > 1350, `${b.id} ${b.P} ${b.T}`); } }
   assert.ok(molten > 5 && belts > 500, `${molten} ${belts}`);
+});
+test('acelerador: sobe aos poucos, desce na hora e nunca arremessa a nave', () => {
+  const dt = 1 / 60; let p = null, t = 0; for (; t < 60 && !(p >= 3); t += dt) { const q = pace(p, 3, dt); if (p !== null) assert.ok(q - p < 0.03, 'salto'); p = q; } assert.ok(t < 1.5, 'demora demais para partir'); // do repouso ao pedido
+  p = -9; t = 0; while (p < 3) { p = pace(p, 3, dt); t += dt; } assert.ok(t > 8, `doze ordens de grandeza em ${t} s`); assert.equal(pace(3, -9, dt), -9);
+  let throttle = -8, speed = -10; for (let i = 0; i < 240; i++) { if (i % 6 === 0) throttle = clampThrottle(throttle + wheelStep(-100)); speed = pace(speed, throttle, dt); if (speed > -10) { speed = -10; throttle = follow(throttle, -10, dt); } } // 4 s de roda contra o limite
+  assert.ok(throttle < -9.7, `acelerador escondido em ${throttle}`); for (let i = 0; i < 600; i++) speed = pace(speed, throttle, dt); assert.ok(speed < -9.7, 'arremessada ao sair do limite');
+  assert.equal(follow(-12, -10, dt), -12); assert.ok(Math.abs(10 * NOTCH - 1) < 1e-9); assert.equal(wheelStep(-100), NOTCH); assert.equal(wheelStep(3, 1) < 0, true); assert.equal(wheelStep(0), 0); assert.ok(Math.abs(wheelStep(-5000)) <= NOTCH);
+  for (let i = 1; i < TICKS.length; i++) { const d = TICKS[i].at - TICKS[i - 1].at; assert.ok(d > 0.1 && d < 1.3, `vão de ${d} na régua`); }
 });
