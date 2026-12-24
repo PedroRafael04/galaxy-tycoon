@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Versão 0.16.0" src="https://img.shields.io/badge/vers%C3%A3o-0.16.0-a9e5c0?labelColor=0a1a14">
+  <img alt="Versão 0.17.0" src="https://img.shields.io/badge/vers%C3%A3o-0.17.0-a9e5c0?labelColor=0a1a14">
   <img alt="Three.js 0.170" src="https://img.shields.io/badge/three.js-0.170-a9e5c0?labelColor=0a1a14">
   <img alt="WebGL 2" src="https://img.shields.io/badge/WebGL-2-a9e5c0?labelColor=0a1a14">
   <img alt="Sem etapa de build" src="https://img.shields.io/badge/build-nenhum-a9e5c0?labelColor=0a1a14">
@@ -166,7 +166,15 @@ Em volta das outras estrelas, o gerador cria mundos de quase 30 classes: gigante
 | ![Mundo oceânico](docs/img/mundo-oceanico.jpg)<br>Mundo oceânico | ![Mares púrpura](docs/img/mundo-mar-purpura.jpg)<br>Mares púrpura | ![Mundo de florestas](docs/img/mundo-florestas.jpg)<br>Mundo de florestas |
 | ![Hiceânico: oceano sob céu de hidrogênio](docs/img/mundo-hiceanico.jpg)<br>Hiceânico: oceano sob céu de hidrogênio | ![Primordial, com 336 milhões de anos](docs/img/mundo-primordial.jpg)<br>Primordial, com 336 milhões de anos | ![Megaterra de lava](docs/img/mundo-lava.jpg)<br>Megaterra de lava |
 
-As fichas são coesas. Tudo sai de uma cadeia só: a idade da estrela limita a do planeta, a luz recebida e a massa decidem se há ar, e o ar decide a temperatura. Por isso nenhum mundo gerado é mais velho que a sua estrela, um mundo sólido só tem atmosfera a partir de 600 milhões de anos e mares a partir de 1 bilhão, e água líquida só existe na zona habitável. Uma régua mostra onde o planeta está em relação a ela, e testes automáticos conferem essas regras em dezenas de milhares de mundos.
+As fichas são coesas. Tudo sai de uma cadeia só: a idade da estrela limita a do planeta, a luz recebida e a massa decidem se há ar, e o ar decide a temperatura. Por isso nenhum mundo gerado é mais velho que a sua estrela, um mundo sólido só tem ar estável a partir de 600 milhões de anos e mares a partir de 1 bilhão, e água líquida só existe na zona habitável. Uma régua mostra onde o planeta está em relação a ela, e testes automáticos conferem essas regras em dezenas de milhares de mundos.
+
+A temperatura também precisa fechar com a aparência. Os testes refazem a conta por fora do gerador (luz absorvida igual a calor emitido) e reprovam o mundo que não bate:
+
+- Sem ar, vale a temperatura de equilíbrio, com o brilho da própria superfície e um resto de calor interno.
+- Rocha acima de cerca de 1.080 °C aparece derretida. Um planeta recém-nascido só continua derretido por inteiro se a gravidade dele segura uma atmosfera de vapor, que prende o calor. Os pequenos esfriam depressa e criam crosta.
+- Gás carbônico que passa do ponto de congelar cai como neve e deixa o ar.
+- Num mundo de lava, o ar é a própria rocha evaporada, e fica mais espesso quanto mais quente é o lado do dia.
+- Cinturões e luas pequenas não existem onde a poeira evaporaria.
 
 ![Ficha de um gigante gasoso gerado](docs/img/tela-mundo-gerado.jpg)
 
