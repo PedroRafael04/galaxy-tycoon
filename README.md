@@ -82,6 +82,8 @@ O jogo desenha por WebGL 2, ou seja, pela placa de vídeo. CUDA não é acessív
 
 ## O interior das galáxias
 
+Ao entrar em uma galáxia, o brilho das outras some aos poucos (`others`, em `js/render/galaxies.js`): ficam só a galáxia da nave, a que a envolve e a selecionada. No halo, fora do disco, as outras continuam visíveis. Acima do plano, as estrelas do halo têm uma cota própria e um realce (`veil`, em `js/render/stars.js`), para o céu não ficar vazio; no plano nada muda, por causa das constelações.
+
 O número de estrelas declarado na ficha é exato: a Via Láctea tem 200.000.000.000 e cada uma tem número, lugar e ficha próprios. Como nenhum computador guarda ou desenha tudo isso, o censo (`js/stellar/census.js`) funciona por demanda:
 
 1. A galáxia é uma caixa com N estrelas. A caixa mostra as suas 24 mais brilhantes e reparte as demais entre oito caixas menores, na proporção da densidade de braços, disco e bojo. A soma nunca muda, e o sorteio é sempre o mesmo.
