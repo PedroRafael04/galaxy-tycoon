@@ -171,6 +171,7 @@ test('a designação leva à estrela, e a sigla combina com o tipo', () => {
 import { Catalog, catalogOf, nebulaById, nebulaCompass, nebulaCounts, realNebulae } from '../js/nebula/catalog.js';
 import { describeNebula } from '../js/nebula/describe.js';
 import { appearance } from '../js/nebula/visual.js';
+import { REDDEN, dustOf, opticalDepth } from '../js/nebula/dust.js';
 import { NEBULAE } from '../js/data/nebulae.js';
 import { SHAPES } from '../js/data/nebula-shapes.js';
 import { makeRng } from '../js/core/rng.js';
@@ -198,11 +199,26 @@ test('toda galáxia tem nebulosas, sorteadas sempre iguais e perto das estrelas'
 test('perto do Sol só há nebulosas reais, e o código de uma sorteada leva a ela', () => {
   const g = galaxyById('0.0.0.0.0'), c = catalogOf(g); c.prepare(); const home = relative(EARTH, g.pos);
   for (let j = c.real.length; j < c.size; j++) assert.ok(Math.hypot(...[0, 1, 2].map((k) => c.pos[j * 3 + k] - home[k])) > 5900);
-  const n = c.at(c.real.length + 7000); assert.ok(c.search(n.code).includes(n)); assert.ok(realNebulae(g).length > 100);
+  let j = c.real.length + 7000; while (c.absent[j]) j++; const n = c.at(j); assert.ok(c.search(n.code).includes(n)); assert.ok(realNebulae(g).length > 100);
 });
 test('pulsares acrescentados ocupam os últimos números, sem renumerar as demais estrelas', () => {
   const c = censusOf(galaxyById('0.0.0.0.0')); assert.equal(c.fixed, 609); const s = c.byNumber(c.total); assert.ok(s.real && s.late && s.number === c.total);
   assert.equal(describeStar(c.byNumber(123456789)).name, 'RDS JJ3554-L3R2');
+});
+test('a poeira apaga o que está longe, sobretudo no plano, e avermelha a luz', () => {
+  const g = galaxyById('0.0.0.0.0'), D = dustOf(g), n = D.axis, u = Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0], x = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]], l = len(x), at = (a, z) => [0, 1, 2].map((i) => x[i] / l * a + n[i] * z);
+  const o = at(25000, 0), tau = (p) => opticalDepth(D, o, p); assert.equal(tau(o), 0);
+  assert.ok(tau(at(25500, 0)) < 0.4); assert.ok(tau(at(35000, 0)) > 4); assert.ok(tau(at(25000, 6000)) < tau(at(31000, 0)) * 0.7); // perto quase nada; longe, quase tudo; para cima, o caminho é mais limpo
+  let last = 0; for (let d = 100; d < 20000; d *= 1.5) { const t = tau(at(25000 + d, d * 0.02)); assert.ok(t > last && Number.isFinite(t)); last = t; }
+  assert.ok(Math.abs(opticalDepth(D, at(25000, 0), at(28000, 900)) - opticalDepth(D, at(28000, 900), at(25000, 0))) < 1e-9); assert.ok(REDDEN[0] < REDDEN[1] && REDDEN[1] < REDDEN[2]);
+});
+test('as nebulosas não se amontoam: há espaço entre elas, regiões ricas e vazios', () => {
+  for (const id of ['0.0.0.0.0', '@m51', '@lmc']) {
+    const c = catalogOf(galaxyById(id)); c.prepare(); const kept = []; let sum = 0; for (let j = c.real.length; j < c.size; j++) { if (c.absent[j]) { assert.equal(c.dat[j * 3], 0); continue; } sum++; if (!['pn', 'sn'].includes(c.typeOf(j))) kept.push(j); }
+    assert.equal(sum, c.counts.seen.total); assert.ok(c.counts.seen.hii < c.counts.hii * 0.75 && c.counts.seen.hii > 50); assert.ok(c.counts.seen.sn >= 1 && c.counts.seen.sn <= 2);
+    let close = 0; for (let a = 0; a < 400; a++) { const i = kept[Math.floor(a * kept.length / 400)]; for (const j of kept) if (j !== i && Math.hypot(...[0, 1, 2].map((k) => c.pos[i * 3 + k] - c.pos[j * 3 + k])) < c.dat[i * 3] + c.dat[j * 3]) { close++; break; } }
+    assert.ok(close < 8, `${id}: ${close}`);
+  }
 });
 test('nebulosas vizinhas são variadas em tipo, forma e cor', async () => {
   const { lookOf } = await import('../js/nebula/catalog.js');

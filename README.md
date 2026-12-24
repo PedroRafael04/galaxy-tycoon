@@ -122,8 +122,11 @@ Os mapas vêm do [NASA 3D Resources](https://github.com/nasa/NASA-3D-Resources) 
 - **Modelos 3D:** planetárias, bolhas e a maioria dos restos de supernova são cascas com 16 parâmetros (`js/nebula/visual.js`), orientadas como a Terra as vê.
 - **Geradas:** `js/nebula/catalog.js` calcula quantas cada galáxia tem pela formação estelar e pelo número de estrelas, até 32 mil. O sorteio é por índice, nos mesmos braços e bojo das estrelas, e não consome o RNG do censo. A menos de 6 mil anos-luz do Sol só há objetos reais.
 - **Variedade:** os berçários, as nebulosas de reflexão e as escuras têm nove famílias de forma, e as cascas têm sete variações. A família e a paleta saem do lugar da nebulosa, para que as vizinhas sejam diferentes; `npm test` confere isso.
+- **Poeira interestelar** (`js/nebula/dust.js`): cada nebulosa perde luz conforme a poeira entre ela e a nave, com um disco opaco no plano e uma névoa fina em toda parte. A mesma conta existe no shader dos pontos (`VEIL`): ao mudar uma, mude a outra. Para ver mais longe, aumente `CLEAR` e `HAZE`.
+- **Detalhe por distância:** de longe, só uma mancha macia na cor do gás dominante; a forma surge entre 14 e 42 pixels de raio, e a paleta própria, no volume.
+- **Espaço entre elas** (`Catalog.thin`): complexos ricos, vazios e distância mínima. As retiradas ficam em `absent`; as demais conservam número, nome e lugar. Cada galáxia mostra no máximo duas supernovas geradas.
 - **Licença poética:** nebulosas de reflexão e bolhas são mais comuns que na natureza, e parte das cores imita as paletas de telescópio. Toda galáxia com mais de 1 milhão de estrelas tem ao menos uma supernova ativa, e até as anãs têm duas planetárias. As supernovas reais já se apagaram e aparecem no brilho máximo.
-- **Desenho:** de longe, um ponto por nebulosa; de perto, até sete volumes calculados por *raymarching* em resolução reduzida (`js/render/glsl-nebula.js`).
+- **Desenho:** de longe, um ponto por nebulosa; acima de 17 pixels de raio, até sete volumes calculados por *raymarching* em resolução reduzida (`js/render/glsl-nebula.js`).
 
 O DSS tem direitos reservados e termos de uso próprios. O repositório não contém as imagens, só os números medidos, mas vale consultar esses termos antes de um uso comercial.
 
