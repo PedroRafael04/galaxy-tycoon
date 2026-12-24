@@ -343,3 +343,14 @@ test('a luz avermelha com a distância, do amarelo ao vermelho, e volta à cor o
   assert.deepEqual([2.5e6, 5e7, 3e8, 2e9, 7e9, 3e10].map(lookFrom), ['cor original', 'levemente amarelada', 'amarelada', 'alaranjada', 'laranja-avermelhada', 'vermelha']);
   const list = /\((0\.0+,[^)]*)\)/.exec(REDDEN_GLSL)[1].split(',').map(Number); assert.equal(list.length, 32); assert.ok(Math.abs(list[23] - shiftAt(2 ** 32.5)) < 1e-4); assert.ok(2 ** (21 + 31 / 2) > 9e10);
 });
+
+test('ao lado de qualquer estrela, por mais fraca que seja, o censo a encontra', () => {
+  for (const id of ['@m31', '0.0.0.0.0', '@m87', '@smc']) {
+    const g = galaxyById(id), c = new Census(g); c.prepare(); let far = 0;
+    for (let i = 0; i < 12; i++) {
+      const n = Math.floor(c.fixed + 2 + (c.last - c.fixed - 3) * ((i * 0.618034 + 0.1) % 1)), s = c.byNumber(n), r = c.look(s.rel.map((x, k) => x + (k ? 0 : 3e-6)), 68000, Infinity); assert.ok(Number.isFinite(r.faint) && r.faint < 1e9);
+      if (!r.nodes.some((b) => n > b.base && n <= b.base + b.k)) far++;
+    }
+    assert.equal(far, 0, id);
+  }
+});

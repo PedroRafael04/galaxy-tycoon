@@ -228,13 +228,15 @@ export class Census {
    */
   look(eye, maxStars, ms, outside = false, trees = this.all) {
     const t0 = performance.now(), R = this.R, e = turn(this.inv, eye).map((x) => x / R), heap = [], out = [], home = this.home ? CLEAR : 0; let stars = 0, faint = 0, done = true; this.tick++;
-    const rate = (n) => { const h = n.half * n.tree.size, d = Math.max(h * 0.12, Math.hypot(Math.max(0, Math.abs(e[0] - n.cx) - n.hx), Math.max(0, Math.abs(e[1] - n.cy) - n.hy), Math.max(0, Math.abs(e[2] - n.cz) - n.hz - n.slack))) * R; return n.peak / Math.max(d - home, d * 0.3, 1e-4) ** 2; };
+    const rate = (n) => { const h = n.half * n.tree.size, gap = Math.hypot(Math.max(0, Math.abs(e[0] - n.cx) - n.hx), Math.max(0, Math.abs(e[1] - n.cy) - n.hy), Math.max(0, Math.abs(e[2] - n.cz) - n.hz - n.slack)), d = Math.max(h * 0.12, gap) * R;
+      n.flux = n.peak / Math.max(d - home, d * 0.3, 1e-4) ** 2;
+      return gap < h * 0.3 ? n.flux + 1e12 : n.flux; }; // as caixas em volta da nave abrem sempre, até a última: sem isso, uma anã vermelha sumiria com o sistema dela
     const push = (n) => { if (outside && (n.tree.disc || n.far < EDGE)) return; n.rate = rate(n); let i = heap.length; heap.push(n); while (i) { const p = (i - 1) >> 1; if (heap[p].rate >= n.rate) break; heap[i] = heap[p]; i = p; } heap[i] = n; };
     const pop = () => { const top = heap[0], n = heap.pop(), L = heap.length; if (L) { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= L) break; if (c + 1 < L && heap[c + 1].rate > heap[c].rate) c++; if (heap[c].rate <= n.rate) break; heap[i] = heap[c]; i = c; } heap[i] = n; } return top; };
     for (const t of trees) push(t.root);
     while (heap.length) {
-      const n = heap[0]; if (stars >= maxStars) { faint = n.rate; break; }
-      if ((!n.stars || (!n.kids && n.n > n.k)) && performance.now() - t0 > ms) { faint = n.rate; done = false; break; }
+      const n = heap[0]; if (stars >= maxStars) { faint = n.flux; break; }
+      if ((!n.stars || (!n.kids && n.n > n.k)) && performance.now() - t0 > ms) { faint = n.flux; done = false; break; }
       pop(); this.fill(n); n.seen = this.tick; out.push(n); stars += n.k; for (const c of this.split(n)) push(c);
     }
     if (this.nodes > 45000) this.prune();

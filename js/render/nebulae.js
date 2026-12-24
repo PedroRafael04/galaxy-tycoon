@@ -86,7 +86,7 @@ export class Nebulae {
     list.forEach(({ e, rel, d }, i) => {
       const R = e.n.R, ang = R / d * px, U = e.mesh.material.uniforms, on = step(17 * dpr, 40 * dpr, ang) * e.fade; e.mesh.visible = on > 0.002; e.mesh.renderOrder = i; if (e.j != null) this.hide(e.j, on);
       this.near.push({ n: e.n, rel, d }); if (!e.mesh.visible) return; any = true;
-      U.uCam.value.set(-rel[0] / R, -rel[1] / R, -rel[2] / R).applyMatrix3(e.inv); U.uFade.value = on * fade; U.uGain.value = lookOf(e.n).gain * light * (lookOf(e.n).mode === 1 ? Math.min(1, (45 / R) ** 0.8) : 1); // o gás das cascas gigantes está muito espalhado
+      U.uCam.value.set(-rel[0] / R, -rel[1] / R, -rel[2] / R).applyMatrix3(e.inv); U.uFade.value = on * fade; U.uGain.value = lookOf(e.n).gain * light * (lookOf(e.n).mode === 1 ? Math.min(1, (45 / R) ** 0.8) * (R > 60 ? 0.14 + 0.86 * (1 - step(1.2, 4.5, d / R)) : 1) : 1); // o gás das cascas gigantes está muito espalhado
       U.uPx.value = px * scale; U.uTime.value = time % 6283; U.uSoft.value = 1 - step(35, 170, ang / dpr);
       const tau = opticalDepth(this.dust, eye, e.n.rel) * step(0.9, 2.5, d / R) * (0.7 + 0.6 * (((R * 7.13) % 1) * 17 * 3.7 % 1)); U.uVeil.value.set(...REDDEN.map((k) => Math.exp(-tau * k)));
       U.uSteps.value = Math.round(16 + 38 * step(15, 260, ang / dpr) * this.quality) * (e.n.type === 'snr' || e.n.type === 'pn' ? 1.25 : 1) | 0;

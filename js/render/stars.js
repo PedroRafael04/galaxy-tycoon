@@ -66,7 +66,7 @@ export class StarField {
     const put = (x, y, z, look, o, owner, slot) => {
       const rx = x - eye[0], ry = y - eye[1], rz = z - eye[2], d2 = rx * rx + ry * ry + rz * rz, i = n * 3, out = !owner?.tree?.disc && x * x + y * y + z * z > edge * edge; if (s.outside && !out || n >= CAP) return;
       // Cada estrela responde pelo próprio brilho visto da nave. Sem isto, as caixas abertas do censo apareceriam como cubos de estrelas
-      const lum = owner?.tree?.key === 'halo' ? look[o + 3] * s.gain : look[o + 3]; let w = owner?.neb ? 2.8 : 1; /* contra o gás, as do aglomerado precisam de realce */ if (floor && !owner?.star && !owner?.neb && owner) { w = step(0.16, 0.6, lum / Math.max(d2, 1e-24) / (owner.tree.key === 'halo' && s.veil ? s.veil.faint * s.gain || floor : floor)); if (w <= 0) return; }
+      const lum = owner?.tree?.key === 'halo' ? look[o + 3] * s.gain : look[o + 3]; let w = owner?.neb ? 1 + 1.8 * (1 - step(2, 6, Math.sqrt(d2) / owner.neb.R)) : 1; /* contra o gás, as do aglomerado precisam de realce */ if (floor && !owner?.star && !owner?.neb && owner) { w = step(0.16, 0.6, lum / Math.max(d2, 1e-24) / (owner.tree.key === 'halo' && s.veil ? s.veil.faint * s.gain || floor : floor)); if (w <= 0) return; }
       pos[i] = rx; pos[i + 1] = ry; pos[i + 2] = rz; col[i] = look[o] * w; col[i + 1] = look[o + 1] * w; col[i + 2] = look[o + 2] * w; dat[n * 2] = lum; dat[n * 2 + 1] = out ? -Math.max(look[o + 4], 1e-9) : look[o + 4];
       if (d2 < range && ahead(rx, ry, rz, d2)) front.push(n);
       flux[n] = lum / Math.max(d2, 1e-24); this.owner[n] = owner; this.slot[n] = slot;
