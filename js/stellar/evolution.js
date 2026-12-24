@@ -102,9 +102,10 @@ const cache = new Map();
  * `at(q, r1, r2)` devolve [massa inicial, idade] do quantil q (0 = a mais brilhante).
  */
 export function population(young, age, feh) {
+  const halo = young === 'halo'; if (halo) young = false; // halo: só estrelas nascidas no começo da galáxia
   age = Math.max(1.5, Math.round(age * 2) / 2); feh = Math.round(feh * 2) / 2;
-  const key = young ? `y${feh}` : `o${age},${feh}`; if (cache.has(key)) return cache.get(key);
-  const edges = young ? YOUNG : Array.from({ length: 25 }, (_, i) => YOUNG_AGE + (age - YOUNG_AGE) * i / 24), cells = [];
+  const key = young ? `y${feh}` : `${halo ? 'h' : 'o'}${age},${feh}`; if (cache.has(key)) return cache.get(key);
+  const edges = young ? YOUNG : halo ? Array.from({ length: 9 }, (_, i) => age - 2.5 + 2.5 * i / 8) : Array.from({ length: 25 }, (_, i) => YOUNG_AGE + (age - YOUNG_AGE) * i / 24), cells = [];
   for (let i = 0; i + 1 < edges.length; i++) {
     const t0 = edges[i], t1 = edges[i + 1], t = (t0 + t1) / 2, off = massFor(lifeMS, t), dead = massFor(lifeTotal, t), end = Math.min(M_MAX, t > lifeTotal(M_NS) ? M_NS : dead);
     const bins = (a, b, n, log) => { for (let j = 0; j < n && b > a * 1.000001; j++) { const e = (x) => (log ? a * (b / a) ** x : a + (b - a) * x), m0 = e(j / n), m1 = e((j + 1) / n), s = evolve((m0 + m1) / 2, t, feh, 0.5), w = imf(m0, m1) * (t1 - t0); if (w > 0) cells.push({ m0, m1, t0, t1, t, w, V: visible(s.L, s.T) }); } };

@@ -58,6 +58,18 @@ export function* paintDisc(g, v) {
 /** Ondulação do plano do disco (torção e nuvens), igual à do shader de volume. */
 export const lift = (v, x, y) => (v.warp ? v.warp * (x * x + y * y) * Math.sin(Math.atan2(y, x)) : 0) + (v.puff ? v.puff * Math.sin(x * 7 + y * 3) * Math.sin(y * 6 - x * 2 + 1) : 0);
 
+/** Halo estelar: esfera achatada que rareia devagar. Tamanhos em unidades de HALO_SIZE raios da galáxia. */
+export const HALO_SIZE = 2.6, HALO = [[0.34, 0.13], [0.4, 0.3], [0.26, 0.6]];
+
+/**
+ * Desfaz a caixa do sorteio: leva o cubo a um elipsoide e estica a borda, que assim rareia até sumir em vez de acabar em uma parede.
+ * Perto do centro nada muda. @param p ponto na caixa de -1 a 1 @param q achatamento
+ */
+export function round([x, y, z], q) {
+  const w = z / q, m = Math.max(Math.abs(x), Math.abs(y), Math.abs(z)), r = Math.hypot(x, y, w); if (!r) return [x, y, z];
+  const s = step(0.3, 1, m), f = 1 - s + s * m / r, t = r * f, k = f * (1 + 0.9 * t ** 4); return [x * k, y * k, z * k];
+}
+
 /** Bojo ou elíptica como soma de gaussianas [parcela, tamanho], achatadas por q. As mesmas do shader, mais um pico central e um halo ralo. */
 export function spheroid(v) {
   let list;

@@ -6,7 +6,7 @@ import { MILKY_WAY, atlasById, CON } from '../universe/atlas.js';
 import { EARTH, offset, relative, len } from '../universe/position.js';
 import { frame, sky, turn } from '../universe/sky.js';
 import { NEBULAE } from '../data/nebulae.js';
-import { censusOf } from '../stellar/census.js';
+import { censusOf } from '../stellar/census.js'; // e o censo usa este módulo de volta: só dentro de funções
 import { noise3 } from '../core/noise.js';
 import { appearance, PALETTES } from './visual.js';
 

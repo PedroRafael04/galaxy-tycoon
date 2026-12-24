@@ -8,13 +8,22 @@ import { describe } from '../universe/galaxy.js';
 import { offset, relative, EARTH } from '../universe/position.js';
 import { turn } from '../universe/sky.js';
 import { evolve, population, visible, starColor, YOUNG_AGE } from './evolution.js';
-import { DEPTH, lift, paintDisc, spheroid } from './density.js';
+import { DEPTH, HALO, HALO_SIZE, lift, paintDisc, round, spheroid } from './density.js';
+import { SLOTS, nursery } from './nursery.js';
+import { catalogOf as nebulaeOf, lookOf } from '../nebula/catalog.js';
 import { realStars } from './famous.js';
 import { catalogOf, Codes } from './names.js';
 
 const SHOW = 24, LEAF = 34;          // estrelas mostradas por caixa; caixas com até LEAF mostram todas
 const CLEAR = 25, NAKED = 3.3;       // perto do Sol só valem estrelas reais: raio (anos-luz) e magnitude em que o catálogo é completo
 export const EMPTY = Object.freeze([]);
+const EDGE = 0.9;                    // a partir daqui, em raios da galáxia, a estrela conta como de fora: aparece mesmo com a nave longe do disco
+
+/** Estrelas do halo, somadas às da ficha: 1% nas espirais. Elípticas e anãs já são só esferoide. */
+export { EDGE };
+export function haloCount(g) { const d = describe(g), v = d.visual; return v.kind === 1 || v.plummer || d.starCount < 1e6 ? 0 : Math.round(d.starCount * (v.kind === 2 ? 0.015 : v.kind === 3 ? 0.004 : 0.01)); }
+/** Até onde há estrelas, em raios da galáxia. */
+export const reachOf = (g) => (haloCount(g) ? HALO_SIZE * 2 : describe(g).visual.kind === 1 ? 2.1 : 1.3);
 
 /** Quantas de n caem em uma parte de peso p. Conta uma a uma quando são poucas, aproxima pela normal quando são muitas. */
 function binomial(n, p, rng) {
@@ -50,9 +59,20 @@ class Node {
     this.peak = tree.pop.brightest(qlo);
     const s = 2 / (1 << depth); this.half = s / 2;
     this.cx = -1 + (x + 0.5) * s; this.cy = -1 + (y + 0.5) * s; this.cz = -1 + (z + 0.5) * s;
+    this.hx = this.hy = this.hz = this.half;
+    if (tree.round || tree.size !== 1) this.bend(depth);
+    this.far = Math.hypot(Math.abs(this.cx) + this.hx, Math.abs(this.cy) + this.hy, Math.abs(this.cz) + this.hz);
     if (tree.disc) { const v = tree.census.visual; this.cz += lift(v, this.cx, this.cy); this.slack = (2 * Math.abs(v.warp) + 9 * v.puff) * this.half * 1.5; } else this.slack = 0;
   }
 }
+
+/** Limites de uma caixa depois de arredondada: os extremos de uma grade de pontos dela. */
+Node.prototype.bend = function (depth) {
+  const n = depth < 3 ? 2 : 1, lo = [9e9, 9e9, 9e9], hi = [-9e9, -9e9, -9e9], h = this.half, t = this.tree, c = [this.cx, this.cy, this.cz];
+  for (let a = 0; a <= n; a++) for (let b = 0; b <= n; b++) for (let d = 0; d <= n; d++) { const p = [a, b, d].map((k, i) => c[i] + (k / n * 2 - 1) * h), q = t.round ? round(p, t.q) : p; for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], q[i]); hi[i] = Math.max(hi[i], q[i]); } }
+  const pad = (i) => (hi[i] - lo[i]) * 0.06, S = t.size;
+  this.cx = (lo[0] + hi[0]) / 2 * S; this.cy = (lo[1] + hi[1]) / 2 * S; this.cz = (lo[2] + hi[2]) / 2 * S; this.hx = ((hi[0] - lo[0]) / 2 + pad(0)) * S; this.hy = ((hi[1] - lo[1]) / 2 + pad(1)) * S; this.hz = ((hi[2] - lo[2]) / 2 + pad(2)) * S;
+};
 
 export class Census {
   constructor(g) {
@@ -68,23 +88,28 @@ export class Census {
     const young = Math.min(disc ? 0.6 : 0.01, d.sfr * YOUNG_AGE * 1e9 / 0.4 / Math.max(1, d.starCount));
     const nY = disc ? binomial(left, young, rng) : 0, nD = disc ? binomial(left - nY, 1 - bulge, rng) : 0, feh = Math.log10(Math.max(0.003, d.z));
     this.feh = feh; this.trees = []; let base = this.fixed;
-    const add = (key, n, disc, isYoung, h) => { if (n > 0) this.trees.push({ census: this, key, n, base, disc, young: isYoung, h, pop: population(isYoung, d.age, feh), seed: hash(g.seed, 0x7ee, base % 1e9, this.trees.length), root: null }); base += n; };
+    const add = (key, n, disc, isYoung, h) => { if (n > 0) this.trees.push({ census: this, key, n, base, disc, young: isYoung, h, feh, size: 1, q: v.bulgeQ, round: false, pop: population(isYoung, d.age, feh), seed: hash(g.seed, 0x7ee, base % 1e9, this.trees.length), root: null }); base += n; };
     add('young', nY, true, true, v.height * 0.8); add('old', nD, true, false, v.height * 1.5); add('bulge', left - nY - nD, false, false, 0);
     this.codes = new Codes(g.seed, this.fixed + 1, left);
     this.balls = spheroid(v); if (disc && !v.plummer) this.balls.push([0.012, 0.5]);
+    for (const t of this.trees) if (!t.disc) { t.balls = this.balls; t.round = this.balls.some((b) => b[1] > 0.3); } // bojos pequenos nem chegam perto da borda da caixa
+    // Depois do último número vêm o halo e os aglomerados das nebulosas: assim, nenhuma estrela que já existia muda de número, nome ou lugar
+    const H = this.haloTotal = haloCount(g), old = Math.min(-0.9, feh - 0.9); this.haloFrom = this.total; this.nestFrom = this.total + H; this.nests = new Map(); this.reach = reachOf(g);
+    this.halo = H ? { census: this, key: 'halo', extra: true, n: H, base: this.haloFrom, disc: false, young: false, h: 0, feh: old, size: HALO_SIZE, q: 0.82, round: true, balls: HALO, pop: population('halo', Math.max(8, Math.min(13, d.age)), old), seed: hash(g.seed, 0x4a10), root: null } : null;
+    this.all = this.halo ? [...this.trees, this.halo] : this.trees; this.haloCodes = H && new Codes(hash(g.seed, 0x4a11), this.haloFrom + 1, H);
     this.job = disc ? paintDisc(g, v) : null;
   }
 
   /** Prepara o mapa de densidade em fatias. @returns verdadeiro quando pronto */
   prepare(ms = Infinity) {
     if (this.job) { const t = performance.now(); for (;;) { const r = this.job.next(); if (r.done) { this.maps = r.value; this.job = null; break; } if (performance.now() - t > ms) return false; } }
-    for (const t of this.trees) t.root ??= new Node(t, t.seed, t.n, t.base, 0, 0, 0, 0, 0);
+    for (const t of this.all) t.root ??= new Node(t, t.seed, t.n, t.base, 0, 0, 0, 0, 0);
     return true;
   }
 
   weight(tree, k, x, y, z) {
     const s = 2 / (1 << k), X = -1 + x * s, Y = -1 + y * s, Z = -1 + z * s;
-    if (!tree.disc) { let w = 0; const q = this.visual.bulgeQ; for (const [a, r] of this.balls) w += a * bell(X, X + s, r) * bell(Y, Y + s, r) * bell(Z / q, (Z + s) / q, r); return w; }
+    if (!tree.disc) { let w = 0; const q = tree.q; for (const [a, r] of tree.balls) w += a * bell(X, X + s, r) * bell(Y, Y + s, r) * bell(Z / q, (Z + s) / q, r); return w; }
     const cx = X + s / 2, cy = Y + s / 2, m = tree.young ? this.maps.young : this.maps.old; let w;
     if (k <= DEPTH) w = m[k][y * (1 << k) + x];
     else { // mais fino que o mapa: interpolação bilinear
@@ -116,9 +141,9 @@ export class Census {
   place(node, rng) {
     const s = node.half * 2, X = -1 + node.x * s, Y = -1 + node.y * s, Z = -1 + node.z * s, t = node.tree, v = this.visual;
     if (!t.disc) {
-      const q = v.bulgeQ, w = this.balls.map(([a, r]) => a * bell(X, X + s, r) * bell(Y, Y + s, r) * bell(Z / q, (Z + s) / q, r)); let u = rng() * w.reduce((a, b) => a + b, 0), i = 0;
+      const q = t.q, w = t.balls.map(([a, r]) => a * bell(X, X + s, r) * bell(Y, Y + s, r) * bell(Z / q, (Z + s) / q, r)); let u = rng() * w.reduce((a, b) => a + b, 0), i = 0;
       while (i < w.length - 1 && u > w[i]) u -= w[i++];
-      const r = this.balls[i][1]; return [bellPick(X, X + s, r, rng), bellPick(Y, Y + s, r, rng), bellPick(Z / q, (Z + s) / q, r, rng) * q];
+      const r = t.balls[i][1], p = [bellPick(X, X + s, r, rng), bellPick(Y, Y + s, r, rng), bellPick(Z / q, (Z + s) / q, r, rng) * q]; return t.round || t.size !== 1 ? round(p, q).map((x) => x * t.size) : p;
     }
     let { x, y } = node, px, py; const m = t.young ? this.maps.young : this.maps.old;
     if (node.depth < DEPTH) {
@@ -135,15 +160,15 @@ export class Census {
     if (node.stars) return node.stars;
     const { k, tree, qlo, qhi } = node, rng = makeRng(node.seed), pos = new Float64Array(k * 3), gen = new Float64Array(k * 4), look = new Float32Array(k * 5);
     for (let j = 0; j < k; j++) {
-      const q = qlo + (qhi - qlo) * (j + rng()) / k, r1 = rng(), kk = rng(), feh = Math.max(-3.5, this.feh + rng.gauss() * 0.18 - (tree.young ? 0 : 0.1));
-      let p = turn(this.quat, this.place(node, rng)).map((x) => x * this.R); let mass, age; [mass, age] = tree.pop.at(q, r1); let s = evolve(mass, age, this.feh, kk), V = visible(s.L, s.T);
+      const q = qlo + (qhi - qlo) * (j + rng()) / k, r1 = rng(), kk = rng(), feh = Math.max(-3.5, tree.feh + rng.gauss() * (tree.extra ? 0.4 : 0.18) - (tree.young ? 0 : 0.1));
+      let p = turn(this.quat, this.place(node, rng)).map((x) => x * this.R); let mass, age; [mass, age] = tree.pop.at(q, r1); let s = evolve(mass, age, tree.feh, kk), V = visible(s.L, s.T);
       if (this.home) { // vizinhança do Sol: o catálogo real já conta as estrelas próximas e as que se veem a olho nu
         const h = this.home, r = [p[0] - h[0], p[1] - h[1], p[2] - h[2]]; let d = Math.hypot(...r) || 1e-6;
         if (d < 400) { const e = Math.cbrt(d ** 3 + CLEAR ** 3), f = e / d; p = r.map((x, i) => h[i] + x * f); d = e; }
         const limit = 10 ** (0.4 * (4.83 - NAKED)) * (d / 32.6156) ** 2;
-        for (let i = 0; V > limit && i < 12; i++) { [mass, age] = tree.pop.at(q + (1 - q) * rng(), rng()); s = evolve(mass, age, this.feh, kk); V = visible(s.L, s.T); }
+        for (let i = 0; V > limit && i < 12; i++) { [mass, age] = tree.pop.at(q + (1 - q) * rng(), rng()); s = evolve(mass, age, tree.feh, kk); V = visible(s.L, s.T); }
       }
-      if (node.base + j + 1 > this.last) V = 0; // lugar cedido a uma estrela real
+      if (!tree.extra && node.base + j + 1 > this.last) V = 0; // lugar cedido a uma estrela real
       pos.set(p, j * 3); gen.set([mass, age, feh, kk], j * 4); look.set([...starColor(s.T, s.kind), V, s.R], j * 5);
     }
     return node.stars = { pos, gen, look };
@@ -151,17 +176,37 @@ export class Census {
 
   /** Objeto-estrela da posição i de uma caixa. */
   star(node, i) {
-    const s = this.fill(node), number = node.base + i + 1; if (number > this.last) return this.byNumber(number);
+    const s = this.fill(node), number = node.base + i + 1; if (number > this.last && number <= this.total) return this.byNumber(number);
     const id = `${this.g.id}*${number}`; let st = pool.get(id);
-    if (!st) { const [M0, age, feh, k] = s.gen.subarray(i * 4, i * 4 + 4); st = { star: true, id, number, tag: this.codes.encode(number), g: this.g, seed: hash(node.seed, i, 0x57a2), pos: offset(this.g.pos, s.pos.subarray(i * 3, i * 3 + 3)), rel: [...s.pos.subarray(i * 3, i * 3 + 3)], M0, age, feh, tree: node.tree.key, s: evolve(M0, age, this.feh, k) }; remember(id, st); }
+    if (!st) { const [M0, age, feh, k] = s.gen.subarray(i * 4, i * 4 + 4); st = { star: true, id, number, tag: this.tagOf(number), region: node.tree.key, nest: node.neb, g: this.g, seed: hash(node.seed, i, 0x57a2), pos: offset(this.g.pos, s.pos.subarray(i * 3, i * 3 + 3)), rel: [...s.pos.subarray(i * 3, i * 3 + 3)], M0, age, feh, tree: node.tree.key, s: evolve(M0, age, node.tree.feh, k) }; remember(id, st); }
     return st;
   }
 
-  /** A estrela de número n (de 1 ao total declarado na ficha da galáxia). */
+  /** Aglomerado da nebulosa de posição j no catálogo, no formato de uma caixa do censo, ou null se ela não tem estrelas próprias. */
+  nest(j) {
+    let e = this.nests.get(j); if (e !== undefined) return e; const cat = nebulaeOf(this.g), n = cat.at(j); if (!n) return null;
+    const real = cat.real.length, slot = j < real ? cat.total + j : j - real; let limit = Infinity;
+    if (this.home) limit = 10 ** (0.4 * (4.83 - NAKED)) * (Math.hypot(...n.rel.map((x, i) => x - this.home[i])) / 32.6156) ** 2;
+    const s = nursery(n, lookOf(n), this.feh, limit); e = s.k ? { neb: n, stars: s, k: s.k, n: s.k, base: this.nestFrom + slot * SLOTS, seed: hash(n.seed, 0x9e58), tree: { key: 'nest', extra: true, young: true, feh: this.feh } } : null;
+    this.nests.set(j, e); if (this.nests.size > 80) this.nests.delete(this.nests.keys().next().value); return e;
+  }
+  nestOf(n) { const cat = nebulaeOf(this.g), j = n.real ? cat.real.indexOf(n) : cat.real.length + n.i; return j < 0 ? null : this.nest(j); }
+
+  /** Designação: as do halo começam com H/ e as dos aglomerados com N/, porque têm numeração própria. */
+  tagOf(number) {
+    if (number <= this.total) return this.codes.encode(number); if (number <= this.nestFrom) return `H/${this.haloCodes.encode(number)}`;
+    const i = number - this.nestFrom - 1; return `N/${Math.floor(i / SLOTS) + 1}-${i % SLOTS + 1}`;
+  }
+
+  /** A estrela de número n: de 1 ao total declarado na ficha da galáxia e, depois dele, as do halo e as das nebulosas. */
   byNumber(n) {
-    n = Math.round(n); if (!(n >= 1 && n <= this.total)) return null;
+    n = Math.round(n); if (!(n >= 1)) return null;
+    if (n > this.nestFrom) { const i = n - this.nestFrom - 1, slot = Math.floor(i / SLOTS), cat = nebulaeOf(this.g), e = slot < cat.size ? this.nest(slot < cat.total ? cat.real.length + slot : slot - cat.total) : null; return e && i % SLOTS < e.k ? this.star(e, i % SLOTS) : null; }
+    if (n > this.total) { this.prepare(); return this.descend(this.halo.root, n - 1); }
     if (n <= this.fixed) return this.real[n - 1]; if (n > this.last) return this.real[this.fixed + n - this.last - 1];
-    this.prepare(); let node = this.trees.find((t) => n <= t.base + t.n).root; const i = n - 1;
+    this.prepare(); return this.descend(this.trees.find((t) => n <= t.base + t.n).root, n - 1);
+  }
+  descend(node, i) {
     while (i >= node.base + node.k) node = this.split(node).find((c) => i < c.base + c.n);
     return this.star(node, i - node.base);
   }
@@ -169,21 +214,23 @@ export class Census {
   /** A estrela com esta designação, com ou sem a sigla: "HZS KQ4827-M7B3" ou "kq4827m7b3". */
   byCode(text) {
     const [, sigla, code] = /^\s*(?:([a-z]{2,3})\s+)?(\S.*?)\s*$/i.exec(text) ?? []; if (!code) return null;
-    const n = this.codes.decode(code), s = n && this.byNumber(n);
+    const [, zone, rest] = /^([hn])\/(.+)$/i.exec(code) ?? [], nest = /^n$/i.test(zone) && /^(\d+)-(\d+)$/.exec(rest);
+    const n = !zone ? this.codes.decode(code) : /^h$/i.test(zone) ? this.haloCodes && this.haloCodes.decode(rest) : nest && +nest[2] <= SLOTS && +nest[1] > 0 && +nest[2] > 0 ? this.nestFrom + (+nest[1] - 1) * SLOTS + +nest[2] : null, s = n && this.byNumber(n);
     return s && (!sigla || catalogOf(s.s) === sigla.toUpperCase()) ? s : null;
   }
 
   /**
    * Escolhe o que desenhar: abre primeiro as caixas que podem conter as estrelas mais brilhantes vistas daqui.
    * @param eye posição da nave em relação ao centro, eixos do universo (anos-luz)
+   * @param outside verdadeiro quando a nave já saiu da galáxia: as caixas do miolo ficam de fora, porque o disco inteiro já a representa
    * @returns {{nodes: Node[], faint: number, done: boolean, all: boolean}} faint: menor fluxo garantido (luminosidade/ano-luz²)
    */
-  look(eye, maxStars, ms) {
+  look(eye, maxStars, ms, outside = false) {
     const t0 = performance.now(), R = this.R, e = turn(this.inv, eye).map((x) => x / R), heap = [], out = [], home = this.home ? CLEAR : 0; let stars = 0, faint = 0, done = true; this.tick++;
-    const rate = (n) => { const h = n.half, gap = (a, b) => Math.max(0, Math.abs(a - b) - h), d = Math.max(h * 0.12, Math.hypot(gap(e[0], n.cx), gap(e[1], n.cy), Math.max(0, gap(e[2], n.cz) - n.slack))) * R; return n.peak / Math.max(d - home, d * 0.3, 1e-4) ** 2; };
-    const push = (n) => { n.rate = rate(n); let i = heap.length; heap.push(n); while (i) { const p = (i - 1) >> 1; if (heap[p].rate >= n.rate) break; heap[i] = heap[p]; i = p; } heap[i] = n; };
+    const rate = (n) => { const h = n.half * n.tree.size, d = Math.max(h * 0.12, Math.hypot(Math.max(0, Math.abs(e[0] - n.cx) - n.hx), Math.max(0, Math.abs(e[1] - n.cy) - n.hy), Math.max(0, Math.abs(e[2] - n.cz) - n.hz - n.slack))) * R; return n.peak / Math.max(d - home, d * 0.3, 1e-4) ** 2; };
+    const push = (n) => { if (outside && (n.tree.disc || n.far < EDGE)) return; n.rate = rate(n); let i = heap.length; heap.push(n); while (i) { const p = (i - 1) >> 1; if (heap[p].rate >= n.rate) break; heap[i] = heap[p]; i = p; } heap[i] = n; };
     const pop = () => { const top = heap[0], n = heap.pop(), L = heap.length; if (L) { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= L) break; if (c + 1 < L && heap[c + 1].rate > heap[c].rate) c++; if (heap[c].rate <= n.rate) break; heap[i] = heap[c]; i = c; } heap[i] = n; } return top; };
-    for (const t of this.trees) push(t.root);
+    for (const t of this.all) push(t.root);
     while (heap.length) {
       const n = heap[0]; if (stars >= maxStars) { faint = n.rate; break; }
       if ((!n.stars || (!n.kids && n.n > n.k)) && performance.now() - t0 > ms) { faint = n.rate; done = false; break; }
@@ -194,7 +241,7 @@ export class Census {
   }
 
   /** Esquece galhos que não foram vistos agora. Eles renascem idênticos quando a nave voltar. */
-  prune() { const walk = (n) => { if (n.seen !== this.tick) { n.kids = null; n.stars = null; } else for (const c of n.kids ?? EMPTY) walk(c); }; for (const t of this.trees) walk(t.root); this.nodes = 0; const count = (n) => { this.nodes++; for (const c of n.kids ?? EMPTY) count(c); }; for (const t of this.trees) count(t.root); }
+  prune() { const walk = (n) => { if (n.seen !== this.tick) { n.kids = null; n.stars = null; } else for (const c of n.kids ?? EMPTY) walk(c); }; for (const t of this.all) walk(t.root); this.nodes = 0; const count = (n) => { this.nodes++; for (const c of n.kids ?? EMPTY) count(c); }; for (const t of this.all) count(t.root); }
 }
 
 /** Estrela a partir do identificador: "galáxia*número" ou "galáxia*nome" para as reais. */
