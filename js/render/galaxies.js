@@ -12,6 +12,12 @@ export const JET_COLOR = [0.42, 0.62, 1];
 /** Tamanho aparente, contando jatos e lóbulos. */
 const reach = (e) => e.g.R * describe(e.g).visual.extent / e.d;
 
+/**
+ * Quanto aparece uma galáxia que não é a da nave: dentro de uma galáxia, o céu fica só para as estrelas dela.
+ * Continuam à vista a que envolve a nave (uma anã dentro da Via Láctea, por exemplo) e a selecionada, que serve de rumo.
+ */
+export const others = (inside, d, R, chosen = false) => (chosen ? 1 : 1 - inside * Math.min(1, Math.max(0, (d / R - 1.05) / 0.35)));
+
 export class Galaxies {
   constructor(renderer, scene) {
     this.renderer = renderer; this.scene = scene; this.live = new Map();
@@ -88,7 +94,7 @@ export class Galaxies {
   }
 
   /** @param list [{ g, rel, d }] vizinhas, com vetor câmera->galáxia */
-  update(list, { px, dpr, dt, time, nucleus, inside = 0, light = 1 }) {
+  update(list, { px, dpr, dt, time, nucleus, inside = 0, light = 1, goal = null }) {
     const want = list.filter((e) => reach(e) * px > 3 * dpr).sort((a, b) => reach(b) - reach(a)).slice(0, POOL);
     const ids = new Set(want.map((e) => e.g.id));
     for (const [id, e] of this.live) if (!ids.has(id)) this.drop(id, e);
@@ -107,11 +113,12 @@ export class Galaxies {
       e.fade = Math.min(1, e.fade + dt * 2.5);
       const n = nucleus?.id === w.g.id ? nucleus.fade : 0;
       u.uCam.value.set(-w.rel[0] / w.g.R, -w.rel[1] / w.g.R, -w.rel[2] / w.g.R).applyMatrix3(e.inv);
-      u.uFade.value = e.fade * (1 - n); u.uGain.value = light * describe(w.g).visual.glow * Math.min(1, 0.015 + (w.d / w.g.R / 0.55) ** 0.95); // o olho se adapta ao clarão do bojo
+      const seen = w.g.id === top0 ? 1 : others(inside, w.d, w.g.R, w.g === goal);
+      u.uFade.value = e.fade * (1 - n) * seen; u.uGain.value = light * describe(w.g).visual.glow * Math.min(1, 0.015 + (w.d / w.g.R / 0.55) ** 0.95); // o olho se adapta ao clarão do bojo
       u.uPx.value = px; u.uTime.value = time; u.uTint.value.set(...tintAt(w.d));
       const host = w.g.id === top0 ? inside : 0; u.uIn.value = host; u.uGain.value *= 1 - 0.72 * host; // de dentro o céu é escuro e as estrelas se destacam
       u.uSteps.value = host > 0.5 ? 40 : ang < 30 ? 8 : ang < 160 ? 16 : 30;
-      e.mesh.renderOrder = 20 + order; e.mesh.visible = n < 0.999;
+      e.mesh.renderOrder = 20 + order; e.mesh.visible = n < 0.999 && seen > 0.002;
     });
 
     // Estrelas individuais só na galáxia que ocupa mais tela

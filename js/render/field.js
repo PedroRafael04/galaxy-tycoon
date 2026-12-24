@@ -77,7 +77,7 @@ export class Field {
       const u = l.mat.uniforms;
       if (l.center) u.uOffset.value.set(...at.map((a, i) => l.center[i] - a[0] - a[1]));
       u.uAlpha.value = l.alpha * light; u.uPx.value = px; u.uDpr.value = dpr;
-      l.points.visible = l.alpha > 0.01;
+      l.points.visible = l.alpha * light > 0.01;
       l.live = goal === 1 && !!l.center;
     }
   }

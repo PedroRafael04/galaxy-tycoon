@@ -1,6 +1,7 @@
 // Desenha o interior da galáxia: as estrelas do censo como pontos, com o brilho que teriam vistas da nave.
 import * as THREE from 'three';
 import { describe } from '../universe/galaxy.js';
+import { turn } from '../universe/sky.js';
 import { EDGE, censusOf, reachOf } from '../stellar/census.js';
 import { pointVert, pointFrag, RSUN_LY } from './glsl-stars.js';
 
@@ -40,7 +41,12 @@ export class StarField {
     const outside = fade <= 0.001; this.clouds = outside ? [] : clouds.filter((c) => c.n.g === host && c.d < c.n.R * 90); const key = `${outside}${this.clouds.map((c) => c.n.id).sort()}`, fresh = key !== this.key;
     const moved = this.eye ? Math.hypot(eye[0] - this.eye[0], eye[1] - this.eye[1], eye[2] - this.eye[2]) : Infinity;
     if (!this.eye || (this.wait <= 0 && (!this.state.done || fresh || moved > this.scale * 0.25))) {
-      if (!this.next) this.next = Object.assign(this.census.look(eye, this.budget, 4, outside), { key, outside }); // escolher e preencher em quadros separados evita engasgos
+      // Acima do disco o céu é só do halo, e o olho se adapta à pouca luz dele. No plano, onde se veem as constelações, nada muda
+      const c = this.census, adapt = c.halo ? step(0.012, 0.13, Math.abs(turn(c.inv, eye)[2] / host.R)) * step(0, 0.4, fade) : 0;
+      if (!this.next) {
+        this.next = Object.assign(c.look(eye, this.budget, 4, outside, adapt > 0.01 ? c.trees : c.all), { key, outside, gain: 1, veil: null });
+        if (adapt > 0.01) { const h = c.look(eye, 1500 + 7500 * adapt, 2, false, [c.halo]), s = this.next; s.veil = h; s.done &&= h.done; s.gain = h.faint && s.faint ? Math.max(1, s.faint / h.faint) ** adapt : 1; } // cota própria: o disco não perde nenhuma
+      } // escolher e preencher em quadros separados evita engasgos
       if (this.eye && !this.fresh) this.fresh = true; else { this.rebuild(eye, this.next); this.next = null; this.fresh = false; this.wait = this.state.done ? 0.16 : 0.05; }
     }
     if (!this.eye) return;
@@ -60,10 +66,10 @@ export class StarField {
     const put = (x, y, z, look, o, owner, slot) => {
       const rx = x - eye[0], ry = y - eye[1], rz = z - eye[2], d2 = rx * rx + ry * ry + rz * rz, i = n * 3, out = !owner?.tree?.disc && x * x + y * y + z * z > edge * edge; if (s.outside && !out || n >= CAP) return;
       // Cada estrela responde pelo próprio brilho visto da nave. Sem isto, as caixas abertas do censo apareceriam como cubos de estrelas
-      let w = owner?.neb ? 2.8 : 1; /* contra o gás, as do aglomerado precisam de realce */ if (floor && !owner?.star && !owner?.neb && owner) { w = step(0.16, 0.6, look[o + 3] / Math.max(d2, 1e-24) / floor); if (w <= 0) return; }
-      pos[i] = rx; pos[i + 1] = ry; pos[i + 2] = rz; col[i] = look[o] * w; col[i + 1] = look[o + 1] * w; col[i + 2] = look[o + 2] * w; dat[n * 2] = look[o + 3]; dat[n * 2 + 1] = out ? -Math.max(look[o + 4], 1e-9) : look[o + 4];
+      const lum = owner?.tree?.key === 'halo' ? look[o + 3] * s.gain : look[o + 3]; let w = owner?.neb ? 2.8 : 1; /* contra o gás, as do aglomerado precisam de realce */ if (floor && !owner?.star && !owner?.neb && owner) { w = step(0.16, 0.6, lum / Math.max(d2, 1e-24) / (owner.tree.key === 'halo' && s.veil ? s.veil.faint * s.gain || floor : floor)); if (w <= 0) return; }
+      pos[i] = rx; pos[i + 1] = ry; pos[i + 2] = rz; col[i] = look[o] * w; col[i + 1] = look[o + 1] * w; col[i + 2] = look[o + 2] * w; dat[n * 2] = lum; dat[n * 2 + 1] = out ? -Math.max(look[o + 4], 1e-9) : look[o + 4];
       if (d2 < range && ahead(rx, ry, rz, d2)) front.push(n);
-      flux[n] = look[o + 3] / Math.max(d2, 1e-24); this.owner[n] = owner; this.slot[n] = slot;
+      flux[n] = lum / Math.max(d2, 1e-24); this.owner[n] = owner; this.slot[n] = slot;
       if (near.length < 10 || d2 < near[near.length - 1].d2) { let j = near.length; const e = { d2, d: Math.sqrt(d2), p: [x, y, z], R: look[o + 4] * RSUN_LY, owner, slot }; while (j && near[j - 1].d2 > d2) j--; near.splice(j, 0, e); if (near.length > 10) near.pop(); }
       n++;
     };
@@ -71,7 +77,7 @@ export class StarField {
     const bh = describe(c.g).bh; // o disco de acreção, visto de longe, é mais um ponto de luz no centro
     if (!bh.none && !s.outside) put(0, 0, 0, [1, 0.72, 0.45, Math.min(3e6, 2e3 + bh.lum * 0.1), 0], 0, null, 0);
     for (const v of this.clouds) { const node = c.nestOf(v.n); if (node) { const { pos: p, look } = node.stars; for (let i = 0; i < node.k; i++) put(p[i * 3], p[i * 3 + 1], p[i * 3 + 2], look, i * 5, node, i); } }
-    for (const node of s.nodes) { const { pos: p, look } = node.stars; for (let i = 0; i < node.k && n < CAP; i++) put(p[i * 3], p[i * 3 + 1], p[i * 3 + 2], look, i * 5, node, i); }
+    for (const node of s.veil ? [...s.nodes, ...s.veil.nodes] : s.nodes) { const { pos: p, look } = node.stars; for (let i = 0; i < node.k && n < CAP; i++) put(p[i * 3], p[i * 3 + 1], p[i * 3 + 2], look, i * 5, node, i); }
     this.group(front); this.ahead = front.length; this.shown = n - (bh.none || s.outside ? 0 : 1); this.count = n; this.eye = [...eye]; this.near = near; this.geo.setDrawRange(front.length, n - front.length); this.frontGeo.setDrawRange(0, front.length);
     for (const a of Object.values(this.geo.attributes)) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; }
     this.ref = Math.max(s.outside ? DARK : 1e-30, this.ranked(n, n > REF_RANK * 1.5 ? REF_RANK : Math.ceil(n * 0.7)));

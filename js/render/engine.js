@@ -73,7 +73,7 @@ export class Engine {
     if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
     cam.quaternion.copy(ship.quat); cam.updateMatrixWorld(true);
     const px = this.h * this.dpr / (2 * Math.tan(cam.fov * Math.PI / 360)); // pixels por radiano
-    this.field.update(ship.position(), ship.realSpeed, dt, px, this.dpr, this.light * (1 - 0.7 * (this.inside ?? 0)));
+    this.field.update(ship.position(), ship.realSpeed, dt, px, this.dpr, this.light * (1 - (this.inside ?? 0)));
     const list = this.field.neighbours(ship.position());
     if (ship.focus && !list.includes(ship.focus)) list.push(ship.focus);
     const near = list.map((g) => { const rel = ship.vectorTo(g); return { g, rel, d: Math.hypot(rel[0], rel[1], rel[2]) }; });
@@ -95,8 +95,8 @@ export class Engine {
     this.light += ((1 / (1 + 2.6 * Math.min(1.5, big) + 0.7 * Math.min(1, this.planets.size / (this.h * this.dpr * 0.5)))) - this.light) * Math.min(1, dt * 4);
     this.nebulae.update(inside ? first.g : null, first?.rel.map((x) => -x), (n) => ship.vectorTo(n), chosen?.neb ? chosen : null, cam, { px, dpr: this.dpr, dt, time, fade: inside, light: this.light, ref: this.stars.mat.uniforms.uRef.value, w: this.w, h: this.h });
     const nucleus = this.nucleus.update(first, cam, { px, time });
-    this.galaxies.update(near, { px, dpr: this.dpr, dt, time, nucleus, inside, light: this.light });
-    const goal = this.goal ?? (ship.trip && !ship.trip.g.star && !ship.trip.g.neb && !ship.trip.g.body ? ship.trip.g : null); this.galaxies.light(goal, goal && ship.vectorTo(goal), { px, dpr: this.dpr, light: this.light * (1 - inside) });
+    const goal = this.goal ?? (ship.trip && !ship.trip.g.star && !ship.trip.g.neb && !ship.trip.g.body ? ship.trip.g : null);
+    this.galaxies.update(near, { px, dpr: this.dpr, dt, time, nucleus, inside, light: this.light, goal }); this.galaxies.light(goal, goal && ship.vectorTo(goal), { px, dpr: this.dpr, light: this.light });
     this.warp.draw(ship.motion, cam, this.w, this.h);
     this.composer.render(dt);
     this.timer.end();
