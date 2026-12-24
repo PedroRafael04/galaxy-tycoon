@@ -18,7 +18,7 @@ Não há etapa de build: são módulos ES e Three.js 0.170 via CDN.
 | `js/render/` | Campo de pontos, galáxias volumétricas, céu interno, estrelas de perto, buraco negro, shaders |
 | `js/flight/` | Nave, assistência, viagem automática, entrada |
 | `js/game/` | Saldo, propriedades, salvamento |
-| `js/ui/` | HUD, ficha, contrato, Bússola Cósmica, radar e catálogo |
+| `js/ui/` | HUD, ficha, contrato, Bússola Cósmica e catálogo |
 | `assets/maps/` | Mapas reais da Terra, da Lua, de Marte, de Júpiter e de três luas de Júpiter |
 | `tools/` | Geradores do banco do Grupo Local, do catálogo de estrelas, das formas das nebulosas, dos exoplanetas e das luas |
 
@@ -76,6 +76,10 @@ Elípticas são sorteadas em um cubo, que `round` (`density.js`) transforma em e
 
 Massa e idade seguem a função de massa de Kroupa. `evolution.js` transforma as duas em fase, luminosidade, raio e temperatura com receitas aproximadas. Buracos negros estelares não entram na conta e estrelas duplas são tratadas como estrelas separadas.
 
+## Bússola Cósmica
+
+É a única busca do jogo. Na aba Galáxias, os filtros "Perto" mostram as até 700 galáxias em volta da nave (`act.around`) e se refazem quando ela muda de vizinhança, exceto com o cursor sobre a lista. A busca por nome vale para as reais e para essas vizinhas.
+
 ## Nomes das estrelas geradas
 
 `js/stellar/names.js` dá a cada estrela uma designação como `HZS KQ4827-M7B3`:
@@ -101,7 +105,8 @@ Pulsares e magnetares acrescentados depois levam `late: true` e ocupam os últim
 - **Sistema Solar** (`js/data/solar-system.js` e `solar-moons.js`): 145 corpos. Os planetas estão na posição do dia em que a página foi aberta; nos corpos menores ela é aproximada.
 - **Exoplanetas** (`js/data/exoplanets.js`): 948 planetas de 407 sistemas, gerados por `tools/build_exoplanets.py` a partir do [Open Exoplanet Catalogue](https://github.com/OpenExoplanetCatalogue/open_exoplanet_catalogue) (MIT). `planet-notes.js` traz a curadoria dos célebres. Órbita, massa e raio são medidos quando a ficha não diz "estimado"; aparência, atmosfera e clima são hipóteses do modelo.
 - **Estrela real sem planeta conhecido** não ganha planetas inventados.
-- **Sorteados** (`js/planet/system.js`): cerca de 70% das estrelas têm sistema. Tipo e metalicidade da estrela, linha do gelo, luz recebida e gravidade decidem o que se forma, quem segura atmosfera e que classe resulta (`physics.js`). O sorteio usa a semente da estrela e não toca no RNG do censo.
+- **Sorteados** (`js/planet/system.js`): cerca de 90% das estrelas têm sistema. Entre as que mais se veem no céu, gigantes e massivas, são de 70% a 85%, por licença poética (`CHANCE`): é a chance delas que o jogador percebe ao voar, e `npm test` a confere. Tipo e metalicidade da estrela, linha do gelo, luz recebida e gravidade decidem o que se forma, quem segura atmosfera e que classe resulta (`physics.js`). O sorteio usa a semente da estrela e não toca no RNG do censo.
+- **Sistemas enormes** (`scale`): cerca de um em cada quatro, com 9 a 20 planetas pedidos, luas em maior número e até cinco cinturões. O sorteio é à parte. O passo entre as órbitas respeita o raio de Hill mútuo, e os vãos extras recebem os cinturões. O desenho aceita até 400 corpos (`DOTS`, em `js/render/planets.js`).
 - **Coesão** (`weather` em `physics.js`): estrela → idade do corpo → luz → ar → mar → pressão → temperatura → classe → vida, sempre nessa ordem. `AGES` guarda as idades mínimas (ar 0,6, mar 1, micróbios 1,5 e florestas 3,8 bilhões de anos), `delay` diz quanto tempo depois da estrela cada tipo de corpo nasce, e `habitable` calcula a zona habitável de Kopparapu et al. (2014). Na zona, a pressão de gás carbônico é calculada para chegar à temperatura, como faz o ciclo do carbono. `tests/coherence.js` lista as contradições proibidas; ao criar uma classe, acrescente ali as regras dela.
 - **Cores e anéis** (`tones.js`, `rings.js`): cada tom exótico traz nome e causa, que a ficha mostra. Mundos reais só usam as cores clássicas. O tamanho dos anéis sai do limite de Roche, e a matéria, da luz: gelo longe da estrela, rocha perto dela.
 - **Nomes:** planeta `HZS KQ4827-M7B3 b`, lua `… b II`, asteroide `A/QX214`, planeta anão `D/QX214`.

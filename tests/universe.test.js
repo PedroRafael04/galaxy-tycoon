@@ -306,12 +306,21 @@ test('coesão nos mundos reais: ninguém é mais velho que a estrela, e só há 
   const list = [starFor('0.0.0.0.0*sol'), ...EXOPLANETS.map((e) => starFor(`0.0.0.0.0*${hostSlug(e)}`))]; for (const s of list) for (const b of systemOf(s).bodies) assert.deepEqual(contradictions(b).filter((x) => /velho|velha|novo|mar |gelo perto|água na ficha/.test(x)), [], b.id);
   const age = (k) => describeBody(systemOf(list[0]).byId.get(`0.0.0.0.0*sol/${k}`)).age; assert.equal(age('terra'), 4.54); assert.equal(age('terra-lua'), 4.51);
 });
+test('mundos são comuns também entre as estrelas que se veem no céu, e há sistemas enormes', () => {
+  for (const id of ['0.0.0.0.0', '@m31', '@m87', '@lmc']) {
+    const g = galaxyById(id), c = censusOf(g), rel = [g.R * 0.45, g.R * 0.02, 0], seen = []; c.prepare();
+    for (const e of c.look(rel, 68000, Infinity).nodes) for (let i = 0; i < e.k; i++) { const s = c.star(e, i); if (s && !s.real) seen.push([s.s.L / s.rel.reduce((x, y, j) => x + (y - rel[j]) ** 2, 0), s]); }
+    const top = seen.sort((a, b) => b[0] - a[0]).slice(0, 600).map((x) => systemOf(x[1])), has = top.filter((s) => s.bodies.length), huge = has.filter((s) => s.planets.length >= 9);
+    assert.ok(has.length > top.length * 0.6, `${id}: ${has.length} de ${top.length} com mundos`); assert.ok(huge.length > top.length * 0.08, `${id}: ${huge.length} enormes`); assert.ok(huge.some((s) => s.belts.length >= 3) && huge.some((s) => countOf(s).moon >= 20), id);
+    for (const s of huge) { assert.ok(s.bodies.length <= 400, `${s.id}: ${s.bodies.length}`); assert.equal(s.byId.size, s.bodies.length, s.id); const p = s.planets.slice().sort((a, b) => a.orbit.a - b.orbit.a); for (let i = 1; i < p.length; i++) assert.ok(p[i - 1].orbit.a * (1 + p[i - 1].orbit.e) < p[i].orbit.a * (1 - p[i].orbit.e), `${p[i].id}: órbitas se cruzam`); for (const b of s.bodies) assert.deepEqual(contradictions(b), [], b.id); }
+  }
+});
 test('sistemas sorteados: repetíveis, variados e precisos longe da Terra', () => {
   for (const id of ['0.0.0.0.0', '@m31', '@m87']) {
     const c = censusOf(galaxyById(id)), kinds = new Set(); let none = 0, all = 0;
     for (let i = 1; i <= 500; i++) { const s = c.byNumber(1e6 + i * 999983); if (s.real) continue; const sys = systemOf(s); all++; if (!sys.bodies.length) { none++; continue; } assert.equal(sys.byId.size, sys.bodies.length, s.id);
       for (const b of sys.bodies) { sound(b); kinds.add(b.cls); assert.ok(b.name.length > 3); assert.ok(b.parent || b.orbit.a * (1 - b.orbit.e) > s.s.R * 0.00465, b.id); } }
-    assert.ok(none > all * 0.1 && none < all * 0.7, `${none}/${all}`); assert.ok(kinds.size >= 14, `${id}: ${kinds.size}`);
+    assert.ok(none > all * 0.02 && none < all * 0.25, `${none}/${all}`); assert.ok(kinds.size >= 14, `${id}: ${kinds.size}`);
   }
   const s = [...Array(40)].map((_, i) => censusOf(galaxyById('@m87')).byNumber(5e6 + i)).find((x) => systemOf(x).bodies.length), b = systemOf(s).bodies[0], r = relative(b.pos, s.pos); r.forEach((x, i) => assert.equal(x, b.d[i])); // sem perda, a 54 milhões de anos-luz
 });

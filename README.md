@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Versão 0.13.0" src="https://img.shields.io/badge/vers%C3%A3o-0.13.0-a9e5c0?labelColor=0a1a14">
+  <img alt="Versão 0.14.0" src="https://img.shields.io/badge/vers%C3%A3o-0.14.0-a9e5c0?labelColor=0a1a14">
   <img alt="Three.js 0.170" src="https://img.shields.io/badge/three.js-0.170-a9e5c0?labelColor=0a1a14">
   <img alt="WebGL 2" src="https://img.shields.io/badge/WebGL-2-a9e5c0?labelColor=0a1a14">
   <img alt="Sem etapa de build" src="https://img.shields.io/badge/build-nenhum-a9e5c0?labelColor=0a1a14">
@@ -128,7 +128,7 @@ Os exoplanetas têm órbita, massa e raio medidos sempre que existe medição. A
 
 ### Mundos gerados
 
-Em volta das outras estrelas, o gerador cria mundos de quase 30 classes: gigantes de todas as cores, superjúpiteres, superterras, oceanos globais, protoplanetas derretidos. Cada cor exótica tem uma causa plausível, que a ficha explica: o verde de um gigante vem do metano com enxofre, e um mar púrpura, de micróbios que usam a retina em vez da clorofila. Anéis podem ir até o limite de Roche do planeta, sete vezes o raio dele nos casos extremos.
+Nove em cada dez estrelas geradas da Via Láctea têm sistema, e cerca de um em cada quatro sistemas é enorme: até 20 planetas, mais de cem luas e cinco cinturões. Em volta delas, o gerador cria mundos de quase 30 classes: gigantes de todas as cores, superjúpiteres, superterras, oceanos globais, protoplanetas derretidos. Cada cor exótica tem uma causa plausível, que a ficha explica: o verde de um gigante vem do metano com enxofre, e um mar púrpura, de micróbios que usam a retina em vez da clorofila. Anéis podem ir até o limite de Roche do planeta, sete vezes o raio dele nos casos extremos.
 
 | | | |
 |:-:|:-:|:-:|
@@ -145,7 +145,7 @@ As fichas são coesas. Tudo sai de uma cadeia só: a idade da estrela limita a d
 
 ## O jogo de magnata
 
-1. **Explore.** Voe livremente ou use a Bússola Cósmica, que leva a qualquer objeto real, e o radar, que lista as galáxias próximas.
+1. **Explore.** Voe livremente ou use a Bússola Cósmica, que leva a qualquer objeto real e lista as galáxias em volta da nave, com filtros por tipo e preço.
 2. **Avalie.** O preço de uma galáxia é o valor dos elementos químicos que ela contém, de hidrogênio a ouro, por cotações de referência.
 3. **Compre.** O contrato traz as cláusulas da galáxia escolhida. Assine, pague e receba o selo de quitado.
 4. **Administre.** As propriedades ficam no catálogo, com viagem rápida.
@@ -162,7 +162,7 @@ O saldo inicial é de US$ 10 tredecilhões (10⁴³). A Via Láctea custa cerca 
 |---|---|
 | `W` `S` | avançar e recuar |
 | `A` `D` `R` `F` | deslizar para os lados, subir e descer |
-| Arrastar ou setas | girar a nave |
+| Arrastar ou setas | girar a nave para o lado do movimento |
 | `Q` `E` | inclinar |
 | Roda do mouse | acelerador, de metros a bilhões de anos-luz por segundo |
 | `Shift` | dez vezes mais rápido |
@@ -171,7 +171,7 @@ O saldo inicial é de US$ 10 tredecilhões (10⁴³). A Via Láctea custa cerca 
 | `G` | viajar até o objeto selecionado |
 | `I` `B` | entrar na galáxia, mergulhar no buraco negro |
 | `N` `L` | entrar no sistema da estrela, mostrar ou esconder as órbitas |
-| `C` `T` `P` | Bússola Cósmica, radar, propriedades |
+| `C` `P` | Bússola Cósmica, propriedades |
 | `O` `V` | modo órbita, assistência de aproximação |
 | `Espaço` | parar |
 | `H` `M` | esconder a interface, medidor de desempenho |
