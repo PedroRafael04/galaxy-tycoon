@@ -16,7 +16,7 @@ const lin = (h) => { const c = new THREE.Color(h); return new THREE.Vector3(c.r,
 const V3 = () => new THREE.Vector3(), dirAt = (lat, lon) => V3().set(Math.cos(lat * RAD) * Math.cos(lon * RAD), Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD));
 const FULL = { depthTest: false, depthWrite: false }, OVER = { ...FULL, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }, ADD = { ...OVER, blendDst: THREE.OneFactor };
 const SPIN = 60; // a rotação aparece 60 vezes mais rápida que a real, para dar para ver
-const POOL = 16, ROCKS = 5, DISC = 0.7; // corpos desenhados como esfera; raio mínimo em pixels
+const POOL = 16, ROCKS = 5, DISC = 0.7, DOTS = 400; // corpos desenhados como esfera; raio mínimo em pixels; corpos desenhados como ponto
 const floats = (names) => Object.fromEntries(names.map((n) => [n, val(0)])), vecs = (names) => Object.fromEntries(names.map((n) => [n, val(V3())])), four = (n) => val(Array.from({ length: n }, () => new THREE.Vector4(0, 0, 0, 0)));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const LIGHTS = () => ({ uRect: val(new THREE.Vector4(-1, -1, 1, 1)), uCamRot: val(new THREE.Matrix3()), uTan: val(new THREE.Vector2()), ...vecs(['uCam', 'uSun', 'uSunCol']), ...floats(['uPx', 'uFade', 'uSunSize', 'uTime', 'uAmb']), uOcc: four(4) });
@@ -52,7 +52,7 @@ export class Planets {
     this.makeRock = () => new THREE.ShaderMaterial({ vertexShader: bodyVert, fragmentShader: rockFrag, ...OVER, uniforms: { ...LIGHTS(), ...vecs(['uSeed', 'uAx', 'uP0', 'uP1', 'uP2', 'uP3', 'uP4']), ...floats(['uSpin', 'uRough', 'uCrater', 'uBoulder', 'uBilobe', 'uRavioli', 'uTopShape', 'uBend', 'uSpec']), uMark: four(4), uMarkC: four(4), uMarks: val(0) } });
     this.balls = Array.from({ length: POOL }, () => mesh(this.makeBall())); this.rocks = Array.from({ length: ROCKS }, () => mesh(this.makeRock()));
     // Corpos distantes: pontos com o brilho da luz refletida, na mesma escala das estrelas
-    const geo = new THREE.BufferGeometry(), at = (n) => new THREE.BufferAttribute(new Float32Array(200 * n), n).setUsage(THREE.DynamicDrawUsage); geo.setAttribute('position', at(3)); geo.setAttribute('aColor', at(3)); geo.setAttribute('aData', at(2));
+    const geo = new THREE.BufferGeometry(), at = (n) => new THREE.BufferAttribute(new Float32Array(DOTS * n), n).setUsage(THREE.DynamicDrawUsage); geo.setAttribute('position', at(3)); geo.setAttribute('aColor', at(3)); geo.setAttribute('aData', at(2));
     this.dots = new THREE.Points(geo, new THREE.ShaderMaterial({ vertexShader: pointVert, fragmentShader: pointFrag, ...ADD, uniforms: { uOffset: val(V3()), uPx: val(1), uRef: val(1), uFade: val(1), uDpr: val(1) } })); this.dots.frustumCulled = false; this.dots.renderOrder = 1090; this.dots.visible = false; scene.add(this.dots);
     this.group = new THREE.Object3D(); // não é um Group: a ordem de pintura de um Group valeria para tudo o que há dentro
     scene.add(this.group);
@@ -161,7 +161,7 @@ export class Planets {
     const near = this.near = sys.bodies.map((b) => { const rel = host.rel.map((x, i) => x + b.d[i]), d = Math.hypot(...rel); return { b, rel, d, r: b.R / d * px }; }); let first = null; for (const e of near) if (!first || e.d / e.b.R < first.d / first.b.R) first = e; this.closest = first;
     // Pontos
     const P = this.dots.geometry.attributes, vis = st.s.L; let n = 0;
-    for (const e of near) { const { b, rel, d } = e, w = visual(b), c = (w.dot ??= lin(w.look.pal[2])), m = Math.max(c.x, c.y, c.z), toStar = Math.hypot(...b.d), cos = (rel[0] * b.d[0] + rel[1] * b.d[1] + rel[2] * b.d[2]) / (d * toStar), phase = 0.06 + 0.94 * ((1 + cos) / 2) ** 1.5, big = b.kind === 'planet' ? 3 : 1; if (n >= 200) break;
+    for (const e of near) { const { b, rel, d } = e, w = visual(b), c = (w.dot ??= lin(w.look.pal[2])), m = Math.max(c.x, c.y, c.z), toStar = Math.hypot(...b.d), cos = (rel[0] * b.d[0] + rel[1] * b.d[1] + rel[2] * b.d[2]) / (d * toStar), phase = 0.06 + 0.94 * ((1 + cos) / 2) ** 1.5, big = b.kind === 'planet' ? 3 : 1; if (n >= DOTS) break;
       P.position.setXYZ(n, ...rel); P.aColor.setXYZ(n, 0.35 + 0.65 * c.x / m, 0.35 + 0.65 * c.y / m, 0.35 + 0.65 * c.z / m); P.aData.setXY(n, Math.max(vis * (b.A ?? 0.2) * (b.R / toStar) ** 2 / 2 * phase * big, ref * d * d * (b.kind === 'planet' ? 0.5 : b.kind === 'dwarf' ? 0.02 : 0.002) * smooth(sys.radius * 14, sys.radius * 2, host.d)), b.R / RSUN_LY * 1.6); n++; }
     for (const a of Object.values(P)) a.needsUpdate = true; this.dots.geometry.setDrawRange(0, n); this.dots.visible = true; const U = this.dots.material.uniforms; U.uPx.value = px; U.uRef.value = ref; U.uFade.value = light * smooth(sys.radius * 50, sys.radius * 8, host.d); U.uDpr.value = dpr;
     // Órbitas e cinturões

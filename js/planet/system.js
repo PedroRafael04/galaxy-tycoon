@@ -16,7 +16,7 @@ import { AU_LY, EARTH_KG, EARTH_KM, JUP, KM_LY, clamp, delay, equilibrium, flatt
 import { ringsFor } from './rings.js';
 
 const RAD = Math.PI / 180, TAU = Math.PI * 2, RSUN_AU = 0.00465047, DAY = 86400000;
-const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI'];
+const roman = (n) => 'X'.repeat(Math.floor(n / 10)) + ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'][n % 10]; // até 39
 const LET = 'ABCDEFGHJKLMNOPQRSTUVWXYZ';
 const text = (s) => hash(...[...s].map((c) => c.charCodeAt(0)));
 const unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
@@ -106,8 +106,12 @@ function exo(sys, entry) {
 }
 
 // ---- Sorteados ----
-const CHANCE = { ms: 0, sub: 0.7, rgb: 0.45, clump: 0.35, hb: 0.12, agb: 0.18, carbon: 0.15, cepheid: 0.05, bright: 0.12, bsg: 0, ysg: 0, rsg: 0.02, lbv: 0, wr: 0, wd: 0.22, ns: 0.05 };
-function chance({ kind, m }, feh) { const base = kind === 'ms' ? (m < 0.6 ? 0.72 : m < 1.3 ? 0.78 : m < 2.5 ? 0.5 : m < 6 ? 0.18 : 0.03) : CHANCE[kind] ?? 0; return base * clamp(1 + feh * 0.35, 0.15, 1.15); }
+// Quase toda estrela tem companhia. As gigantes e as massivas são as que mais se veem no céu, por isso também têm mundos com frequência:
+// na natureza, planetas em volta das mais massivas são pouco conhecidos, e aqui o jogo toma uma licença.
+const CHANCE = { sub: 0.94, rgb: 0.86, clump: 0.86, hb: 0.72, agb: 0.8, carbon: 0.78, cepheid: 0.74, bright: 0.74, bsg: 0.7, ysg: 0.66, rsg: 0.7, lbv: 0.5, wr: 0.5, wd: 0.55, ns: 0.3 };
+function chance({ kind, m }, feh) { const base = kind === 'ms' ? (m < 2.5 ? 0.94 : m < 6 ? 0.86 : 0.76) : CHANCE[kind] ?? 0; return Math.min(0.97, base * clamp(1 + feh * 0.2, 0.6, 1.05)); }
+/** Um sistema em cada quatro é enorme, e um em cada vinte é colossal. Tem sorteio próprio, para os demais continuarem iguais. */
+function scale(star, dead) { const r = makeRng(hash(star.seed, 0x6a4d)), u = r(); if (dead || u > 0.27) return null; const huge = u < 0.05; return { want: huge ? r.int(14, 20) : r.int(9, 14), voids: huge ? r.int(2, 3) : r.int(1, 2), outer: huge ? 2 : r.int(1, 2), at: [r.int(2, 4), r.int(6, 8), r.int(10, 12)] }; }
 
 const ALBEDO = { ammonia: 0.4, water: 0.6, clear: 0.12, alkali: 0.05, silicate: 0.1, icegiant: 0.3, neptunian: 0.18, subneptune: 0.3, puffy: 0.15 };
 /** Completa um planeta de gás. `T`: temperatura medida, quando existe. */
@@ -116,8 +120,8 @@ function gasify(b, cls, zone, rng, T = null) { b.A = 0.3; b.cls = cls ??= gasCla
 const settle = (bulk, light, M) => (light < 0.34 || bulk !== 'ice' && bulk !== 'aquaria' ? bulk : M > 0.35 && light < 900 ? 'aquaria' : 'terra');
 
 function planet(sys, rng, a, frost, key) {
-  const { star } = sys, { m, L } = star.s, cold = a > frost, light = L / a ** 2, Teq = equilibrium(L, a, 0), feh = star.feh ?? 0, u = rng(), giant = clamp(0.36 * 10 ** (feh * 1.4) * Math.min(1.6, m ** 0.8), 0, 0.7);
-  const b = { key, kind: 'planet', seed: hash(star.seed, text(key), 0x9b), Teq0: Teq, light, tidal: 0, orbit: orbit(rng, a, rng.gauss() * (a < 0.1 ? 0.015 : 0.06), rng.gauss() * 1.6) };
+  const { star } = sys, { m, L } = star.s, cold = a > frost, light = L / a ** 2, Teq = equilibrium(L, a, 0), feh = star.feh ?? 0, u = rng(), giant = clamp((sys.rich ? 0.12 : 0) + 0.36 * 10 ** (feh * 1.4) * Math.min(1.6, m ** 0.8), 0, 0.7);
+  const b = { key, kind: 'planet', seed: hash(star.seed, text(key), 0x9b), Teq0: Teq, light, tidal: 0, orbit: orbit(rng, a, rng.gauss() * (a < 0.1 ? 0.015 : 0.06) * (sys.rich ? 0.4 : 1), rng.gauss() * 1.6) };
   let kind = cold ? (u < giant * (a < frost * 4 ? 1 : 0.35) ? 'jove' : u < giant + 0.34 ? 'nept' : 'rock') : u < giant * 0.13 ? 'jove' : u < giant * 0.13 + 0.05 ? 'nept' : u < 0.08 + 0.24 * clamp(m + 0.3) + giant * 0.13 ? 'mini' : 'rock';
   const bare = kind === 'mini' && light > 260 || kind === 'nept' && light > 900; if (bare) kind = 'rock'; // a luz intensa soprou o hidrogênio e deixou só o núcleo
   if (kind === 'jove') b.M = clamp(JUP * 10 ** (rng.gauss() * 0.48 - 0.02), 48, 12.8 * JUP); else if (kind === 'nept') b.M = clamp(16 * 10 ** (rng.gauss() * 0.17), 7, 45); else if (kind === 'mini') b.M = rng.range(3.2, 13);
@@ -134,17 +138,17 @@ function planet(sys, rng, a, frost, key) {
 
 function moons(sys, p, rng, frost) {
   const { star } = sys, giant = isGas(p.cls), hill = p.orbit.a * (1 - p.orbit.e) * (p.M * 3.003e-6 / (3 * star.s.m)) ** (1 / 3), rAu = p.km / 1.495979e8, room = hill * 0.45 / rAu; if (room < 5) return;
-  const cold = p.orbit.a > frost, clear = p.rings ? p.rings.out * 1.2 : 0, count = giant ? (p.M > 45 ? rng.int(1, 6) : rng.int(0, 4)) : rng() < (p.M > 0.08 ? 0.42 : 0.2) ? (rng() < 0.25 ? 2 : 1) : 0, eq = basis(p.pole); let a = Math.max(clear, rng.range(giant ? 4.6 : 6, giant ? 8 : 26)), n = 0;
+  const cold = p.orbit.a > frost, clear = p.rings ? p.rings.out * 1.2 : 0, rich = sys.rich, count = giant ? (p.M > 45 ? rng.int(...(rich ? [5, 11] : [1, 6])) : rng.int(...(rich ? [2, 7] : [0, 4]))) : rng() < (p.M > 0.08 ? (rich ? 0.7 : 0.42) : 0.2) ? (rng() < 0.25 ? 2 : 1) : 0, eq = basis(p.pole); let a = Math.max(clear, rng.range(giant ? 4.6 : 6, giant ? 8 : 26)), n = 0;
   for (let i = 0; i < count && a < room; i++) {
     const seed = hash(p.seed, i, 0x1007), r = makeRng(seed), ratio = giant ? 10 ** (r.gauss() * 0.5 - 4.5) : 10 ** r.range(-6.5, -1.9), M = clamp(p.M * ratio, 2e-9, giant ? 0.45 : p.M * 0.02), tidal = giant ? clamp(1.35 - a / 11) * clamp(p.M / 90) * (0.5 + r()) : 0, bulk = settle(cold && tidal <= 0.75 ? 'ice' : 'terra', p.light, M), round = M > 5e-6;
-    const b = { key: `${++n}`, kind: 'moon', parent: p, name: `${p.name} ${ROMAN[n - 1]}`, seed, M, bulk, r: solidRadius(M, bulk), Teq0: p.Teq0, light: p.light, tidal, round, orbit: orbit(r, a * rAu, r.gauss() * 0.008, r.gauss() * 0.7) }; b.orbit.frame = eq; b.age = p.age - (giant ? r.range(1e-4, 2e-3) : r.range(0.004, 0.06)); if (b.age <= 0) break; // luas de gigantes nascem do disco; as de rochosos, de um grande choque
+    const b = { key: `${++n}`, kind: 'moon', parent: p, name: `${p.name} ${roman(n)}`, seed, M, bulk, r: solidRadius(M, bulk), Teq0: p.Teq0, light: p.light, tidal, round, orbit: orbit(r, a * rAu, r.gauss() * 0.008, r.gauss() * 0.7) }; b.orbit.frame = eq; b.age = p.age - (giant ? r.range(1e-4, 2e-3) : r.range(0.004, 0.06)); if (b.age <= 0) break; // luas de gigantes nascem do disco; as de rochosos, de um grande choque
     if (round) weather(b, r, { age: b.age, zone: sys.zone, calm: sys.calm }); else { b.cls = 'captured'; b.A = 0.08; b.P = 0; b.water = 0; b.T = p.Teq0 * 0.98; b.axes = [r.range(1.05, 1.4), 1, r.range(0.7, 0.95)]; b.shape = {}; }
-    b.core = interior(b, r); finish(b, sys); a *= r.range(1.45, 2.3);
+    b.core = interior(b, r); finish(b, sys); a *= rich ? r.range(1.35, 1.8) : r.range(1.45, 2.3);
   }
-  const extra = giant ? rng.int(0, p.M > 45 ? 5 : 2) : !giant && p.M < 2 && rng() < 0.2 ? rng.int(1, 2) : 0;
+  const extra = giant ? (rich ? rng.int(2, p.M > 45 ? 10 : 4) : rng.int(0, p.M > 45 ? 5 : 2)) : !giant && p.M < 2 && rng() < 0.2 ? rng.int(1, 2) : 0;
   for (let i = 0; i < extra; i++) { // capturadas: pequenas, distantes e tortas; ou pastoras junto dos anéis
     const seed = hash(p.seed, i, 0xca97), r = makeRng(seed), inner = giant && r() < 0.35 && !(clear > 4.4), d = inner ? (p.rings ? p.rings.out + 0.1 : 1.9) + r() * 0.7 : room * r.range(0.35, 1); if (d < 1.6 || (!inner && d < Math.max(a, clear))) continue; const km = 10 ** r.range(0.6, 2.1), M = 4.19 * km ** 3 * 1e9 * r.range(1100, 2400) / EARTH_KG;
-    const b = { key: `${++n}`, kind: 'moon', parent: p, name: `${p.name} ${ROMAN[n - 1] ?? n}`, seed, M, R0: km, bulk: cold && p.light < 0.34 ? 'ice' : 'terra', cls: 'captured', age: inner ? p.age - 1e-3 : star.age - sys.wait - delay({ cls: 'captured' }, r), Teq0: p.Teq0, light: p.light, A: 0.06, P: 0, water: 0, T: p.Teq0 * 0.98, round: false, axes: [r.range(1.05, 1.7), 1, r.range(0.65, 0.95)], shape: { bilobe: r() < 0.12 ? r.range(0.4, 0.9) : 0 }, orbit: orbit(r, d * rAu, inner ? 0.005 : r.range(0.1, 0.45), inner ? 0.2 : r() < 0.6 ? r.range(140, 176) : r.range(20, 50)) }; if (b.age <= 0) continue;
+    const b = { key: `${++n}`, kind: 'moon', parent: p, name: `${p.name} ${roman(n)}`, seed, M, R0: km, bulk: cold && p.light < 0.34 ? 'ice' : 'terra', cls: 'captured', age: inner ? p.age - 1e-3 : star.age - sys.wait - delay({ cls: 'captured' }, r), Teq0: p.Teq0, light: p.light, A: 0.06, P: 0, water: 0, T: p.Teq0 * 0.98, round: false, axes: [r.range(1.05, 1.7), 1, r.range(0.65, 0.95)], shape: { bilobe: r() < 0.12 ? r.range(0.4, 0.9) : 0 }, orbit: orbit(r, d * rAu, inner ? 0.005 : r.range(0.1, 0.45), inner ? 0.2 : r() < 0.6 ? r.range(140, 176) : r.range(20, 50)) }; if (b.age <= 0) continue;
     b.orbit.frame = inner ? eq : sys.frame; b.core = interior(b, r); finish(b, sys);
   }
 }
@@ -162,20 +166,30 @@ function random(sys) {
   const { star } = sys, { kind, m, L, R } = star.s, rng = makeRng(hash(star.seed, 0x5157e4)), dead = kind === 'wd' || kind === 'ns';
   if (rng() > chance(star.s, star.feh ?? 0)) return;
   const spin = () => [rng.gauss(), rng.gauss(), rng.gauss()]; sys.frame = basis(spin(), spin()); sys.zone = habitable(star.s); sys.calm = kind === 'ms' || kind === 'sub';
+  const rich = sys.rich = scale(star, dead);
   sys.wait = kind === 'ns' ? lifeTotal(star.M0) : 0; // os planetas de um pulsar nascem dos restos da supernova
   const L0 = dead ? Math.max(0.4, star.M0 ** 3) : kind === 'ms' ? L : star.M0 ** 3.6, frost = 2.7 * Math.sqrt(L0), clear = kind === 'ms' ? 0 : dead ? 1.1 * star.M0 ** 0.4 : R * RSUN_AU * 2.2, tight = rng() < (m < 0.6 ? 0.6 : 0.3); // `clear`: o que a estrela engoliu ao inchar
-  let a = Math.max(R * RSUN_AU * 3.2, rng.range(0.012, 0.06) + (tight ? 0 : rng.range(0, 0.28)) * m ** 0.6), want = clamp(Math.round((m < 0.5 ? 4.4 : 6) + rng.gauss() * 2.1), 1, 11), i = 0; const end = 34 * m ** 0.7;
-  if (rng() < 0.028 && kind === 'ms') { a = Math.max(R * RSUN_AU * 3.5, rng.range(0.025, 0.06)); want = 1; } // Júpiter quente, quase sempre sozinho
+  let a = Math.max(R * RSUN_AU * 3.2, rng.range(0.012, 0.06) + (tight ? 0 : rng.range(0, 0.28)) * m ** 0.6), want = clamp(Math.round((m < 0.5 ? 4.4 : 6) + rng.gauss() * 2.1), 1, 11), i = 0;
+  const melt = Math.sqrt(L / 3500); let end = clamp(frost * 2.2, 34 * m ** 0.7, 1500); if (a < melt) a = melt * rng.range(1, L > 200 ? 5 : 1.6); // `melt`: mais perto que isso, nem rocha resiste à luz
+  if (rich) { want = rich.want; end = Math.max(end, 60 * m ** 0.5) * 1.6; a = Math.max(Math.min(a, melt * 1.4), R * RSUN_AU * 3.2, clear, 0.012 + 0.04 * m) * rng.range(1, 1.4); } // começa perto e vai longe, para caber tanta coisa
+  if (rng() < 0.028 && kind === 'ms' && !rich) { a = Math.max(R * RSUN_AU * 3.5, rng.range(0.025, 0.06)); want = 1; } // Júpiter quente, quase sempre sozinho
   if (dead) want = Math.min(want, rng.int(1, 4)); const gaps = [], list = [];
   while (i < want && a < end) { if (a > clear) { const b = planet(sys, rng, a, frost, letter(i)); if (b) i++; if (b && want === 1 && a < 0.07 && kind === 'ms' && !isGas(b.cls)) { b.M = JUP * rng.range(0.4, 3); b.bulk = null; b.r = gasRadius(b.M, b.Teq0, rng()); b.age = star.age - Math.min(star.age * 0.5, rng.range(0.001, 0.005)); gasify(b, null, sys.zone, rng); b.rings = null; } if (b) list.push(b); }
-    const step = tight && a < frost ? rng.range(1.32, 1.75) : rng.range(1.5, 2.35), next = a * step; if (next / a > 1.9) gaps.push([a * 1.25, next / 1.2]); a = next; }
+    let step = tight && a < frost ? rng.range(1.32, 1.75) : rng.range(1.5, 2.35);
+    if (rich) { // órbitas mais juntas, com a folga que a gravidade do planeta exige (raio de Hill mútuo) e vãos onde ficam os cinturões
+      const x = Math.min(1.1, 4.5 * Math.cbrt(2 * (list.at(-1)?.M ?? 0) * 3.003e-6 / (3 * m))); step = Math.max(1.24 + (step - 1.3) * 0.36, (1 + x / 2) / (1 - x / 2)); if (rich.at.slice(0, rich.voids).includes(i)) step = Math.max(step * 1.35, 2.05);
+    }
+    const next = a * step; if (next / a > 1.9) gaps.push([a * 1.25, next / 1.2]); a = next; }
   if (!list.length) return;
   for (const b of list) { b.name = `${starName(star)} ${b.key}`; finish(b, sys); }
   for (const p of sys.bodies.slice()) moons(sys, p, makeRng(hash(p.seed, 0x30035)), frost);
   const used = new Set(), out = list.at(-1).orbit.a; sys.belts = [];
-  const gap = gaps.sort((p, q) => Math.abs(Math.log(p[0] / frost)) - Math.abs(Math.log(q[0] / frost)))[0];
-  if (gap && rng() < 0.62) { const belt = { name: 'Cinturão interno', in: gap[0], out: gap[1], thick: rng.range(0.05, 0.16), n: rng.int(2200, 5200), tint: [0.62, 0.55, 0.47] }; sys.belts.push(belt); rocks(sys, belt, rng, used, rng.int(4, 8), gap[0] > frost * 1.6); }
-  if (rng() < 0.55) { const inn = Math.max(out * rng.range(1.25, 1.6), frost * 2.5), belt = { name: 'Cinturão externo', in: inn, out: inn * rng.range(1.2, 1.6), thick: rng.range(0.05, 0.14), n: rng.int(2000, 4500), tint: [0.55, 0.6, 0.68] }; sys.belts.push(belt); rocks(sys, belt, rng, used, rng.int(3, 7), true); }
+  const belt = (name, inn, wide, thick, n, tint) => { const b = { name, in: inn, out: wide, thick, n, tint }; sys.belts.push(b); return b; };
+  gaps.sort((p, q) => Math.abs(Math.log(p[0] / frost)) - Math.abs(Math.log(q[0] / frost)));
+  const inner = gaps.filter((g) => g[0] < out).slice(0, rich ? rich.voids : rng() < 0.7 ? 1 : 0).sort((p, q) => p[0] - q[0]);
+  inner.forEach((g, k) => rocks(sys, belt(k ? `Cinturão intermediário${k > 1 ? ` ${roman(k)}` : ''}` : 'Cinturão interno', ...g, rng.range(0.05, 0.16), rng.int(2200, 5200), [0.62, 0.55, 0.47]), rng, used, rng.int(4, 8), g[0] > frost * 1.6));
+  let edge = out; const far = rich ? rich.outer : rng() < 0.65 ? 1 : 0;
+  for (let k = 0; k < far; k++) { const inn = Math.max(edge * rng.range(1.25, 1.6), frost * 2.5); rocks(sys, belt(k ? 'Cinturão distante' : 'Cinturão externo', inn, edge = inn * rng.range(1.2, 1.6), rng.range(0.05, 0.14), rng.int(2000, 4500), [0.55, 0.6, 0.68]), rng, used, rng.int(3, 7), true); }
   sys.span = out; sys.radius = Math.max(out * 3.6, ...sys.belts.map((b) => b.out * 1.1)) * AU_LY;
 }
 
