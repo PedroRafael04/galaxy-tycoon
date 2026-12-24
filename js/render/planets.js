@@ -124,10 +124,15 @@ export class Planets {
     u.uCam.value.set(-rel[0] / R, -rel[1] / R, -rel[2] / R).applyMatrix3(inv); u.uCamRot.value.copy(inv).multiply(this.camRot ??= new THREE.Matrix3()); const t = Math.tan(cam.fov * RAD / 2), tx = t * cam.aspect; u.uTan.value.set(tx, t);
     const v = this.v ??= V3(); v.set(...rel).applyQuaternion(this.camInv ??= new THREE.Quaternion()); const side = (p, z, lim) => { const h = Math.hypot(p, z); if (h <= E * R) return [-1, 1]; const m = Math.atan2(p, -z), w = Math.asin(E * R / h) * 1.02, lo = m - w, hi = m + w, q = Math.PI / 2 - 0.01; if (lo > q || hi < -q) return null; return [Math.max(-1, Math.tan(Math.max(-q, lo)) / lim), Math.min(1, Math.tan(Math.min(q, hi)) / lim)]; };
     const X = side(v.x, v.z, tx), Y = side(v.y, v.z, t); mesh.visible = !!X && !!Y && X[0] < X[1] && Y[0] < Y[1] && !(v.z > E * R); if (!mesh.visible) return false; const pad = 2 / px; u.uRect.value.set(X[0] - pad, Y[0] - pad, X[1] + pad, Y[1] + pad);
-    const S = sun ?? L.star.map((x, i) => x - rel[i]), sd = Math.hypot(...S); u.uSun.value.set(S[0] / sd, S[1] / sd, S[2] / sd).applyMatrix3(inv); u.uSunCol.value.copy(L.color); u.uSunSize.value = sun ? 0.005 : clamp(L.size / sd, 0.0005, 0.35); u.uPx.value = px; u.uFade.value = fade; u.uTime.value = time % 9000; u.uAmb.value = 0.006;
+    const lamp = sun ? L : this.lampOf(b, L), S = sun ?? L.star.map((x, i) => x + b.h.sun.d[i] - rel[i]), sd = Math.hypot(...S); u.uSun.value.set(S[0] / sd, S[1] / sd, S[2] / sd).applyMatrix3(inv); u.uSunCol.value.copy(lamp.color); u.uSunSize.value = sun ? 0.005 : clamp(lamp.size / sd, 0.0005, 0.35); u.uPx.value = px; u.uFade.value = fade; u.uTime.value = time % 9000; u.uAmb.value = lamp.dark ? 0.05 : 0.006;
     const occ = u.uOcc.value; let n = 0; if (!sun) for (const o of this.neighbours(b)) { if (n > 3) break; const r = o.d.map((x, i) => (x - b.d[i]) / R); v.set(...r).applyMatrix3(inv); occ[n++].set(v.x, v.y, v.z, o.R / R); } while (n < 4) occ[n++].set(0, 0, 0, 0);
     if (u.uT0) { const m = this.maps.get(b.id); if (!m?.rt) { mesh.visible = false; return false; } u.uT0.value = m.rt.textures[0]; u.uT1.value = m.rt.textures[1]; u.uW.value = m.W; u.uCloudSpin.value = b.locked ? 0 : (time * 0.0011) % (Math.PI * 2); }
     return true;
+  }
+  /** Luz do anfitrião de um corpo. Em volta de um buraco negro sem disco só há a claridade tênue das estrelas, reforçada para se ver a forma do mundo. */
+  lampOf(b, L) {
+    const { s } = b.h.sun; let e = L.lamps.get(s); if (e) return e; const tint = starColor(s.T, s.kind), k = L.sol ? 0 : 0.42, dark = s.kind === 'bh' && !s.acc && !(b.h.extra > 1e-4);
+    L.lamps.set(s, e = { dark, size: s.R * RSUN_LY, color: dark ? V3().set(0.05, 0.06, 0.09) : V3().set(...tint.map((x) => (1 - k + k * x) * 1.32)) }); return e;
   }
   /** Quem pode fazer sombra neste corpo: o planeta dele, irmãs e as próprias luas maiores. */
   neighbours(b) { return (b.shaders ??= [b.parent, ...(b.parent?.moons ?? b.moons)].filter((o) => o && o !== b && o.R > b.R * 0.02).sort((p, q) => q.R - p.R).slice(0, 4)); }
@@ -136,13 +141,19 @@ export class Planets {
   lineMaterial(color) { return new THREE.ShaderMaterial({ vertexShader: lineVert, fragmentShader: lineFrag, ...ADD, uniforms: { uFrom: val(V3()), uCol: val(V3().set(...color)), uA: val(0) } }); }
   beltMaterial(tint, r) { return new THREE.ShaderMaterial({ vertexShader: beltVert, fragmentShader: beltFrag, ...ADD, uniforms: { uFrom: val(V3()), uTint: val(V3().set(...tint)), uDpr: val(1), uSunR: val(r), uA: val(0) } }); }
   enter(sys) {
-    if (this.system === sys) return; this.system = sys; for (const c of this.group.children.slice()) { this.group.remove(c); c.geometry.dispose(); c.material.dispose(); } this.orbits = []; this.belts = []; for (const m of [...this.balls, ...this.rocks]) m.visible = false; this.near = []; this.closest = null; if (!sys) { this.dots.visible = false; return; }
+    if (this.system === sys) return; this.system = sys; for (const c of this.group.children.slice()) { this.group.remove(c); c.geometry.dispose(); c.material.dispose(); } this.orbits = []; this.belts = []; this.duo = []; for (const m of [...this.balls, ...this.rocks]) m.visible = false; this.near = []; this.closest = null; if (!sys) { this.dots.visible = false; return; }
     const color = { planet: [0.42, 0.72, 0.58], dwarf: [0.55, 0.5, 0.38], moon: [0.4, 0.5, 0.62], asteroid: [0.45, 0.4, 0.34], comet: [0.35, 0.5, 0.6] };
     for (const b of sys.bodies) {
       const N = b.kind === 'planet' ? 320 : 160, p = new Float32Array((N + 1) * 3), t = new Float32Array(N + 1), k = b.orbit.a * AU_LY, o0 = orbitPoint(b.orbit, b.orbit.E);
       for (let i = 0; i <= N; i++) { const s = i / N * 2 - 1, E = b.orbit.E + Math.PI * (0.25 * s + 0.75 * s ** 3), q = orbitPoint(b.orbit, E); for (let j = 0; j < 3; j++) p[i * 3 + j] = (q[j] - o0[j]) * k; t[i] = Math.max(0, -s); } // pontos relativos ao corpo e mais densos perto dele
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aT', new THREE.BufferAttribute(t, 1));
       const l = new THREE.Line(g, this.lineMaterial(color[b.kind])); l.frustumCulled = false; l.renderOrder = 1080; l.visible = false; l.body = b; this.orbits.push(l); this.group.add(l);
+    }
+    if (sys.pair) { // as duas estrelas em torno do baricentro
+      const { a, b, orbit: o, sep, d } = sys.pair, m = a.s.m + b.s.m, N = 320; for (const [k, at] of [[-b.s.m / m, [0, 0, 0]], [a.s.m / m, d]]) {
+        const p = new Float32Array((N + 1) * 3), t = new Float32Array(N + 1), q0 = orbitPoint(o, o.E), K = k * sep * AU_LY; for (let i = 0; i <= N; i++) { const s = i / N * 2 - 1, q = orbitPoint(o, o.E + Math.PI * (0.25 * s + 0.75 * s ** 3)); for (let j = 0; j < 3; j++) p[i * 3 + j] = (q[j] - q0[j]) * K; t[i] = Math.max(0, -s); }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aT', new THREE.BufferAttribute(t, 1)); const l = new THREE.Line(g, this.lineMaterial([0.95, 0.74, 0.42])); Object.assign(l, { frustumCulled: false, renderOrder: 1080, visible: false, at, alpha: 0, size: sep * AU_LY }); this.duo.push(l); this.group.add(l);
+      }
     }
     sys.belts.forEach((belt, i) => {
       const r = makeRng(hash(sys.star.seed, i, 0xbe17)), N = Math.round(belt.n * (this.quality < 0.6 ? 0.5 : 1)), p = new Float32Array(N * 3), dat = new Float32Array(N * 2), f = sys.frame, arc = belt.arcs && Math.atan2(...['y', 'x'].map((k) => belt.arcs[0].d.reduce((s, x, j) => s + x * f[k][j], 0)));
@@ -157,19 +168,20 @@ export class Planets {
    * @returns lista de esferas desenhadas, da mais distante à mais próxima, para a ordem de pintura
    */
   update(host, cam, { px, dpr, dt, time, light, ref, selected, trip }) {
-    const sys = host && systemOf(host.s); this.host = host; this.tick = (this.tick ?? 0) + 1; const live = sys?.bodies.length && host.d < Math.max(sys.radius * 60, 0.002); this.enter(live ? sys : null); this.shown = []; this.size = 0; if (!live) return [];
-    this.camRot = new THREE.Matrix3().setFromMatrix4(cam.matrixWorld); this.camInv = cam.quaternion.clone().invert(); const st = host.s, tint = starColor(st.s.T, st.s.kind), k = st.id.endsWith('*sol') ? 0 : 0.42, L = { star: host.rel, color: this.sunCol ??= V3(), size: st.s.R * RSUN_LY }; L.color.set(...tint.map((x) => (1 - k + k * x) * 1.32));
+    const sys = host && systemOf(host.s); this.host = host; this.tick = (this.tick ?? 0) + 1; const live = sys?.alive && host.d < Math.max(sys.radius * 60, 0.002); this.enter(live ? sys : null); this.shown = []; this.size = 0; if (!live) return [];
+    this.camRot = new THREE.Matrix3().setFromMatrix4(cam.matrixWorld); this.camInv = cam.quaternion.clone().invert(); const st = host.s, L = { star: host.rel, sol: st.id.endsWith('*sol'), lamps: new Map() };
     const near = this.near = sys.bodies.map((b) => { const rel = host.rel.map((x, i) => x + b.d[i]), d = Math.hypot(...rel); return { b, rel, d, r: b.R / d * px }; }); let first = null; for (const e of near) if (!first || e.d / e.b.R < first.d / first.b.R) first = e; this.closest = first;
     // Pontos
-    const P = this.dots.geometry.attributes, vis = st.s.L; let n = 0;
-    for (const e of near) { const { b, rel, d } = e, w = visual(b), c = (w.dot ??= lin(w.look.pal[2])), m = Math.max(c.x, c.y, c.z), toStar = Math.hypot(...b.d), cos = (rel[0] * b.d[0] + rel[1] * b.d[1] + rel[2] * b.d[2]) / (d * toStar), phase = 0.06 + 0.94 * ((1 + cos) / 2) ** 1.5, big = b.kind === 'planet' ? 3 : 1; if (n >= DOTS) break;
+    const P = this.dots.geometry.attributes; let n = 0;
+    for (const e of near) { const { b, rel, d } = e, w = visual(b), c = (w.dot ??= lin(w.look.pal[2])), m = Math.max(c.x, c.y, c.z), { s: lit, d: at } = b.h.sun, vis = lit.L, from = [b.d[0] - at[0], b.d[1] - at[1], b.d[2] - at[2]], toStar = Math.hypot(...from), cos = (rel[0] * from[0] + rel[1] * from[1] + rel[2] * from[2]) / (d * toStar), phase = 0.06 + 0.94 * ((1 + cos) / 2) ** 1.5, big = b.kind === 'planet' ? 3 : 1; if (n >= DOTS) break;
       P.position.setXYZ(n, ...rel); P.aColor.setXYZ(n, 0.35 + 0.65 * c.x / m, 0.35 + 0.65 * c.y / m, 0.35 + 0.65 * c.z / m); P.aData.setXY(n, Math.max(vis * (b.A ?? 0.2) * (b.R / toStar) ** 2 / 2 * phase * big, ref * d * d * (b.kind === 'planet' ? 0.5 : b.kind === 'dwarf' ? 0.02 : 0.002) * smooth(sys.radius * 14, sys.radius * 2, host.d)), b.R / RSUN_LY * 1.6); n++; }
     for (const a of Object.values(P)) a.needsUpdate = true; this.dots.geometry.setDrawRange(0, n); this.dots.visible = true; const U = this.dots.material.uniforms; U.uPx.value = px; U.uRef.value = ref; U.uFade.value = light * smooth(sys.radius * 50, sys.radius * 8, host.d); U.uDpr.value = dpr;
     // Órbitas e cinturões
     const inside = smooth(sys.radius * 9, sys.radius * 3, host.d), hub = first && first.d < first.b.R * 600 ? first.b.parent ?? first.b : selected?.system === sys && (selected.parent ?? selected);
     for (let i = 0; i < this.orbits.length; i++) { const l = this.orbits[i], b = l.body, e = near[i], big = e.r / px; let a = 0; if (this.lines && inside > 0) { if (b.kind === 'moon') a = hub === b.parent && (b === selected || b.cls !== 'captured') ? 0.55 * smooth(1.2, 0.2, b.orbit.a * AU_LY * 0.02 / e.d) * smooth(b.orbit.a * AU_LY * 60, b.orbit.a * AU_LY * 12, e.d) : 0; else a = b.kind === 'planet' ? 0.75 : b === selected ? 0.8 : b.kind === 'dwarf' && !hub ? 0.16 : 0; if (b.group === 'Cometas' && b !== selected) a = 0; a *= smooth(0.25, 0.02, big) * inside * (first.b !== b && first.d < first.b.R * 12 ? 0.35 : 1) * (trip ? 0.7 : 1); }
       l.alpha = (l.alpha ?? 0) + (a - (l.alpha ?? 0)) * Math.min(1, dt * 5); l.visible = l.alpha > 0.004; if (l.visible) { l.material.uniforms.uFrom.value.set(...e.rel); l.material.uniforms.uA.value = l.alpha * 0.55; } }
-    for (const m of this.belts) { const u = m.material.uniforms; u.uFrom.value.set(...host.rel); u.uDpr.value = dpr; u.uA.value = 0.42 * smooth(m.belt.out * AU_LY * 30, m.belt.out * AU_LY * 5, host.d) * light; m.visible = u.uA.value > 0.004; }
+    for (const m of this.belts) { const u = m.material.uniforms; const c = m.belt.d ?? [0, 0, 0]; u.uFrom.value.set(host.rel[0] + c[0], host.rel[1] + c[1], host.rel[2] + c[2]); u.uDpr.value = dpr; u.uA.value = 0.42 * smooth(m.belt.out * AU_LY * 30, m.belt.out * AU_LY * 5, host.d) * light; m.visible = u.uA.value > 0.004; }
+    for (const l of this.duo) { l.alpha += ((this.lines ? 0.6 * inside * smooth(l.size * 0.02, l.size * 0.3, Math.min(host.d, Math.hypot(...host.rel.map((x, i) => x + sys.pair.d[i])))) : 0) - l.alpha) * Math.min(1, dt * 5); l.visible = l.alpha > 0.004; if (l.visible) { l.material.uniforms.uFrom.value.set(host.rel[0] + l.at[0], host.rel[1] + l.at[1], host.rel[2] + l.at[2]); l.material.uniforms.uA.value = l.alpha * 0.55; } }
     // Esferas: as maiores na tela, com mapa próprio
     const drawn = near.filter((e) => e.r * this.reachOf(e.b) > DISC).sort((a, b) => b.r - a.r), balls = [], rocks = []; for (const e of drawn) { const rock = visual(e.b).look.mode === 'rock'; if (rock ? rocks.length < ROCKS : balls.length < POOL) (rock ? rocks : balls).push(e); }
     for (const e of balls) { this.shown.push(e.b); this.mapFor(e.b, e.r); } this.bake(); const out = [];
@@ -199,7 +211,7 @@ export class Planets {
     const wide = b.rings?.alpha < 0.15 ? 1.4 : Math.min(E, 5), D = Math.max(big ? 1.2 : 1.35, big ? Math.max(wide * 0.5, wide * 1.06 / aspect) : wide) / Math.sin(13.5 * RAD), rel = face.clone().multiplyScalar(-D * b.R).toArray(); aim(cam, face, up);
     const right = V3().set(1, 0, 0).applyQuaternion(cam.quaternion), sun = face.clone().multiplyScalar(0.75).addScaledVector(right, -0.55).addScaledVector(V3().set(0, 1, 0).applyQuaternion(cam.quaternion), 0.35).toArray();
     const mesh = this.portrait ??= {}, m = (mesh[rock] ??= new THREE.Mesh(this.quad.geometry, rock ? this.makeRock() : this.makeBall())); m.frustumCulled = false; const keep = [this.camRot, this.camInv]; this.camRot = new THREE.Matrix3().setFromMatrix4(cam.matrixWorld); this.camInv = cam.quaternion.clone().invert();
-    const seen = this.draw(m, { b, rel, d: D * b.R }, cam, { color: V3().set(1.32, 1.32, 1.32) }, { px: H / 2 / Math.tan(15 * RAD), time: 0, sun }); [this.camRot, this.camInv] = keep; if (!seen) return done;
+    const seen = this.draw(m, { b, rel, d: D * b.R }, cam, { color: V3().set(1.32, 1.32, 1.32), size: 0 }, { px: H / 2 / Math.tan(15 * RAD), time: 0, sun }); [this.camRot, this.camInv] = keep; if (!seen) return done;
     const scene = this.stage ??= new THREE.Scene(); scene.clear(); scene.add(m); studio.shoot(scene, cam, canvas, (x) => (1 - Math.exp(-x * 1.55)) ** 0.48, big ? b.seed : null); m.material.owner = null; return done;
   }
 }

@@ -195,34 +195,16 @@ void main(){ vec3 q=position-uCam; vC=aColor*uFade;
   gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*uRot*q,1.); gl_Position.z=0.;
   gl_PointSize=(1.5+1.2*step(1.1,aColor.r+aColor.g))*uDpr*uBig; }`;
 
-// ---------------------------------------------------------------- Núcleo: céu central, disco de acreção e jatos
-export const nucVert = /* glsl */`
-uniform mat3 uInv; uniform vec2 uTan; varying vec3 vD;
-void main(){ vD=uInv*vec3(position.xy*uTan,-1.); gl_Position=vec4(position.xy,0.,1.); }`;
-export const nucFrag = /* glsl */`
-varying vec3 vD;
-uniform vec3 uCam,cCore,cDisk,cArm,cJet; uniform float uFade,uTime,uRin,uRout,uTemp,uDiskI,uJet,uGlow,uPx,uSeed,uHole;
-${NOISE}
-float n3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); float z=i.z*17.31;
+/** Ruído 3D, cor de corpo negro e disco de acreção: usados pelos buracos negros gigantes e pelos estelares. */
+const GLOW = /* glsl */`float n3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); float z=i.z*17.31;
   return mix(n2(i.xy+f.xy+z),n2(i.xy+f.xy+z+17.31),f.z); }
 vec3 bb(float T){ float t=clamp(T,900.,30000.)/100.; vec3 c;
   c.r=t<=66.?1.:1.2929*pow(t-60.,-.1332);
   c.g=t<=66.?.39008*log(t)-.63184:1.12989*pow(t-60.,-.07551);
   c.b=t>=66.?1.:t<=19.?0.:.54321*log(t-10.)-1.19625;
   c=clamp(c,0.,1.); return c*c; }
-// Céu visto do centro da galáxia: enxame de estrelas velhas, bojo e a faixa do próprio disco.
-vec3 sky(vec3 d){
-  vec3 c=vec3(0.);
-  for(int l=0;l<3;l++){ float s=26.*pow(2.1,float(l)); vec3 p=mat3(.36,.48,-.8,-.8,.6,0.,.48,.64,.6)*d*s+uSeed+float(l)*19.; if(l==1) p=p.yzx+p.zxy*.37; vec3 i=floor(p),f=fract(p)-.5;
-    vec3 h=h33(i); float on=step(.45,h.x), r=length(f-(h-.5)*.84);
-    float px=s/uPx, w=max(.028,px*.85);
-    c+=on*mix(mix(cCore,vec3(1.,.5,.25),h.y*.6),cArm,step(.86,h.z))*exp(-r*r/(w*w))*(.35+3.2*pow(h.y,7.))*min(1.,.0016/(w*w)+.25); }
-  float z=abs(d.z), n=fbm(normalize(d.xy+1e-5)*2.6+vec2(d.z*7.,-d.z*4.)+uSeed);
-  c+=cCore*(.004+.022*exp(-z*3.))*(.3+1.2*n);
-  c+=mix(cDisk,cArm,.3)*.10*exp(-z*13.)*(.2+1.6*n)*(1.-.75*exp(-z*46.)*smoothstep(.35,.6,n));
-  return c;
-}
-vec4 disk(vec3 p,vec3 v){
+`;
+const DISK = /* glsl */`vec4 disk(vec3 p,vec3 v){
   float r=length(p.xy); if(r<uRin||r>uRout) return vec4(0.);
   float om=1.6*pow(r,-1.5), an=atan(p.y,p.x), dens=0.;
   for(int k=0;k<2;k++){ float ph=fract(uTime*.035+float(k)*.5), t=(ph-.5)*28.57;
@@ -238,7 +220,29 @@ vec4 disk(vec3 p,vec3 v){
   vec3 c=bb(T)*prof*pow(g,3.)*(.15+2.1*dens*dens)*uDiskI*2.6;
   return vec4(c*edge,clamp(edge*(.35+dens)*(.4+.6*prof)*1.1,0.,.96));
 }
-void main(){
+`;
+export const ACCRETION = NOISE + GLOW + DISK;
+// ---------------------------------------------------------------- Núcleo: céu central, disco de acreção e jatos
+export const nucVert = /* glsl */`
+uniform mat3 uInv; uniform vec2 uTan; varying vec3 vD;
+void main(){ vD=uInv*vec3(position.xy*uTan,-1.); gl_Position=vec4(position.xy,0.,1.); }`;
+export const nucFrag = /* glsl */`
+varying vec3 vD;
+uniform vec3 uCam,cCore,cDisk,cArm,cJet; uniform float uFade,uTime,uRin,uRout,uTemp,uDiskI,uJet,uGlow,uPx,uSeed,uHole;
+${NOISE}
+${GLOW}// Céu visto do centro da galáxia: enxame de estrelas velhas, bojo e a faixa do próprio disco.
+vec3 sky(vec3 d){
+  vec3 c=vec3(0.);
+  for(int l=0;l<3;l++){ float s=26.*pow(2.1,float(l)); vec3 p=mat3(.36,.48,-.8,-.8,.6,0.,.48,.64,.6)*d*s+uSeed+float(l)*19.; if(l==1) p=p.yzx+p.zxy*.37; vec3 i=floor(p),f=fract(p)-.5;
+    vec3 h=h33(i); float on=step(.45,h.x), r=length(f-(h-.5)*.84);
+    float px=s/uPx, w=max(.028,px*.85);
+    c+=on*mix(mix(cCore,vec3(1.,.5,.25),h.y*.6),cArm,step(.86,h.z))*exp(-r*r/(w*w))*(.35+3.2*pow(h.y,7.))*min(1.,.0016/(w*w)+.25); }
+  float z=abs(d.z), n=fbm(normalize(d.xy+1e-5)*2.6+vec2(d.z*7.,-d.z*4.)+uSeed);
+  c+=cCore*(.004+.022*exp(-z*3.))*(.3+1.2*n);
+  c+=mix(cDisk,cArm,.3)*.10*exp(-z*13.)*(.2+1.6*n)*(1.-.75*exp(-z*46.)*smoothstep(.35,.6,n));
+  return c;
+}
+${DISK}void main(){
   vec3 d=normalize(vD),o=uCam; float R=length(o);
   float tc=-dot(o,d); vec3 cl=o+d*tc; float b=length(cl);
   vec3 v=d; vec4 acc=vec4(0.); bool cap=false;

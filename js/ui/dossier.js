@@ -69,9 +69,9 @@ export class Dossier {
   small(g) { return !!(g.star || g.neb || g.body); }
   show(g) {
     this.g = g; this.el.hidden = !g; if (!g) return;
-    const small = this.small(g); for (const id of ['#d-tabs', '#d-foot']) $(id).hidden = small; $('#s-foot').hidden = !small; $('#s-tabs').hidden = g.star !== true; $('#n-tabs').hidden = !g.neb; $('#p-tabs').hidden = !g.body;
+    const small = this.small(g); for (const id of ['#d-tabs', '#d-foot']) $(id).hidden = small; $('#s-foot').hidden = !small; $('#s-tabs').hidden = g.star !== true; $('#s-tabs').firstChild.textContent = g.s?.kind === 'bh' ? 'Dados' : 'Estrela'; $('#n-tabs').hidden = !g.neb; $('#p-tabs').hidden = !g.body;
     if (small) { // a estrela abre na aba do sistema quando é nele que a pessoa está interessada
-      $('#s-visit').textContent = g.body && g.kind !== 'moon' ? 'Viajar até ele' : 'Viajar até ela'; $('#s-system').hidden = !(g.star && systemOf(g.body ? g.star : g).bodies.length); $('#s-host').textContent = g.body ? (g.parent ? `Ver ${g.parent.name}` : 'Ver a estrela') : 'Ver a galáxia'; $('#s-visit').style.gridColumn = $('#s-system').hidden ? 'auto' : '';
+      $('#s-visit').textContent = (g.body && g.kind !== 'moon') || g.s?.kind === 'bh' ? 'Viajar até ele' : 'Viajar até ela'; $('#s-system').hidden = !(g.star && systemOf(g.body ? g.star : g).alive); $('#s-host').textContent = g.body ? (g.parent ? `Ver ${g.parent.name}` : g.star.s.kind === 'bh' ? 'Ver o buraco negro' : 'Ver a estrela') : 'Ver a galáxia'; $('#s-visit').style.gridColumn = $('#s-system').hidden ? 'auto' : '';
       const h = g.body ? bodyHead(g) : g.neb ? nebulaHead(g) : starHead(g); $('#d-name').textContent = h.name; $('#d-kind').textContent = h.kind; $('#d-code').textContent = h.code; return this.body(); }
     const d = describe(g);
     $('#d-name').textContent = d.name; $('#d-code').textContent = d.real ? `Objeto real, constelação: ${d.con}` : d.code; $('#d-kind').textContent = d.real ? d.family : `${d.family} ${d.hubble}`;

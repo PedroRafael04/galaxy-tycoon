@@ -15,6 +15,8 @@ import { Nebulae } from './nebulae.js';
 import { Planets } from './planets.js';
 import { GpuTimer, Governor, readGpu } from './gpu.js';
 import { Studio } from './studio.js';
+import { dressHole, LENS, lensed } from './hole.js';
+import { leadOf, pairOf } from '../stellar/binary.js';
 import { STRETCH, Warp } from './warp.js';
 
 export class Engine {
@@ -35,6 +37,7 @@ export class Engine {
     this.light = 1; this.star = null; // luz: a exposição cai quando uma estrela enche a tela
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.lens = new ShaderPass(LENS); this.lens.enabled = false; this.composer.addPass(this.lens); // luz curvada por um buraco negro estelar próximo
     this.pass = new ShaderPass(STRETCH); this.pass.enabled = false; this.composer.addPass(this.pass); this.warp = new Warp(this);
     this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.5, 0.7));
     const output = new OutputPass(); // granulado de meio tom: evita degraus visíveis nos halos quase pretos
@@ -89,8 +92,9 @@ export class Engine {
     const wanted = new Set(among ? this.stars.largest() : []); if (chosen?.star === true) wanted.add(chosen);
     this.star = among && this.stars.near.length ? this.nearestStar(see) : null;
     // Sistema estelar: o da estrela mais próxima, ou o do corpo escolhido quando a nave já está chegando nele
-    const target = ship.trip?.g?.body ? ship.trip.g : chosen?.body ? chosen : null, aim = target && see(target.star), host = this.host = among ? (aim && !(this.star && this.star.d < aim.d) ? { ...aim, R: starRadius(aim.s) } : this.star) : null; if (host) wanted.add(host.s);
-    const size = (e) => e.s.s.R / e.d, bodies = [...wanted].map(see).sort((a, b) => size(b) - size(a)).slice(0, 2);
+    const target = ship.trip?.g?.body ? ship.trip.g : chosen?.body ? chosen : null, aim = target && see(target.star), lead = this.star && (leadOf(this.star.s) === this.star.s ? this.star : see(leadOf(this.star.s))), host = this.host = among ? (aim && !(this.star && this.star.d < aim.d) ? { ...aim, R: starRadius(aim.s) } : lead) : null; if (host) { wanted.add(host.s); const p = pairOf(host.s); if (p) wanted.add(p.a).add(p.b); }
+    const size = (e) => e.s.s.R / e.d, bodies = [...wanted].map(see).sort((a, b) => size(b) - size(a)), pit = bodies.find((e) => e.s.s.kind === 'bh' && lensed(e.s, e.d, px)); bodies.splice(0, 99, ...bodies.filter((e) => e.s.s.kind !== 'bh').slice(0, 3));
+    this.lens.enabled = !!pit; if (pit) dressHole(this.lens.uniforms, pit.s, pit.rel, cam, px, time);
     const big = this.bodies.update(bodies, cam, { px, time }) / (this.h * this.dpr * 0.5);
     const worlds = this.planets.update(host, cam, { px, dpr: this.dpr, dt, time, light: this.light, ref: this.stars.mat.uniforms.uRef.value, selected: chosen?.body ? chosen : null, trip: !!ship.trip });
     const stack = [...this.bodies.pool.filter((b) => b.mesh.visible), ...worlds].sort((a, b) => b.d - a.d); stack.forEach((e, i) => { e.mesh.renderOrder = 1100 + i; }); // o mais distante é pintado antes
@@ -106,5 +110,5 @@ export class Engine {
     return first;
   }
 
-  nearestStar(see) { const n = this.stars.nearest(); return n && { ...see(n.s), R: n.R }; }
+  nearestStar(see) { const n = this.stars.nearest(); return n && { ...see(n.s), R: starRadius(n.s) }; }
 }

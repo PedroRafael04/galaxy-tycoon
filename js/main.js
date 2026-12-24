@@ -9,6 +9,7 @@ import { describe } from './universe/galaxy.js';
 import { censusOf, starById } from './stellar/census.js';
 import { describeStar } from './stellar/star.js';
 import { len } from './universe/position.js';
+import { pairOf } from './stellar/binary.js';
 import { bodyById, nameWith, systemOf } from './planet/system.js';
 import { systemCount } from './ui/planet-sheet.js';
 import { catalogOf, nebulaById } from './nebula/catalog.js';
@@ -44,12 +45,14 @@ function start() {
     visit(g) { act.select(g); if (g.body) ship.travelBody(g); else if (g.neb) ship.travelNebula(g); else if (g.star) ship.travelStar(g); else ship.travel(g); closeSmall(); },
     enter(g) { act.select(null); ship.travel(g, 'inside'); closeSmall(); },
     host(s) { act.select(s.body ? s.parent ?? s.star : s.g); },
-    system(s) { const star = s.star === true ? s : s.star, sys = star && systemOf(star); if (!sys?.bodies.length) return; dossier.starTab = 'system'; act.select(star); ship.travelSystem(sys); closeSmall(); },
+    system(s) { const star = s.star === true ? s : s.star, sys = star && systemOf(star); if (!sys?.alive) return; dossier.starTab = 'system'; act.select(star); ship.travelSystem(sys); closeSmall(); },
     byId, systemHere: () => engine.planets.system,
     current: () => inside,
     byNumber: (g, n) => censusOf(g).byNumber(n),
     byCode: (g, code) => censusOf(g).byCode(code),
     nebulae: (g, ok) => { const c = catalogOf(g); if (!c.prepare(40)) return null; const eye = g === inside ? ship.vectorTo(g).map((x) => -x) : [0, 0, 0]; return { counts: c.counts.seen, list: c.nearest(eye, 80, ok).map(([j]) => c.at(j)) }; },
+    /** Vizinhança da nave nesta galáxia. kind: 'hole' buracos negros, 'pair' estrelas duplas, 'duo' planetas de duas estrelas. */
+    nearStars(g, kind) { const c = censusOf(g), eye = g === inside ? ship.vectorTo(g).map((x) => -x) : c.home ?? [g.R * 0.4, 0, 0]; if (kind === 'hole') return c.nearest(eye, 80, true); const all = c.nearest(eye, 700).filter((s) => pairOf(s)); return (kind === 'duo' ? all.filter((s) => systemOf(s).bodies.some((b) => b.h?.key === 'AB')) : all).slice(0, 80); },
     nebulaByCode: (g, code) => catalogOf(g).search(code),
     dive(g) { act.select(g); if (describe(g).bh.none) return; ship.travel(g, 'hole'); closeSmall(); },
     close() { act.select(null); },
@@ -223,7 +226,7 @@ function start() {
     const began = performance.now(), gap = now - last, dt = Math.min(0.1, gap / 1000); engine.adapt(gap / 1000); last = now; time += dt;
     if (!playing) poseTitle(dt); else {
       const rel = selected && ship.vectorTo(selected);
-      ship.update(dt, input.read(), near, rel && { [selected.star || selected.neb || selected.body ? 's' : 'g']: selected, rel, d: len(rel) }, engine.star && { ...engine.star, reach: engine.planets.system?.star === engine.star.s ? engine.planets.system.radius : 0 }, engine.planets.closest);
+      ship.update(dt, input.read(), near, rel && { [selected.star || selected.neb || selected.body ? 's' : 'g']: selected, rel, d: len(rel) }, engine.star && { ...engine.star, reach: engine.planets.system && systemOf(engine.star.s) === engine.planets.system ? engine.planets.system.radius : 0 }, engine.planets.closest);
     }
     engine.goal = playing && selected && !selected.star && !selected.neb && !selected.body ? selected : null;
     near = engine.frame(ship, dt, time, playing && (selected?.star || selected?.neb || selected?.body) ? selected : null);

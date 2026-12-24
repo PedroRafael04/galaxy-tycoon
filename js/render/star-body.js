@@ -43,6 +43,7 @@ export class Body {
     for (const [k, v] of Object.entries({ uGran: o.gran, uContrast: o.contrast, uSpots: o.spots, uLimb: o.limb, uLight: o.light, uCorona: o.corona, uProm: o.prom, uSoft: o.soft, uWind: o.wind, uSpin: o.spin, uBeam: o.beam, uField: o.field, uSpotSize: o.spotSize ?? 4.6 })) u[k].value = v;
   }
   update(st, rel, d, camera, { px, time }) {
+    if (st.s.kind === 'bh') { this.mesh.visible = false; return 0; } // quem o desenha é a lente (hole.js)
     const R = starRadius(st), ang = R / d * px, x = clamp((ang - 1) / 2.5);
     this.mesh.visible = x > 0; if (!this.mesh.visible) return 0;
     if (this.id !== st.id) this.dress(st);
@@ -54,8 +55,8 @@ export class Body {
 }
 
 export class StarBodies {
-  constructor(scene) { this.pool = [new Body(scene, 1100), new Body(scene, 1101)]; this.size = 0; }
-  /** @param list [{ s, rel, d }] até duas estrelas; a mais distante é desenhada antes */
+  constructor(scene) { this.pool = [1100, 1101, 1102].map((o) => new Body(scene, o)); this.size = 0; }
+  /** @param list [{ s, rel, d }] até três estrelas; a mais distante é desenhada antes */
   update(list, camera, view) {
     this.size = 0; const far = [...list].sort((a, b) => b.d - a.d);
     this.pool.forEach((b, i) => { const e = far[i]; b.d = e?.d; if (!e) b.mesh.visible = false; else this.size = Math.max(this.size, b.update(e.s, e.rel, e.d, camera, view)); });

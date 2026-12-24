@@ -24,8 +24,8 @@ const GROUP_FILTERS = { ...NEARBY, all: ['Todas as reais', () => true], ...Objec
   holes: ['Com buraco negro conhecido', (e) => !e.d.bh.none && !e.d.est.has('bh')], fit: ['Reais que cabem no caixa', FILTERS.fit[1]] };
 const SORT = { atlas: ['Por grupo', () => 0], near: ['Mais próximas', (a, b) => a.ly - b.ly], cheap: ['Mais baratas', (a, b) => a.price - b.price], rich: ['Mais valiosas', (a, b) => b.price - a.price],
   size: ['Maior diâmetro', (a, b) => b.d.diameter - a.d.diameter], hole: ['Maior buraco negro', (a, b) => (b.d.bh.none ? 0 : b.d.bh.mass) - (a.d.bh.none ? 0 : a.d.bh.mass)], recent: ['Compra mais recente', (a, b) => (b.at ?? 0) - (a.at ?? 0)] };
-const STAR_FILTERS = { all: ['Todos os grupos', () => true], ...Object.fromEntries(Object.entries(STAR_GROUPS).map(([k, name]) => [k, [name, (e) => e.group === k]])),
-  flag: ['Na bandeira do Brasil', (e) => e.g.uf], naked: ['Visíveis a olho nu da Terra', (e) => e.d.magEarth < 6], sunlike: ['Parecidas com o Sol', (e) => e.g.s.kind === 'ms' && e.d.T > 5300 && e.d.T < 6100] };
+const STAR_FILTERS = { 'here-hole': ['Perto: buracos negros', () => true, 'hole'], 'here-pair': ['Perto: estrelas duplas', () => true, 'pair'], 'here-duo': ['Perto: planetas de duas estrelas', () => true, 'duo'], all: ['Todos os grupos', () => true], ...Object.fromEntries(Object.entries(STAR_GROUPS).map(([k, name]) => [k, [name, (e) => e.group === k]])),
+  flag: ['Na bandeira do Brasil', (e) => e.g.uf], naked: ['Visíveis a olho nu da Terra', (e) => e.d.magEarth < 6], double: ['Estrelas duplas reais', (e) => e.g.pair], sunlike: ['Parecidas com o Sol', (e) => e.g.s.kind === 'ms' && e.d.T > 5300 && e.d.T < 6100] };
 Object.assign(SORT, { sgroup: ['Por grupo', () => 0], snear: ['Mais próximas', (a, b) => a.ly - b.ly], sbright: ['Mais brilhantes vistas da Terra', (a, b) => a.d.magEarth - b.d.magEarth], slum: ['Mais luminosas', (a, b) => b.d.L - a.d.L],
   ssize: ['Maior raio', (a, b) => b.d.radius - a.d.radius], smass: ['Maior massa', (a, b) => b.d.mass - a.d.mass], shot: ['Mais quentes', (a, b) => b.d.T - a.d.T], sold: ['Mais antigas', (a, b) => b.d.age - a.d.age] });
 const kinds = (t) => (e) => e.g.type === t;
@@ -53,7 +53,7 @@ export class Drawer {
   constructor(game, act, byId) {
     this.game = game; this.act = act; this.byId = byId; this.el = $('#drawer'); this.mode = null; this.set = 'compass';
     $('#w-swap').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && b.dataset.set !== this.mode) { this.set = b.dataset.set; this.show(this.set); } });
-    for (const id of ['#w-filter', '#w-sort', '#w-search']) $(id).addEventListener('input', () => { if (id === '#w-filter' && this.mode === 'compass') $('#w-sort').value = $('#w-filter').value.startsWith('here') ? 'near' : 'atlas'; this.render(); $('#w-list').scrollTop = 0; });
+    for (const id of ['#w-filter', '#w-sort', '#w-search']) $(id).addEventListener('input', () => { if (id === '#w-filter' && this.mode === 'stars') $('#w-sort').value = $('#w-filter').value.startsWith('here') ? 'snear' : 'sgroup'; if (id === '#w-filter' && this.mode === 'compass') $('#w-sort').value = $('#w-filter').value.startsWith('here') ? 'near' : 'atlas'; this.render(); $('#w-list').scrollTop = 0; });
     $('#w-close').addEventListener('click', () => this.open(null));
     $('#w-list').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-id]'); if (!b) return;
@@ -83,6 +83,7 @@ export class Drawer {
     $('#w-filter').innerHTML = Object.entries(m.filters).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('');
     $('#w-sort').innerHTML = m.sorts.map((k) => `<option value="${k}">${SORT[k][0]}</option>`).join('');
     if (mode === 'nebulae') { const cur = this.act.current(), real = !cur || nebulaCompass().some((n) => n.g === cur); $('#w-filter').value = real ? 'all' : 'here'; }
+    if (mode === 'stars') { $('#w-filter').value = 'all'; this.hood = null; }
     if (mode === 'planets') $('#w-filter').value = this.act.systemHere() ? 'here' : 'all';
     if (mode === 'compass') { $('#w-filter').value = 'all'; this.found = null; }
     this.render(); $('#w-list').scrollTop = 0;
@@ -125,16 +126,22 @@ export class Drawer {
     this.frames();
   }
 
+  /** Buracos negros ou pares em volta da nave. */
+  around2(host, kind) {
+    const key = `${host.id}${kind}`; if (this.hood?.key !== key) this.hood = { key, list: this.act.nearStars(host, kind).map((g) => { const d = describeStar(g); return { g, group: g.group, d: { ...d, magEarth: starMag(d, d.fromEarth) }, name: d.name }; }) };
+    return this.hood.list.map((e) => ({ ...e, ly: this.act.distance(e.g) }));
+  }
+
   renderStars() {
-    const raw = $('#w-search').value.trim(), q = fold(raw), all = this.entries(), sort = $('#w-sort').value, ok = STAR_FILTERS[$('#w-filter').value][1], host = this.act.current() ?? galaxyById('0.0.0.0.0'), total = describe(host).starCount;
-    const text = (e) => fold(`${e.name} ${e.g.alias} ${e.d.cls} ${e.d.title} ${e.g.con} ${e.g.uf ?? ''}`), list = all.filter((e) => ok(e) && (!q || text(e).includes(q))).sort((a, b) => (q ? fold(b.name).startsWith(q) - fold(a.name).startsWith(q) : 0) || SORT[sort][1](a, b));
+    const raw = $('#w-search').value.trim(), q = fold(raw), all = this.entries(), sort = $('#w-sort').value, [, ok, near] = STAR_FILTERS[$('#w-filter').value], host = this.act.current() ?? galaxyById('0.0.0.0.0'), total = describe(host).starCount;
+    const text = (e) => fold(`${e.name} ${e.g.alias} ${e.d.cls} ${e.d.title} ${e.g.con} ${e.g.uf ?? ''}`), src = near && !q ? this.around2(host, near) : all, list = src.filter((e) => ok(e) && (!q || text(e).includes(q))).sort((a, b) => (q ? fold(b.name).startsWith(q) - fold(a.name).startsWith(q) : 0) || SORT[sort][1](a, b));
     const n = /^[\d.\s]+$/.test(raw) ? +raw.replace(/\D/g, '') : 0; // um número leva direto à estrela correspondente da galáxia atual
     const hit = n >= 1 && n <= total ? this.act.byNumber(host, n) : raw && this.act.byCode(host, raw);
     if (hit) { const g = hit, d = describeStar(g); list.unshift({ g, d, name: d.name, ly: this.act.distance(g), exact: true }); }
-    $('#w-sum').textContent = `${all.length} estrelas reais, no lugar certo do céu. Para achar qualquer outra de ${describe(host).name}, digite o código dela ou um número de 1 a ${num(total, 0)}.`;
+    $('#w-sum').textContent = near && !q ? { hole: `Os ${src.length} buracos negros mais próximos de você em ${describe(host).name}.`, pair: `As ${src.length} estrelas duplas mais próximas de você.`, duo: `${src.length} estrelas duplas próximas com planetas em volta das duas.` }[near] : `${all.length} estrelas e buracos negros reais, no lugar certo do céu. Para achar qualquer outra de ${describe(host).name}, digite o código dela ou um número de 1 a ${num(total, 0)}.`;
     this.host = host; let group = null;
     $('#w-list').innerHTML = list.map(({ g, d, ly, name, group: own, exact }) => `${sort === 'sgroup' && !q && own !== group ? `<li class="group">${STAR_GROUPS[group = own]}</li>` : ''}<li><button class="card" data-id="${g.id}" data-act="select"><canvas width="96" height="96" data-thumb="${g.id}"></canvas>
-      <span><b>${esc(name)}</b><small>${esc(d.title)} ${esc(d.cls)}</small><small>a ${dist(ly)}</small><em>${exact ? `nº ${num(g.number, 0)} de ${num(total, 0)}` : g.uf ? `Bandeira: ${esc(g.uf)}` : g.con ? esc(g.con) : ''}</em></span></button>
+      <span><b>${esc(name)}</b><small>${d.hole ? esc(d.cls) : `${esc(d.title)} ${esc(d.cls)}`}</small><small>a ${dist(ly)}</small><em>${d.hole ? `${num(d.mass, 1)} sóis` : exact ? `nº ${num(g.number, 0)} de ${num(total, 0)}` : g.uf ? `Bandeira: ${esc(g.uf)}` : g.con ? esc(g.con) : ''}</em></span></button>
       <button class="go" data-id="${g.id}" data-act="visit">Viajar</button></li>`).join('') || '<li class="none">Nenhuma estrela real com esse nome no banco. Tente outro nome, a constelação ou um número de catálogo, como HD 48915. Códigos de estrelas geradas valem só na galáxia delas.</li>';
     this.frames();
   }

@@ -3,6 +3,8 @@ import { hash, makeRng } from '../core/rng.js';
 import { STAR_CATALOG } from '../data/stars-catalog.js';
 import { OVERRIDES, SPECIALS, HOME } from '../data/stars-famous.js';
 import { EXOPLANETS } from '../data/exoplanets.js';
+import { HOLES, PAIRS } from '../data/binaries.js';
+import { fed, feeding, join, RS_RSUN } from './binary.js';
 import { MILKY_WAY, atlasById, CON } from '../universe/atlas.js';
 import { EARTH, offset, relative, len } from '../universe/position.js';
 import { sky } from '../universe/sky.js';
@@ -11,7 +13,7 @@ import { bolometric, evolve, lifeMS, lifePost, radiusOf, teff, visible, starColo
 
 export const STAR_GROUPS = {
   sun: 'Vizinhança do Sol, até 20 anos-luz', bright: 'As mais brilhantes do céu', named: 'Estrelas com nome próprio', giant: 'Gigantes e hipergigantes', hot: 'Massivas e escaldantes',
-  dead: 'Restos estelares: anãs brancas, pulsares e magnetares', odd: 'Singulares e históricas', host: 'Com planetas conhecidos', core: 'Ao redor de Sagittarius A*', extra: 'Em outras galáxias',
+  hole: 'Buracos negros estelares', dead: 'Restos estelares: anãs brancas, pulsares e magnetares', odd: 'Singulares e históricas', host: 'Com planetas conhecidos', core: 'Ao redor de Sagittarius A*', extra: 'Em outras galáxias',
 };
 const CLASS_T = { O: [52000, 31500], B: [31000, 10200], A: [9900, 7450], F: [7300, 6000], G: [5930, 5350], K: [5270, 3950], M: [3850, 2350], C: [3300, 2400], S: [3400, 2700], L: [2300, 1500] };
 const AU = 1 / 63241.1;
@@ -31,6 +33,7 @@ function spectral(sp = '', bv, far) {
 function make(o, gal, pos, slugId) {
   const est = new Set(o.est ?? []), rng = makeRng(hash(...[...slugId].map((c) => c.charCodeAt(0)), 0x57a1)), miss = (k, v) => { if (o[k] == null) { est.add(k); return v(); } return o[k]; };
   const c = spectral(o.sp, o.bv, o.ly > 600); let { M: mass, R, T, L, kind } = o;
+  if (kind === 'bh') { R = mass * RS_RSUN; T = 2.73; L = 1e-12; if (o.spin == null) est.add('spin'); }
   if (o.km) R = o.km / 695700;
   if (T == null) { if (R && L) T = teff(L, R); else { est.add('T'); T = c.T ?? 3100; } }
   if (kind === 'ns') { L ??= R * R * (T / 5772) ** 4; est.add('L'); }
@@ -45,12 +48,12 @@ function make(o, gal, pos, slugId) {
   }
   const big = kind !== 'ms' && kind !== 'sub';
   mass ??= miss('M', () => (kind === 'wd' ? 0.6 : /sg|lbv|cepheid|bright/.test(kind) || L > 5000 ? massOf(L / 2) : big ? Math.max(1, Math.min(5, 1.15 * (L / 50) ** 0.27)) : massOf(L)));
-  const M0 = kind === 'wd' ? Math.max(1, (mass - 0.394) / 0.109) : kind === 'ns' ? 14 : kind === 'wr' ? Math.max(40, mass) : mass;
-  const age = miss('age', () => (kind === 'wd' ? lifeMS(M0) * 1.1 + 1 : big ? Math.min(13, lifeMS(M0) + lifePost(M0) * 0.6) : Math.min(kind === 'sub' ? 12 : 9, lifeMS(M0) * rng.range(0.25, 0.75))));
-  const feh = miss('feh', () => rng.gauss() * 0.12), s = { kind, m: mass, L, R, T, period: o.period, magnetar: !!o.magnetar }, rel = relative(pos, gal.pos);
-  return { star: true, real: true, late: !!o.late, id: `${gal.id}*${slugId}`, g: gal, seed: hash(...[...slugId].map((ch) => ch.charCodeAt(0))), pos, rel, M0, age, feh, s, est, name: o.name, alias: o.alias ?? '', con: CON[o.con] ?? '', sp: o.sp, note: o.note, uf: o.uf, km: o.km, exotic: o.exotic,
+  const M0 = kind === 'wd' ? Math.max(1, (mass - 0.394) / 0.109) : kind === 'ns' ? 14 : kind === 'bh' ? 25 + mass : kind === 'wr' ? Math.max(40, mass) : mass;
+  const age = miss('age', () => (kind === 'bh' ? 3 : kind === 'wd' ? lifeMS(M0) * 1.1 + 1 : big ? Math.min(13, lifeMS(M0) + lifePost(M0) * 0.6) : Math.min(kind === 'sub' ? 12 : 9, lifeMS(M0) * rng.range(0.25, 0.75))));
+  const feh = miss('feh', () => rng.gauss() * 0.12), s = { kind, m: mass, L, R, T, period: o.period, magnetar: !!o.magnetar, ...(kind === 'bh' ? { spin: o.spin ?? rng.range(0.1, 0.8), acc: 0 } : {}) }, rel = relative(pos, gal.pos);
+  return { star: true, real: true, pair: null, late: !!o.late, id: `${gal.id}*${slugId}`, g: gal, seed: hash(...[...slugId].map((ch) => ch.charCodeAt(0))), pos, rel, M0, age, feh, s, est, name: o.name, alias: o.alias ?? '', con: CON[o.con] ?? '', sp: o.sp, note: o.note, uf: o.uf, km: o.km, exotic: o.exotic,
     ly: len(relative(pos, EARTH)), mag: o.m, group: o.g, Mv: o.m != null ? o.m - 5 * Math.log10(o.ly / 32.6156) : null,
-    look: [...starColor(T, kind), o.m != null ? 10 ** (0.4 * (4.83 - o.m)) * (o.ly / 32.6156) ** 2 : Math.max(visible(L, T), kind === 'ns' ? 1e-3 : 0), R] }; // com magnitude medida, o brilho no céu é o observado
+    look: [...starColor(T, kind), o.m != null ? 10 ** (0.4 * (4.83 - o.m)) * (o.ly / 32.6156) ** 2 : kind === 'bh' ? 0 : Math.max(visible(L, T), kind === 'ns' ? 1e-3 : 0), R] }; // com magnitude medida, o brilho no céu é o observado
 }
 
 const lists = new Map();
@@ -60,7 +63,7 @@ function build() {
     seen.push(pos); all.push(make(o, gal, pos, id));
   };
   const at = (ra, dec, ly) => offset(EARTH, sky(ra, dec).u.map((x) => x * ly));
-  for (const o of SPECIALS) {
+  for (const o of [...SPECIALS, ...HOLES]) {
     if (o.near) continue;
     const gal = o.gal ? atlasById(o.gal) : MILKY_WAY, ly = o.ly ?? len(relative(gal.pos, EARTH));
     add({ ...o, ly }, gal, ly ? at(o.ra, o.dec, ly) : EARTH, o.id);
@@ -78,11 +81,16 @@ function build() {
     if (o.s) continue; const blank = !o.sp && !o.T && o.M ? evolve(o.M, Math.min(o.age ?? 4, lifeMS(o.M) * 0.8)) : null, dead = /^PSR/.test(o.n);
     add({ name: o.n, alias: o.al, g: 'host', late: true, sp: dead ? undefined : o.sp?.split(/[+\s]/)[0], kind: dead ? 'ns' : undefined, period: dead ? 0.0058 : undefined, M: o.M, R: o.R ?? blank?.R, T: o.T ?? blank?.T, age: o.age, feh: o.feh, m: o.m, ly: o.ly, est: blank ? ['T', 'R'] : [] }, MILKY_WAY, at(o.ra, o.dec, o.ly), slug(o.n));
   }
+  for (const { a: who, to, b: rec, ...o } of PAIRS) { // estrelas duplas: a companheira que já está no banco vai para o lugar certo da órbita
+    const a = all.find((s) => s.id.endsWith('*' + who)), b = to ? all.find((s) => s.id.endsWith('*' + to)) : make({ age: a.s.kind === 'bh' ? undefined : a.age, feh: a.feh, ...rec, ly: a.ly }, a.g, a.pos, who); if (!to) { b.id = `${a.id}:b`; b.seed = hash(a.seed, 0xb); b.con = a.con; }
+    const hole = [a, b].find((s) => s.s.kind === 'bh'), donor = hole === a ? b : a; if (hole) { if (hole.age > donor.age * 0.98 || hole.est.has('age')) hole.age = donor.age * 0.98; hole.M0 = Math.max(hole.M0, 25); hole.s = fed(hole.s, feeding(hole.s, donor.s, o.sep, o.e)); if (hole === a) hole.look = [...donor.look.slice(0, 4), hole.s.R]; }
+    Object.assign(join(a, b, { ...o, real: true }), { ab: !!o.ab });
+  }
   for (const s of all) { if (!lists.has(s.g.id)) lists.set(s.g.id, []); lists.get(s.g.id).push(s); }
   for (const list of lists.values()) { list.sort((a, b) => a.late - b.late || a.ly - b.ly); const first = list.findIndex((s) => s.late), total = describe(list[0].g).starCount;
     list.forEach((s, i) => { s.number = s.late ? total - list.length + i + 1 : i + 1; s.fixed = first < 0 ? list.length : first; }); }
 }
 /** Estrelas reais de uma galáxia, da mais próxima da Terra para a mais distante. Elas ocupam os primeiros números do censo. */
 export function realStars(g) { if (!lists.size) build(); return lists.get(g.id) ?? []; }
-export function starCompass() { realStars(MILKY_WAY); const order = Object.keys(STAR_GROUPS); return [...lists.values()].flat().sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || a.ly - b.ly); }
+export function starCompass() { realStars(MILKY_WAY); const order = Object.keys(STAR_GROUPS); return [...lists.values()].flat().flatMap((s) => (s.pair?.a === s && s.pair.b.id.endsWith(':b') ? [s, s.pair.b] : [s])).sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || a.ly - b.ly); }
 export { HOME };

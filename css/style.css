@@ -43,7 +43,7 @@ body:not(.loading) #l-rosette{opacity:0;visibility:hidden}body:not(.loading) #lo
 #marks button{position:absolute;left:0;top:0;width:0;height:0;min-height:0;padding:0;border:0;background:none;pointer-events:none;--c:var(--ink)}
 #marks i{position:absolute;left:calc(-1*var(--r));top:calc(-1*var(--r));width:calc(2*var(--r));height:calc(2*var(--r));border-radius:50%;border:1px solid var(--c);opacity:.6}
 #marks span{position:absolute;left:calc(var(--r)*.72 + 8px);top:calc(var(--r)*-.72 - 18px);white-space:nowrap;font-size:14px;color:var(--c);text-shadow:0 0 5px #000,0 0 2px #000}
-#marks .own{--c:var(--seal)}#marks .sel{--c:var(--mint)}#marks .own.sel{--c:var(--seal)}#marks .world{--c:#b9dcc8}#marks .world i{border:0}#marks .world span{left:0;top:9px;transform:translateX(-50%);font-size:13px;opacity:.8}#marks .sel i{border-width:2px;opacity:.95}#marks .hov i{opacity:.4}
+#marks .own{--c:var(--seal)}#marks .sel{--c:var(--mint)}#marks .own.sel{--c:var(--seal)}#marks .world{--c:#b9dcc8}#marks .world i{border:0}#marks .duo{--c:#f3c98a}#marks .bary i{border:0;opacity:.9;background:linear-gradient(var(--c),var(--c)) center/11px 1px no-repeat,linear-gradient(var(--c),var(--c)) center/1px 11px no-repeat}#marks .bary span{font-style:italic;opacity:.6}#marks .world span{left:0;top:9px;transform:translateX(-50%);font-size:13px;opacity:.8}#marks .sel i{border-width:2px;opacity:.95}#marks .hov i{opacity:.4}
 
 #needle{position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;color:var(--mint);font-size:14px;text-shadow:0 0 5px #000,0 0 2px #000}
 #needle i{position:absolute;left:-22px;top:-9px;width:44px;height:18px;background:var(--mint);clip-path:polygon(0 38%,62% 38%,62% 0,100% 50%,62% 100%,62% 62%,0 62%);filter:drop-shadow(0 0 3px #000)}

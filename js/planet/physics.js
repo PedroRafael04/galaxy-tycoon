@@ -31,7 +31,7 @@ export const pressureFor = (T, Te, k = 1) => (T <= Te ? 0 : (((T / Te) ** 4 - 1)
 const EDGES = { hot2: [1.776, 2.136e-4, 2.533e-8, -1.332e-11, -3.097e-15], hot: [1.107, 1.332e-4, 1.58e-8, -8.308e-12, -1.931e-15], cold: [0.356, 6.171e-5, 1.698e-9, -3.198e-12, -5.575e-16], cold2: [0.32, 5.547e-5, 1.526e-9, -2.874e-12, -5.011e-16] };
 /** Zona habitável: { S: luz em cada limite, a: distância em UA }. `hot` e `cold` são os limites seguros; `hot2` e `cold2`, os otimistas. */
 export function habitable({ kind, L, T }) {
-  if (kind === 'ns') return null; const t = clamp(T, 2600, 7200) - 5780, S = {}, a = {};
+  if (kind === 'ns' || kind === 'bh') return null; const t = clamp(T, 2600, 7200) - 5780, S = {}, a = {};
   for (const [k, c] of Object.entries(EDGES)) { S[k] = c[0] + c[1] * t + c[2] * t ** 2 + c[3] * t ** 3 + c[4] * t ** 4; a[k] = Math.sqrt(L / S[k]); } return { S, a };
 }
 /** Onde o corpo está em relação à zona: 'hot' (perto demais), 'mild' ou 'cold' (longe demais). Para mundos reais valem os limites otimistas. */

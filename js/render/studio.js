@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { makeRng, hash } from '../core/rng.js';
 import { describe } from '../universe/galaxy.js';
 import { Body, starFrame, starRadius, starThumb } from './star-body.js';
+import { diskFrame, dressHole, LENS } from './hole.js';
 
 const PHOTO = 200; // a partir desta largura é foto de ficha, e não miniatura de lista
 const V3 = (a) => new THREE.Vector3(...a), quatOf = (q) => new THREE.Quaternion(...q);
@@ -70,11 +71,19 @@ export class Studio {
 
   // ---- Estrelas ----
   star(st, canvas) {
+    if (st.s.kind === 'bh') return this.hole(st, canvas);
     if (!isPhoto(canvas)) return starThumb(st, canvas);
     const scene = this.stage ??= new THREE.Scene(), body = this.body ??= new Body(scene, 1), W = canvas.width, H = canvas.height, cam = this.lens ??= new THREE.PerspectiveCamera(60, 1, 0.1, 10); cam.aspect = W / H;
     const axis = V3([0, 0, 1]).applyQuaternion(quatOf(starFrame(st))), side = V3(Math.abs(axis.z) < 0.9 ? [0, 0, 1] : [1, 0, 0]).cross(axis).normalize(), dir = side.multiplyScalar(Math.cos(0.3)).addScaledVector(axis, Math.sin(0.3)).normalize(); aim(cam, dir, axis);
     const D = starRadius(st) * ({ ns: 8.5, wr: 6, lbv: 5, wd: 3.6 }[st.s.kind] ?? 2.9); body.update(st, dir.toArray().map((x) => -x * D), D, cam, { px: H / 2 / Math.tan(Math.PI / 6), time: 40 });
     this.shoot(scene, cam, canvas, (x) => (1 - Math.exp(-x * 1.25)) ** 0.62, st.seed);
+  }
+
+  /** Buraco negro, visto pouco acima do plano do disco. */
+  hole(st, canvas) {
+    const m = this.dark ??= new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.clone(LENS.uniforms), vertexShader: LENS.vertexShader, fragmentShader: LENS.fragmentShader, depthTest: false, depthWrite: false }), scene = this.pit ??= new THREE.Scene().add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m), { frustumCulled: false })), cam = this.lens ??= new THREE.PerspectiveCamera(60, 1, 0.1, 10); cam.aspect = canvas.width / canvas.height;
+    const q = quatOf(diskFrame(st)), axis = V3([0, 0, 1]).applyQuaternion(q), dir = V3([Math.cos(0.17), 0, Math.sin(0.17)]).applyQuaternion(q), D = starRadius(st) * (st.s.acc ? 30 : 13); aim(cam, dir, axis);
+    dressHole(m.uniforms, st, dir.toArray().map((x) => -x * D), cam, canvas.height / 2 / Math.tan(Math.PI / 6), 40); m.uniforms.uScene.value = 0; this.shoot(scene, cam, canvas, (x) => (1 - Math.exp(-x * 1.4)) ** 0.6);
   }
 
   // ---- Galáxias ----

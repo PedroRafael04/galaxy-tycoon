@@ -3,6 +3,7 @@ import { hash, makeRng } from '../core/rng.js';
 import { catalogOf, CATALOGS } from './names.js';
 import { EARTH, relative, len } from '../universe/position.js';
 import { habitable } from '../planet/physics.js';
+import { isco, pairOf } from './binary.js';
 import { bolometric, lifeMS, lifeTotal, M_NS, M_WD, starColor, visible } from './evolution.js';
 
 const CLASSES = [['O', 52000, 31500], ['B', 31500, 10000], ['A', 10000, 7300], ['F', 7300, 5950], ['G', 5950, 5300], ['K', 5300, 3880], ['M', 3880, 2300]];
@@ -17,11 +18,13 @@ const KIND = {
   bright: ['Gigante quente', 'Estrela massiva que já saiu ou está saindo da sequência principal.'], bsg: ['Supergigante azul', 'Estrela massiva e muito luminosa, de vida curta.'], ysg: ['Supergigante amarela', 'Fase rara e breve entre a supergigante azul e a vermelha.'],
   rsg: ['Supergigante vermelha', 'Uma das maiores estrelas possíveis. Explodirá em supernova.'], lbv: ['Variável azul luminosa', 'Instável e no limite do brilho possível, expele camadas inteiras em erupções.'], wr: ['Wolf-Rayet', 'Perdeu o hidrogênio externo em ventos violentos e expõe o interior escaldante.'],
   wd: ['Anã branca', 'Núcleo que restou de uma estrela como o Sol. Não funde mais nada, só esfria.'], ns: ['Estrela de nêutrons', 'Núcleo esmagado por uma supernova: mais massa que o Sol em uma esfera do tamanho de uma cidade.'],
+  bh: ['Buraco negro estelar', 'O que sobrou de uma estrela com mais de 22 sóis. A gravidade é tanta que nem a luz escapa.'],
 };
 const LUM = { sub: 'IV', rgb: 'III', clump: 'III', hb: 'III', agb: 'II-III', cepheid: 'Ib', bright: 'III' };
 
 function classify(st) {
   const { kind, T, L, period, magnetar } = st.s; if (st.sp) return st.sp;
+  if (kind === 'bh') return st.s.acc ? 'Buraco negro com disco de acreção' : 'Buraco negro adormecido';
   if (kind === 'ns') return magnetar ? 'Magnetar' : period < 5 ? 'Pulsar' : 'Estrela de nêutrons';
   if (kind === 'wd') return `D${T > 40000 ? 'O' : T > 25000 ? 'B' : 'A'}${Math.max(1, Math.min(9, Math.round(50400 / T)))}`;
   if (kind === 'wr') return T > 150000 ? 'WO2' : T > 80000 ? `WC${Math.max(4, 9 - Math.floor((T - 80000) / 14000))}` : `WN${Math.max(3, 9 - Math.floor((T - 45000) / 6000))}`;
@@ -44,6 +47,7 @@ function title(st) {
 const METALS = [['Oxigênio', 0.43], ['Carbono', 0.177], ['Neônio', 0.094], ['Ferro', 0.096], ['Nitrogênio', 0.052], ['Magnésio', 0.053], ['Silício', 0.05], ['Enxofre', 0.023]];
 function chemistry(st, f) {
   const { kind, m, T } = st.s, Z = Math.min(0.06, 0.0134 * 10 ** st.feh), Y = 0.248 + 1.3 * Z, metals = (k = {}) => METALS.map(([n, x]) => [n, x * Z * (k[n] ?? 1)]);
+  if (kind === 'bh') return { surface: [], core: [] };
   if (kind === 'ns') return { surface: [['Ferro da crosta', 0.98], ['Hidrogênio e hélio da atmosfera', 0.02]], core: [['Nêutrons', 0.92], ['Prótons', 0.055], ['Elétrons e múons', 0.025]] };
   if (kind === 'wd') { const helium = /^D[BOQZ]/.test(classify(st)); return { surface: helium ? [['Hélio', 0.985], ['Carbono e metais', 0.015]] : [['Hidrogênio', 0.9999], ['Hélio', 0.0001]], core: m > 1.05 ? [['Oxigênio', 0.6], ['Neônio', 0.3], ['Magnésio', 0.1]] : m < 0.45 ? [['Hélio', 1]] : [['Oxigênio', 0.6], ['Carbono', 0.39], ['Neônio', 0.01]] }; }
   let surface = [['Hidrogênio', 1 - Y - Z], ['Hélio', Y], ...metals()], core;
@@ -60,22 +64,33 @@ function chemistry(st, f) {
   return { surface: surface.filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]), core: core.filter((x) => x[1] > 1e-6).sort((a, b) => b[1] - a[1]) };
 }
 
+/** O que só um buraco negro tem. Distâncias em km. */
+function hole(st) {
+  const { m, spin, acc, L } = st.s, rs = 2.95325 * m; return { rs, spin, acc, L, isco: rs * isco(spin), photon: rs * 1.5, shadow: rs * 5.196, hawking: 6.17e-8 / m, life: 2.1e67 * m ** 3, diskT: acc ? 2.2e7 * (acc / m) ** 0.25 : null, since: st.age - lifeTotal(st.M0), birth: st.M0 };
+}
+/** A dupla, do ponto de vista de uma das estrelas. */
+function describePair(st, p) {
+  const { a, b, sep, e } = p, other = a === st ? b : a, m = a.s.m + b.s.m, R = Math.max(...[a, b].map((s) => s.s.R)), dead = [a, b].filter((s) => ['wd', 'ns', 'bh'].includes(s.s.kind)), bh = [a, b].find((s) => s.s.kind === 'bh');
+  const kind = bh ? (bh.s.acc ? 'Binária de raios X' : dead.length > 1 ? 'Dupla de restos estelares' : 'Binária com buraco negro adormecido') : sep * 215 < R * 6 ? 'Binária cerrada, com as estrelas quase se tocando' : sep < 1.5 ? 'Binária próxima' : sep < 20 ? 'Binária de distância média' : 'Binária afastada';
+  return { kind, other, letter: a === st ? 'A' : 'B', sep, e, peri: sep * (1 - e), apo: sep * (1 + e), days: p.days, fromCenter: sep * other.s.m / m, massShare: other.s.m / m, real: p.real, now: Math.hypot(...p.d) * 63241.1 };
+}
+
 const memo = new WeakMap();
 export function describeStar(st) {
   let d = memo.get(st); if (d) return d;
-  const { kind, m, L, R, T, period, magnetar } = st.s, rng = makeRng(hash(st.seed, 0xd0c)), f = Math.min(1, st.age / lifeMS(st.M0)), dead = kind === 'wd' || kind === 'ns', big = !dead && !['ms', 'sub', 'wr', 'bright', 'hb'].includes(kind);
-  const fast = m > 1.35 ? rng.range(20, 260) * (kind === 'ms' ? 1 : 0.35) : 0, spin = kind === 'ns' ? period / 86400 : kind === 'wd' ? rng.range(0.1, 3) : fast && !big ? 50.6 * R / fast : big ? 50.6 * R / rng.range(1.5, 7) : 25.4 * Math.sqrt(Math.max(0.02, st.age) / 4.57) * Math.max(0.12, m) ** -1 * rng.range(0.85, 1.15);
+  const { kind, m, L, R, T, period, magnetar } = st.s, rng = makeRng(hash(st.seed, 0xd0c)), f = Math.min(1, st.age / lifeMS(st.M0)), dead = kind === 'wd' || kind === 'ns' || kind === 'bh', pair = pairOf(st), big = !dead && !['ms', 'sub', 'wr', 'bright', 'hb'].includes(kind);
+  const fast = m > 1.35 ? rng.range(20, 260) * (kind === 'ms' ? 1 : 0.35) : 0, spin = kind === 'bh' ? 2 * Math.PI * 2.95325 * m / 299792 * (1 + Math.sqrt(1 - st.s.spin ** 2)) / Math.max(0.01, st.s.spin) / 86400 : kind === 'ns' ? period / 86400 : kind === 'wd' ? rng.range(0.1, 3) : fast && !big ? 50.6 * R / fast : big ? 50.6 * R / rng.range(1.5, 7) : 25.4 * Math.sqrt(Math.max(0.02, st.age) / 4.57) * Math.max(0.12, m) ** -1 * rng.range(0.85, 1.15);
   const rotation = { sol: 25.38, vega: 0.68, altair: 0.32, achernar: 1.46, regulus: 0.66, betelgeuse: 13140, proximacentauri: 89.8, siriusb: 0.1, barnardsstar: 142 }[st.id.split('*')[1]] ?? spin;
   const Mv = st.Mv ?? 4.83 - 2.5 * Math.log10(visible(L, T)), rs = 2.95325 * m / (R * 695700), esc = rs > 1e-3 ? 299792 * Math.sqrt(Math.min(1, rs)) : 617.5 * Math.sqrt(m / R), oblate = { achernar: 0.26, vega: 0.16, altair: 0.2, regulus: 0.24 }[st.id.split('*')[1]] ?? (m > 1.35 && !big && !dead ? 0.22 * Math.min(1, (50.6 * R / rotation) / (437 * Math.sqrt(m / R))) ** 2 : 0);
   const left = Math.max(0, lifeTotal(st.M0) - st.age), peak = 2.898e6 / T;
-  const fate = dead ? (kind === 'wd' ? 'Esfriar por trilhões de anos até virar uma anã negra' : 'Perder rotação e esfriar no escuro') : st.M0 < 0.4 ? 'Anã branca de hélio, daqui a trilhões de anos' : st.M0 < M_WD ? 'Nebulosa planetária e anã branca' : st.M0 < M_NS ? 'Supernova e estrela de nêutrons' : 'Supernova ou colapso direto em buraco negro';
+  const fate = dead ? (kind === 'bh' ? 'Evaporar pela radiação de Hawking, muito depois de a última estrela se apagar' : kind === 'wd' ? 'Esfriar por trilhões de anos até virar uma anã negra' : 'Perder rotação e esfriar no escuro') : st.M0 < 0.4 ? 'Anã branca de hélio, daqui a trilhões de anos' : st.M0 < M_WD ? 'Nebulosa planetária e anã branca' : st.M0 < M_NS ? 'Supernova e estrela de nêutrons' : 'Supernova ou colapso direto em buraco negro';
   const est = new Set(st.est ?? []);
   d = {
-    name: st.name ?? `${catalogOf(st.s)} ${st.tag}`, catalog: st.name ? null : CATALOGS[catalogOf(st.s)], title: title(st), cls: classify(st), stage: KIND[kind][0], about: st.sp && kind === 'bright' ? KIND.bright[1] : KIND[kind][1], color: starColor(T, kind), hue: kind === 'carbon' ? 'vermelho-escura' : hue(T),
+    name: st.name ?? `${catalogOf((pair?.a ?? st).s)} ${st.tag}${pair ? (pair.a === st ? ' A' : ' B') : ''}`, catalog: st.name ? null : CATALOGS[catalogOf((pair?.a ?? st).s)], pair: pair && describePair(st, pair), hole: kind === 'bh' ? hole(st) : null, title: title(st), cls: classify(st), stage: KIND[kind][0], about: st.sp && kind === 'bright' ? KIND.bright[1] : KIND[kind][1], color: starColor(T, kind), hue: kind === 'carbon' ? 'vermelho-escura' : hue(T),
     mass: m, radius: R, km: R * 695700, T, L, Mv, age: st.age, left, dead, feh: st.feh, bv: kind === 'ns' ? null : Math.max(-0.33, Math.min(5, T > 9500 ? -0.33 + 2900 / T : 7090 / (T + 0) - 0.57 + (T < 4000 ? (4000 - T) / 1800 : 0))),
     density: 1.41 * m / R ** 3, gravity: 27.94 * m / R ** 2, escape: esc, rotation, oblate, coreT: dead ? (kind === 'wd' ? 1.2e7 * (L / 1e-3) ** 0.285 : 1e8) : big ? (kind === 'rgb' ? 6e7 : 1.7e8) : kind === 'wr' ? 2.5e8 : 15.7e6 * m ** (m < 1 ? 0.5 : 0.3),
     peak, band: peak < 10 ? 'raios X' : peak < 121 ? 'ultravioleta extremo' : peak < 380 ? 'ultravioleta' : peak < 450 ? 'violeta' : peak < 495 ? 'azul' : peak < 570 ? 'verde' : peak < 590 ? 'amarelo' : peak < 620 ? 'laranja' : peak < 750 ? 'vermelho' : 'infravermelho',
-    zone: kind === 'ns' ? null : [habitable(st.s).a.hot, habitable(st.s).a.cold], field: kind === 'ns' ? (magnetar ? rng.range(5e10, 2e11) : period < 0.02 ? rng.range(1e4, 8e4) : rng.range(5e7, 1e9)) : null, fuel: dead ? 'nenhuma' : big && kind !== 'rgb' ? 'hélio e hidrogênio em camadas' : kind === 'rgb' ? 'hidrogênio em camada' : m > 1.3 ? 'hidrogênio (ciclo CNO)' : 'hidrogênio (cadeia próton-próton)',
+    zone: kind === 'ns' || kind === 'bh' ? null : [habitable(st.s).a.hot, habitable(st.s).a.cold], field: kind === 'ns' ? (magnetar ? rng.range(5e10, 2e11) : period < 0.02 ? rng.range(1e4, 8e4) : rng.range(5e7, 1e9)) : null, fuel: dead ? 'nenhuma' : big && kind !== 'rgb' ? 'hélio e hidrogênio em camadas' : kind === 'rgb' ? 'hidrogênio em camada' : m > 1.3 ? 'hidrogênio (ciclo CNO)' : 'hidrogênio (cadeia próton-próton)',
     fate, chem: chemistry(st, f), fromEarth: len(relative(st.pos, EARTH)), fromCore: len(st.rel), est, real: !!st.real, bol: bolometric(T), phase: kind === 'ms' ? f : null,
   };
   memo.set(st, d); return d;

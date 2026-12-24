@@ -4,14 +4,16 @@ import { SPEED_MAX, SPEED_MIN, UNIVERSE_RADIUS } from '../config.js';
 import { relative, offset, len, EARTH } from '../universe/position.js';
 import { describe } from '../universe/galaxy.js';
 import { starFrame, starRadius } from '../render/star-body.js';
+import { diskFrame } from '../render/hole.js';
 
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 const ease = (t) => (t < 0.5 ? 8 * t ** 4 : 1 - 8 * (1 - t) ** 4);
 const lookAt = (dir, up) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), dir, up));
 export const HORIZON_STOP = 2; // raios de Schwarzschild: o mais perto que a nave chega
 const STAR_STOP = 1.25;       // raios da estrela: a nave não encosta na superfície
+const stopOf = (st) => (st.s.kind === 'bh' ? HORIZON_STOP : STAR_STOP);
 /** Distância mínima segura do centro de uma galáxia ou de uma estrela. */
-const floorOf = (o) => (o.body ? o.R * bodyStop(o) : o.neb ? o.R * 0.05 : o.star ? starRadius(o) * STAR_STOP : describe(o).bh.rs * HORIZON_STOP);
+const floorOf = (o) => (o.body ? o.R * bodyStop(o) : o.neb ? o.R * 0.05 : o.star ? starRadius(o) * stopOf(o) : describe(o).bh.rs * HORIZON_STOP);
 /** Raios de um corpo: planetas de gás e com ar têm uma margem maior, e os irregulares já são medidos pelo ponto mais alto. */
 const bodyStop = (b) => (b.gas ? 1.06 : b.round === false ? 1.12 : b.P > 0.01 ? 1.025 : 1.012);
 const TELE = 1.9; // objetos reais são vistos de mais longe e com zoom, sem a distorção de perspectiva de uma foto de perto
@@ -55,11 +57,11 @@ export class Ship {
   /** Viagem automática até uma estrela, terminando com ela inteira na tela. */
   travelStar(s) {
     this.reanchor(s.pos); this.vel.set(0, 0, 0);
-    const R = starRadius(s), axis = new THREE.Vector3(0, 0, 1).applyQuaternion(new THREE.Quaternion(...starFrame(s))), d0 = Math.max(len(this.off), R * STAR_STOP), from = V(this.off).normalize();
+    const R = starRadius(s), axis = new THREE.Vector3(0, 0, 1).applyQuaternion(new THREE.Quaternion(...(s.s.kind === 'bh' ? diskFrame(s) : starFrame(s)))), d0 = Math.max(len(this.off), R * stopOf(s)), from = V(this.off).normalize();
     if (!from.lengthSq()) from.set(1, 0, 0);
     const side = Math.sign(from.dot(axis)) || 1, flat = from.clone().addScaledVector(axis, -from.dot(axis)); if (flat.lengthSq() < 1e-6) flat.set(1, 0, 0).cross(axis);
-    const el = 0.3, to = flat.normalize().multiplyScalar(Math.cos(el)).addScaledVector(axis, side * Math.sin(el)).normalize(), narrow = innerWidth < innerHeight ? 1.9 : 1;
-    const d1 = R * narrow * ({ ns: 13, wr: 9, lbv: 7, wd: 5.5 }[s.s.kind] ?? 4.6);
+    const el = s.s.kind === 'bh' ? 0.17 : 0.3, to = flat.normalize().multiplyScalar(Math.cos(el)).addScaledVector(axis, side * Math.sin(el)).normalize(), narrow = innerWidth < innerHeight ? 1.9 : 1;
+    const d1 = R * narrow * ({ ns: 13, wr: 9, lbv: 7, wd: 5.5, bh: s.s.acc ? 34 : 20 }[s.s.kind] ?? 4.6);
     this.focus = s.g;
     this.trip = { z0: this.zoom, z1: 1, g: s, view: 'star', from, to, l0: Math.log(d0), l1: Math.log(d1), q0: this.quat.clone(), up: axis.multiplyScalar(side), t: 0, time: Math.min(9, 2.6 + 0.5 * Math.abs(Math.log10(d0 / d1))) };
   }
@@ -76,7 +78,7 @@ export class Ship {
 
   /** Entra em um sistema estelar e para acima do plano das órbitas, com todas elas à vista. */
   travelSystem(sys) {
-    const s = sys.star; this.reanchor(s.pos); this.vel.set(0, 0, 0); const R = starRadius(s), axis = V(sys.frame.z), d0 = Math.max(len(this.off), R * STAR_STOP), from = V(this.off).normalize(); if (!from.lengthSq()) from.set(1, 0, 0);
+    const s = sys.star; this.reanchor(sys.center ? { c: s.pos.c, l: s.pos.l, d: sys.center } : s.pos); this.vel.set(0, 0, 0); const R = starRadius(s), axis = V(sys.frame.z), d0 = Math.max(len(this.off), R * STAR_STOP), from = V(this.off).normalize(); if (!from.lengthSq()) from.set(1, 0, 0);
     const up = Math.sign(from.dot(axis)) || 1, flat = from.clone().addScaledVector(axis, -from.dot(axis)); if (flat.lengthSq() < 1e-6) flat.set(1, 0, 0).cross(axis);
     const to = flat.normalize().multiplyScalar(0.86).addScaledVector(axis, up * 0.5).normalize(), d1 = sys.span / 63241.1 * (innerWidth < innerHeight ? 3.4 : 1.95);
     this.focus = s.g; this.trip = { z0: this.zoom, z1: 1, g: s, view: 'system', from, to, l0: Math.log(d0), l1: Math.log(d1), q0: this.quat.clone(), up: axis.multiplyScalar(up), t: 0, time: Math.min(9, 2.6 + 0.5 * Math.abs(Math.log10(d0 / d1))) };
@@ -164,7 +166,7 @@ export class Ship {
       if (d < min) { const k = min / (d || 1); this.off = d ? this.off.map((o) => o * k) : [0, 0, min]; this.vel.set(0, 0, 0); }
     }
     if (world && this.anchor === world.s.pos) { const min = floorOf(world.s), d = len(this.off); if (d < min) { const k = min / (d || 1); this.off = d ? this.off.map((o) => o * k) : [0, 0, min]; this.vel.set(0, 0, 0); } }
-    if (star && this.anchor === star.s.pos) { const min = star.R * STAR_STOP, d = len(this.off); if (d < min) { const k = min / (d || 1); this.off = d ? this.off.map((o) => o * k) : [0, 0, min]; this.vel.set(0, 0, 0); } }
+    if (star && this.anchor === star.s.pos) { const min = star.R * stopOf(star.s), d = len(this.off); if (d < min) { const k = min / (d || 1); this.off = d ? this.off.map((o) => o * k) : [0, 0, min]; this.vel.set(0, 0, 0); } }
     const home = relative(this.position(), EARTH), r = len(home);
     this.atEdge = r > UNIVERSE_RADIUS * 0.9995;
     if (r > UNIVERSE_RADIUS) this.off = this.off.map((o, i) => o - home[i] * (1 - UNIVERSE_RADIUS / r));

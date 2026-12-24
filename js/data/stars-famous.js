@@ -48,7 +48,7 @@ export const OVERRIDES = {
   Naos: { M: 40, R: 20, T: 40000, L: 813000, ly: 1080, age: 0.0032, g: 'hot', note: 'Uma das estrelas O mais próximas, azul de verdade.' },
   Enif: { M: 11, R: 211, T: 3963, L: 9900 },
   'La Superba': { M: 3, R: 307, T: 2600, L: 4000, kind: 'carbon', g: 'giant', note: 'Estrela de carbono: a fuligem na atmosfera a torna uma das mais vermelhas do céu.' },
-  'Cygnus X-1': { M: 40.6, R: 22.3, T: 31138, L: 400000, ly: 7200, age: 0.004, g: 'hot', note: 'A supergigante HDE 226868. Ela alimenta um buraco negro de 21 sóis, o primeiro amplamente aceito.' },
+  'Cygnus X-1': { name: 'HDE 226868', M: 40.6, R: 22.3, T: 31138, L: 400000, ly: 7200, age: 0.004, g: 'hot', note: 'A supergigante azul que alimenta Cygnus X-1, o primeiro buraco negro amplamente aceito.' },
   Helvetios: { M: 1.12, R: 1.24, T: 5790, L: 1.36, age: 6, note: '51 Pegasi: em 1995, a primeira estrela parecida com o Sol em que se achou um planeta.' },
   Copernicus: { M: 0.905, R: 0.943, T: 5172, L: 0.58, age: 10, note: '55 Cancri, com cinco planetas conhecidos.' },
   'Gamma 2 Vel': { name: 'Regor', kind: 'wr', sp: 'WC8 + O7.5', M: 9, R: 6, T: 57000, L: 170000, ly: 1095, g: 'hot', note: 'A Wolf-Rayet mais próxima do Sol, em par com uma gigante azul.' },

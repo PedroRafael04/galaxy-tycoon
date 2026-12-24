@@ -7,7 +7,8 @@ import { hash, makeRng } from '../core/rng.js';
 import { describe } from '../universe/galaxy.js';
 import { offset, relative, EARTH } from '../universe/position.js';
 import { turn } from '../universe/sky.js';
-import { evolve, population, visible, starColor, YOUNG_AGE } from './evolution.js';
+import { evolve, lifeTotal, population, visible, starColor, YOUNG_AGE } from './evolution.js';
+import { holeBirth, holeState, pairOf } from './binary.js';
 import { DEPTH, HALO, HALO_SIZE, lift, paintDisc, round, spheroid } from './density.js';
 import { SLOTS, nursery } from './nursery.js';
 import { catalogOf as nebulaeOf, lookOf } from '../nebula/catalog.js';
@@ -22,6 +23,8 @@ const EDGE = 0.9;                    // a partir daqui, em raios da galáxia, a 
 /** Estrelas do halo, somadas às da ficha: 1% nas espirais. Elípticas e anãs já são só esferoide. */
 export { EDGE };
 export function haloCount(g) { const d = describe(g), v = d.visual; return v.kind === 1 || v.plummer || d.starCount < 1e6 ? 0 : Math.round(d.starCount * (v.kind === 2 ? 0.015 : v.kind === 3 ? 0.004 : 0.01)); }
+/** Buracos negros estelares: cerca de um para cada duas mil estrelas, ou 100 milhões na Via Láctea. Têm numeração própria. */
+export const holeCount = (g) => Math.round(describe(g).starCount * 5e-4);
 /** Até onde há estrelas, em raios da galáxia. */
 export const reachOf = (g) => (haloCount(g) ? HALO_SIZE * 2 : describe(g).visual.kind === 1 ? 2.1 : 1.3);
 
@@ -97,13 +100,16 @@ export class Census {
     const H = this.haloTotal = haloCount(g), old = Math.min(-0.9, feh - 0.9); this.haloFrom = this.total; this.nestFrom = this.total + H; this.nests = new Map(); this.reach = reachOf(g);
     this.halo = H ? { census: this, key: 'halo', extra: true, n: H, base: this.haloFrom, disc: false, young: false, h: 0, feh: old, size: HALO_SIZE, q: 0.82, round: true, balls: HALO, pop: population('halo', Math.max(8, Math.min(13, d.age)), old), seed: hash(g.seed, 0x4a10), root: null } : null;
     this.all = this.halo ? [...this.trees, this.halo] : this.trees; this.haloCodes = H && new Codes(hash(g.seed, 0x4a11), this.haloFrom + 1, H);
+    const nH = holeCount(g), like = this.trees.find((t) => t.key === (disc ? 'old' : 'bulge')) ?? this.trees.at(-1), last = Math.max(1.5, d.age); // espalhados como as estrelas velhas; perto deles não há brilho para ordenar, só distância
+    this.holes = nH && like ? { ...like, key: 'hole', extra: true, n: nH, base: 0, seed: hash(g.seed, 0xb1ac), root: null, pop: { brightest: () => 1, at: (q, r1) => { const M = holeBirth(q); return [M, lifeTotal(M) + 0.02 + (last - 0.1) * r1]; } } } : null;
+    this.holeCodes = nH && new Codes(hash(g.seed, 0xb1ad), 1, nH);
     this.job = disc ? paintDisc(g, v) : null;
   }
 
   /** Prepara o mapa de densidade em fatias. @returns verdadeiro quando pronto */
   prepare(ms = Infinity) {
     if (this.job) { const t = performance.now(); for (;;) { const r = this.job.next(); if (r.done) { this.maps = r.value; this.job = null; break; } if (performance.now() - t > ms) return false; } }
-    for (const t of this.all) t.root ??= new Node(t, t.seed, t.n, t.base, 0, 0, 0, 0, 0);
+    for (const t of this.holes ? [...this.all, this.holes] : this.all) t.root ??= new Node(t, t.seed, t.n, t.base, 0, 0, 0, 0, 0);
     return true;
   }
 
@@ -161,7 +167,7 @@ export class Census {
     const { k, tree, qlo, qhi } = node, rng = makeRng(node.seed), pos = new Float64Array(k * 3), gen = new Float64Array(k * 4), look = new Float32Array(k * 5);
     for (let j = 0; j < k; j++) {
       const q = qlo + (qhi - qlo) * (j + rng()) / k, r1 = rng(), kk = rng(), feh = Math.max(-3.5, tree.feh + rng.gauss() * (tree.extra ? 0.4 : 0.18) - (tree.young ? 0 : 0.1));
-      let p = turn(this.quat, this.place(node, rng)).map((x) => x * this.R); let mass, age; [mass, age] = tree.pop.at(q, r1); let s = evolve(mass, age, tree.feh, kk), V = visible(s.L, s.T);
+      let p = turn(this.quat, this.place(node, rng)).map((x) => x * this.R); let mass, age; [mass, age] = tree.pop.at(q, r1); const hole = tree.key === 'hole' && holeState(hash(node.seed, j, 0x57a2), mass, age, feh, kk); let s = hole ? hole.s : evolve(mass, age, tree.feh, kk), V = hole ? 0 : visible(s.L, s.T);
       if (this.home) { // vizinhança do Sol: o catálogo real já conta as estrelas próximas e as que se veem a olho nu
         const h = this.home, r = [p[0] - h[0], p[1] - h[1], p[2] - h[2]]; let d = Math.hypot(...r) || 1e-6;
         if (d < 400) { const e = Math.cbrt(d ** 3 + CLEAR ** 3), f = e / d; p = r.map((x, i) => h[i] + x * f); d = e; }
@@ -169,16 +175,16 @@ export class Census {
         for (let i = 0; V > limit && i < 12; i++) { [mass, age] = tree.pop.at(q + (1 - q) * rng(), rng()); s = evolve(mass, age, tree.feh, kk); V = visible(s.L, s.T); }
       }
       if (!tree.extra && node.base + j + 1 > this.last) V = 0; // lugar cedido a uma estrela real
-      pos.set(p, j * 3); gen.set([mass, age, feh, kk], j * 4); look.set([...starColor(s.T, s.kind), V, s.R], j * 5);
+      pos.set(p, j * 3); gen.set([mass, age, feh, kk], j * 4); look.set(hole ? hole.look : [...starColor(s.T, s.kind), V, s.R], j * 5);
     }
     return node.stars = { pos, gen, look };
   }
 
   /** Objeto-estrela da posição i de uma caixa. */
   star(node, i) {
-    const s = this.fill(node), number = node.base + i + 1; if (number > this.last && number <= this.total) return this.byNumber(number);
-    const id = `${this.g.id}*${number}`; let st = pool.get(id);
-    if (!st) { const [M0, age, feh, k] = s.gen.subarray(i * 4, i * 4 + 4); st = { star: true, id, number, tag: this.tagOf(number), region: node.tree.key, nest: node.neb, g: this.g, seed: hash(node.seed, i, 0x57a2), pos: offset(this.g.pos, s.pos.subarray(i * 3, i * 3 + 3)), rel: [...s.pos.subarray(i * 3, i * 3 + 3)], M0, age, feh, tree: node.tree.key, s: evolve(M0, age, node.tree.feh, k) }; remember(id, st); }
+    const s = this.fill(node), number = node.base + i + 1, hole = node.tree.key === 'hole'; if (!hole && number > this.last && number <= this.total) return this.byNumber(number);
+    const id = `${this.g.id}*${hole ? 'x' : ''}${number}`; let st = pool.get(id);
+    if (!st) { const [M0, age, feh, k] = s.gen.subarray(i * 4, i * 4 + 4); st = { star: true, id, number, tag: hole ? `X/${this.holeCodes.encode(number)}` : this.tagOf(number), region: node.tree.key, nest: node.neb, g: this.g, seed: hash(node.seed, i, 0x57a2), pos: offset(this.g.pos, s.pos.subarray(i * 3, i * 3 + 3)), rel: [...s.pos.subarray(i * 3, i * 3 + 3)], M0, age, feh, tree: node.tree.key, s: hole ? holeState(hash(node.seed, i, 0x57a2), M0, age, feh, k).s : evolve(M0, age, node.tree.feh, k) }; remember(id, st); }
     return st;
   }
 
@@ -206,15 +212,19 @@ export class Census {
     if (n <= this.fixed) return this.real[n - 1]; if (n > this.last) return this.real[this.fixed + n - this.last - 1];
     this.prepare(); return this.descend(this.trees.find((t) => n <= t.base + t.n).root, n - 1);
   }
+  /** O buraco negro de número n. */
+  hole(n) { if (!this.holes || !(n >= 1 && n <= this.holes.n)) return null; this.prepare(); return this.descend(this.holes.root, Math.round(n) - 1); }
   descend(node, i) {
     while (i >= node.base + node.k) node = this.split(node).find((c) => i < c.base + c.n);
     return this.star(node, i - node.base);
   }
 
-  /** A estrela com esta designação, com ou sem a sigla: "HZS KQ4827-M7B3" ou "kq4827m7b3". */
+  /** A estrela com esta designação, com ou sem a sigla: "HZS KQ4827-M7B3" ou "kq4827m7b3". Nos pares, " A" e " B" no fim escolhem a estrela. */
   byCode(text) {
+    const two = /^(.*\S)\s+([ab])$/i.exec(text.trim()); if (two) { const s = this.byCode(two[1]), p = s && pairOf(s); return !p ? null : /b/i.test(two[2]) ? p.b : p.a; }
     const [, sigla, code] = /^\s*(?:([a-z]{2,3})\s+)?(\S.*?)\s*$/i.exec(text) ?? []; if (!code) return null;
-    const [, zone, rest] = /^([hn])\/(.+)$/i.exec(code) ?? [], nest = /^n$/i.test(zone) && /^(\d+)-(\d+)$/.exec(rest);
+    const [, zone, rest] = /^([hnx])\/(.+)$/i.exec(code) ?? [], nest = /^n$/i.test(zone) && /^(\d+)-(\d+)$/.exec(rest);
+    if (/^x$/i.test(zone)) { const n = this.holeCodes && this.holeCodes.decode(rest); return n ? this.hole(n) : null; }
     const n = !zone ? this.codes.decode(code) : /^h$/i.test(zone) ? this.haloCodes && this.haloCodes.decode(rest) : nest && +nest[2] <= SLOTS && +nest[1] > 0 && +nest[2] > 0 ? this.nestFrom + (+nest[1] - 1) * SLOTS + +nest[2] : null, s = n && this.byNumber(n);
     return s && (!sigla || catalogOf(s.s) === sigla.toUpperCase()) ? s : null;
   }
@@ -224,11 +234,13 @@ export class Census {
    * @param eye posição da nave em relação ao centro, eixos do universo (anos-luz)
    * @param trees populações a examinar
    * @param outside verdadeiro quando a nave já saiu da galáxia: as caixas do miolo ficam de fora, porque o disco inteiro já a representa
+   * @param close verdadeiro para abrir as caixas pela distância, e não pelo brilho
    * @returns {{nodes: Node[], faint: number, done: boolean, all: boolean}} faint: menor fluxo garantido (luminosidade/ano-luz²)
    */
-  look(eye, maxStars, ms, outside = false, trees = this.all) {
+  look(eye, maxStars, ms, outside = false, trees = this.all, close = false) {
     const t0 = performance.now(), R = this.R, e = turn(this.inv, eye).map((x) => x / R), heap = [], out = [], home = this.home ? CLEAR : 0; let stars = 0, faint = 0, done = true; this.tick++;
     const rate = (n) => { const h = n.half * n.tree.size, gap = Math.hypot(Math.max(0, Math.abs(e[0] - n.cx) - n.hx), Math.max(0, Math.abs(e[1] - n.cy) - n.hy), Math.max(0, Math.abs(e[2] - n.cz) - n.hz - n.slack)), d = Math.max(h * 0.12, gap) * R;
+      if (close) return n.flux = 1 / Math.max(gap, h * 1e-6) ** 2;
       n.flux = n.peak / Math.max(d - home, d * 0.3, 1e-4) ** 2;
       return gap < h * 0.3 ? n.flux + 1e12 : n.flux; }; // as caixas em volta da nave abrem sempre, até a última: sem isso, uma anã vermelha sumiria com o sistema dela
     const push = (n) => { if (outside && (n.tree.disc || n.far < EDGE)) return; n.rate = rate(n); let i = heap.length; heap.push(n); while (i) { const p = (i - 1) >> 1; if (heap[p].rate >= n.rate) break; heap[i] = heap[p]; i = p; } heap[i] = n; };
@@ -244,12 +256,20 @@ export class Census {
   }
 
   /** Esquece galhos que não foram vistos agora. Eles renascem idênticos quando a nave voltar. */
-  prune() { const walk = (n) => { if (n.seen < this.tick - 3) { n.kids = null; n.stars = null; } else for (const c of n.kids ?? EMPTY) walk(c); }; for (const t of this.all) walk(t.root); this.nodes = 0; const count = (n) => { this.nodes++; for (const c of n.kids ?? EMPTY) count(c); }; for (const t of this.all) count(t.root); }
+  prune() { const walk = (n) => { if (n.seen < this.tick - 6) { n.kids = null; n.stars = null; } else for (const c of n.kids ?? EMPTY) walk(c); }; const all = this.holes ? [...this.all, this.holes] : this.all; for (const t of all) walk(t.root); this.nodes = 0; const count = (n) => { this.nodes++; for (const c of n.kids ?? EMPTY) count(c); }; for (const t of all) count(t.root); }
+
+  /** As n estrelas (ou os n buracos negros) mais próximas de um ponto, da mais perto à mais longe. */
+  nearest(eye, n, holes = false) {
+    this.prepare(); const trees = holes ? (this.holes ? [this.holes] : []) : this.trees, out = []; for (const b of this.look(eye, n * 6 + 3000, 400, false, trees, true).nodes) { const p = b.stars.pos; for (let i = 0; i < b.k; i++) out.push([Math.hypot(p[i * 3] - eye[0], p[i * 3 + 1] - eye[1], p[i * 3 + 2] - eye[2]), b, i]); }
+    return out.sort((x, y) => x[0] - y[0]).slice(0, n).map(([, b, i]) => this.star(b, i));
+  }
 }
 
 /** Estrela a partir do identificador: "galáxia*número" ou "galáxia*nome" para as reais. */
 export function starById(id, galaxyById) {
   const [gid, key] = String(id).split('*'), g = key && galaxyById(gid); if (!g) return null;
+  if (key.endsWith(':b')) { const a = starById(id.slice(0, -2), galaxyById); return (a && pairOf(a)?.b) ?? null; }
+  if (/^x\d+$/.test(key)) return censusOf(g).hole(+key.slice(1));
   return /^\d+$/.test(key) ? censusOf(g).byNumber(+key) : realStars(g).find((s) => s.id === id) ?? null;
 }
 

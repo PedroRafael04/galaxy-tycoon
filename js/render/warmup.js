@@ -33,7 +33,7 @@ export class Warmup {
     add(volume.mat, volume.mesh.geometry); add(cloud.mesh.material, cloud.mesh.geometry); add(galaxies.grains(false), bits);
     add(planets.solid, quad, 'maps'); add(planets.gas, quad, 'maps'); add(planets.lineMaterial([0, 0, 0]), bits); add(planets.beltMaterial([0, 0, 0], 1), bits);
     E.scene.traverse((o) => { if (o.material) add(o.material, o.isPoints || o.geometry.isInstancedBufferGeometry || !o.geometry.attributes.position ? bits : o.geometry); });
-    for (const pass of composer.passes) for (const m of [pass === E.pass && pass.material, pass.materialHighPassFilter, ...(pass.separableBlurMaterials ?? []), pass.compositeMaterial, pass.blendMaterial]) if (m) add(m);
+    for (const pass of composer.passes) for (const m of [pass === E.lens && pass.material, pass === E.pass && pass.material, pass.materialHighPassFilter, ...(pass.separableBlurMaterials ?? []), pass.compositeMaterial, pass.blendMaterial]) if (m) add(m);
     return out;
   }
 

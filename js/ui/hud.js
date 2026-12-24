@@ -18,7 +18,9 @@ export const speedText = (v) => {
   return bigOf(v * SEC_PER_YEAR * C_KMS, 'km/s');
 };
 
-const nameOf = (o) => (o.body ? o.name : o.neb ? describeNebula(o).name : o.star ? describeStar(o).name : describe(o).name), radiusOf = (o) => (o.body ? o.R : o.neb ? o.R * 0.8 : o.star ? o.s.R * RSUN_LY : o.R);
+const nameOf = (o) => (o.point ? o.name : o.body ? o.name : o.neb ? describeNebula(o).name : o.star ? describeStar(o).name : describe(o).name), radiusOf = (o) => (o.point ? 0 : o.body ? o.R : o.neb ? o.R * 0.8 : o.star ? o.s.R * RSUN_LY : o.R);
+
+const off = (e) => (e.s.s.kind === 'bh' ? `a ${num(e.d / e.R, e.d < e.R * 30 ? 1 : 0)} raios de Schwarzschild do centro${e.d < e.R * 2.1 ? ', limite de segurança' : ''}` : `a ${num(e.d / e.R - 1, e.d < e.R * 20 ? 1 : 0)} raios estelares da superfície`);
 
 export class Hud {
   constructor(game, act) {
@@ -43,7 +45,7 @@ export class Hud {
     const r = Math.min(260, Math.max(9, radiusOf(g) / d * h / (2 * t) * 1.1));
     if (m.cls !== cls) m.el.className = m.cls = cls;
     m.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; m.el.style.setProperty('--r', r.toFixed(1) + 'px');
-    m.el.style.opacity = r > (g.star ? 26 : g.body ? 60 : Math.min(w, h) * 0.3) ? 0 : 1; // de perto a estrela dispensa o círculo
+    m.el.style.opacity = g.s?.kind === 'bh' && d < radiusOf(g) * 600 ? 0 : r > (g.star ? 26 : g.body ? 60 : Math.min(w, h) * 0.3) ? 0 : 1; // de perto a estrela dispensa o círculo
     m.x = x; m.y = y; m.r = r;
     seen.add(g.id);
   }
@@ -52,7 +54,7 @@ export class Hud {
   hit(x, y) {
     let best = null, score = Infinity;
     for (const m of this.marks.values()) {
-      if (m.r > 60) continue;
+      if (m.r > 60 || m.g.point) continue;
       const d = Math.hypot(m.x - x, m.y - y), b = m.el.lastChild.getBoundingClientRect(), label = x >= b.left && x <= b.right && y >= b.top && y <= b.bottom, s = d <= m.r + 2 ? d : label ? m.r + 3 : Infinity;
       if (s < score) { score = s; best = m.g; }
     }
@@ -73,10 +75,17 @@ export class Hud {
 
   /** Nomes dos planetas do sistema e, perto de um deles, das luas. Some o rótulo que ficaria em cima de outro. */
   worlds(planets, ship, cam, w, h, seen) {
-    const sys = planets.system, first = planets.closest; if (!sys || !planets.lines || ship.trip) return; const hub = first && first.d < first.b.R * 900 ? first.b.parent ?? first.b : null, spots = []; let face = null;
+    const sys = planets.system, first = planets.closest; if (!sys || !planets.lines || ship.trip) return; this.couple(sys, planets.host, ship, cam, w, h, seen); const hub = first && first.d < first.b.R * 900 ? first.b.parent ?? first.b : null, spots = !sys.pair ? [] : [sys.pair.a, sys.pair.b, this.center].filter((s) => s && seen.has(s.id)).map((s) => { const m = this.marks.get(s.id); return [m.x, m.y, nameOf(s).length * 3.6]; }); let face = null;
     if (first) { const v = this.v.set(...first.rel).divideScalar(first.d).applyQuaternion(cam.quaternion.clone().invert()), t = Math.tan(cam.fov * Math.PI / 360); if (v.z < 0) face = { x: (v.x / -v.z / t / cam.aspect * 0.5 + 0.5) * w, y: (0.5 - v.y / -v.z / t * 0.5) * h, r: first.b.R / first.d * h / (2 * t) }; } // o disco do corpo mais próximo esconde os nomes atrás dele
     const list = planets.near.filter(({ b, d }) => (b.kind === 'planet' && !(hub && b !== hub && d < hub.R * 900)) || b.kind === 'dwarf' && b.moons.length && d < sys.radius || (hub && b.parent === hub && (b.cls !== 'captured' || hub.r < 0.6 || d < b.R * 4000) && d < b.orbit.a / 63241.1 * 25)).sort((a, b) => (b.b.kind === 'planet') - (a.b.kind === 'planet') || b.b.R - a.b.R).slice(0, 34);
     for (const { b, d } of list) { if (seen.has(b.id) || (b.kind !== 'planet' && b.R / d < 2e-7)) continue; this.mark(b, 'world', ship, cam, w, h, seen); const m = this.marks.get(b.id), wide = nameOf(b).length * 3.6 + 3; /* metade da largura do nome, em pixels */ if (!m || !seen.has(b.id)) continue; const hide = m.r > 60 || (face && b !== hub && d > first.d && Math.hypot(m.x - face.x, m.y - face.y) < face.r) || spots.some((s) => Math.abs(s[0] - m.x) < s[2] + wide && Math.abs(s[1] - m.y) < 17); m.el.lastChild.style.display = hide ? 'none' : ''; if (!hide) spots.push([m.x, m.y, wide]); }
+  }
+
+  /** Nomes das duas estrelas e o baricentro, enquanto as duas cabem na vista. */
+  couple(sys, host, ship, cam, w, h, seen) {
+    const p = sys.pair; if (!p || host.d > sys.radius * 4) return; const c = this.center?.sys === sys ? this.center : (this.center = { sys, id: `${sys.id}/baricentro`, point: true, name: 'baricentro', pos: { c: sys.star.pos.c, l: sys.star.pos.l, d: p.bary } }), gap = p.sep / 63241.1 / Math.max(host.d, 1e-15);
+    for (const s of [p.a, p.b]) if (!seen.has(s.id) && gap > 0.03 && gap < 40) this.mark(s, 'world duo', ship, cam, w, h, seen);
+    if (gap > 0.09 && gap < 12 && Math.min(p.a.s.m, p.b.s.m) / (p.a.s.m + p.b.s.m) > 0.02) this.mark(c, 'world bary', ship, cam, w, h, seen);
   }
 
   frame({ ship, cam, planets, near, inside: host, halo, star, cloud, shown, selected, hovered, ownedList, w, h, now }) {
@@ -85,6 +94,7 @@ export class Hud {
     for (const g of ownedList) this.mark(g, g === selected ? 'own sel' : 'own', ship, cam, w, h, seen);
     if (hovered && !seen.has(hovered.id)) this.mark(hovered, hovered === selected ? 'sel' : 'hov', ship, cam, w, h, seen);
     if (selected && !seen.has(selected.id)) this.mark(selected, 'sel', ship, cam, w, h, seen);
+    if (star?.s.s.kind === 'bh' && !seen.has(star.s.id)) this.mark(star.s, 'hov', ship, cam, w, h, seen); // sem marca, um buraco negro passaria despercebido
     this.worlds(planets, ship, cam, w, h, seen);
     for (const [id, m] of this.marks) if (!seen.has(id)) { m.el.remove(); this.marks.delete(id); }
 
@@ -100,11 +110,11 @@ export class Hud {
     if (host && star && near.d > rs * 3000) {
       const close = star.d < star.R * 2000, n = describeStar(star.s).name;
       $('#where').textContent = close ? `${n}, ${describe(host).name}` : `${describe(host).name}, interior`;
-      $('#near').textContent = close ? `a ${num(star.d / star.R - 1, star.d < star.R * 20 ? 1 : 0)} raios estelares da superfície` : `${num(shown, 0)} estrelas visíveis daqui. A mais próxima: ${n}, a ${dist(star.d)}`;
+      $('#near').textContent = close ? off(star) : `${num(shown, 0)} estrelas visíveis daqui. A mais próxima: ${n}, a ${dist(star.d)}`;
     }
     if (halo && star) { // entre as estrelas do halo, longe do disco
       const close = star.d < star.R * 2000, n = describeStar(star.s).name; $('#where').textContent = close ? `${n}, ${describe(halo).name}` : `${describe(halo).name}, halo`;
-      $('#near').textContent = close ? `a ${num(star.d / star.R - 1, star.d < star.R * 20 ? 1 : 0)} raios estelares da superfície` : `a ${dist(near.d)} do núcleo. Estrela mais próxima: ${n}, a ${dist(star.d)}`;
+      $('#near').textContent = close ? off(star) : `a ${dist(near.d)} do núcleo. Estrela mais próxima: ${n}, a ${dist(star.d)}`;
     }
     if (host && cloud && cloud.g === host && !(star && star.d < star.R * 2000)) { // dentro de uma nebulosa
       const c = len(ship.vectorTo(cloud)); if (c < cloud.R) { $('#where').textContent = `${nameOf(cloud)}, ${describe(host).name}`; $('#near').textContent = `dentro da nebulosa, a ${dist(c)} do centro${star ? `. Estrela mais próxima: ${describeStar(star.s).name}` : ''}`; }
@@ -113,7 +123,7 @@ export class Hud {
     if (sys && sun && sun.d < sys.radius && !(star && star.d < star.R * 40)) {
       const by = c && (c.d < c.b.R * 2500 || c.b.parent && c.d < c.b.R * 4000);
       $('#where').textContent = by ? `${c.b.name}, ${sys.name}` : sys.name; const up = c && (c.d - c.b.R) * 9.4607e12;
-      $('#near').textContent = by ? `a ${up < 1 ? `${num(up * 1000, 0)} metros` : up < 1e6 ? `${num(up, up < 10 ? 1 : 0)} km` : dist(c.d - c.b.R)} da superfície${ship.limited ? ', em aproximação' : ''}` : `a ${dist(sun.d)} da estrela. Mais próximo: ${c.b.name}, a ${dist(c.d)}`;
+      $('#near').textContent = by ? `a ${up < 1 ? `${num(up * 1000, 0)} metros` : up < 1e6 ? `${num(up, up < 10 ? 1 : 0)} km` : dist(c.d - c.b.R)} da superfície${ship.limited ? ', em aproximação' : ''}` : `a ${dist(sun.d)} ${sys.star.s.kind === 'bh' ? 'do buraco negro' : 'da estrela'}${c ? `. Mais próximo: ${c.b.name}, a ${dist(c.d)}` : ''}`;
     }
     const e = len(relative(ship.position(), EARTH));
     $('#earth').textContent = c?.b.id === '0.0.0.0.0*sol/terra' && c.d < c.b.R * 60 ? 'Você está em casa' : `Terra a ${dist(e)}`;

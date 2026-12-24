@@ -9,9 +9,9 @@ export const CATALOGS = {
   RDS: 'Red Dwarf Survey, anãs vermelhas', HZS: 'Habitable Zone Survey, estrelas parecidas com o Sol', OBA: 'OBA Catalog, estrelas quentes e brancas',
   RGC: 'Red Giant Catalog, estrelas que já deixaram a fase estável', CSC: 'Carbon Star Catalog, estrelas de carbono', CEP: 'Cepheid Catalog, variáveis pulsantes',
   SGC: 'Supergiant Catalog, supergigantes', LBV: 'Luminous Blue Variables, variáveis azuis luminosas', WR: 'Wolf-Rayet, estrelas sem o hidrogênio externo',
-  WD: 'White Dwarfs, anãs brancas', PSR: 'Pulsating Sources of Radio, pulsares', MGR: 'Magnetar Registry, magnetares', INS: 'Isolated Neutron Stars, estrelas de nêutrons sem pulsos',
+  WD: 'White Dwarfs, anãs brancas', PSR: 'Pulsating Sources of Radio, pulsares', MGR: 'Magnetar Registry, magnetares', INS: 'Isolated Neutron Stars, estrelas de nêutrons sem pulsos', BHC: 'Black Hole Catalog, buracos negros estelares',
 };
-const BY_KIND = { sub: 'RGC', rgb: 'RGC', clump: 'RGC', hb: 'RGC', agb: 'RGC', bright: 'OBA', carbon: 'CSC', cepheid: 'CEP', bsg: 'SGC', ysg: 'SGC', rsg: 'SGC', lbv: 'LBV', wr: 'WR', wd: 'WD' };
+const BY_KIND = { sub: 'RGC', rgb: 'RGC', clump: 'RGC', hb: 'RGC', agb: 'RGC', bright: 'OBA', carbon: 'CSC', cepheid: 'CEP', bsg: 'SGC', ysg: 'SGC', rsg: 'SGC', lbv: 'LBV', wr: 'WR', wd: 'WD', bh: 'BHC' };
 
 /** Sigla do levantamento para um estado evolutivo (ver evolution.js). */
 export function catalogOf({ kind, T, period, magnetar }) {

@@ -12,7 +12,7 @@ const curve = (rows) => {
 export const lifeMS = curve([[0.08, 1.2e4], [0.2, 1.3e3], [0.5, 100], [0.8, 24], [1, 10], [1.5, 2.7], [2, 1.15], [3, 0.36], [5, 0.1], [8, 0.036], [10, 0.024], [15, 0.0128], [25, 0.0074], [40, 0.0049], [60, 0.0037], [120, 0.0027]]);
 export const zamsL = curve([[0.08, 3e-4], [0.1, 8e-4], [0.12, 1.6e-3], [0.2, 5e-3], [0.3, 0.011], [0.5, 0.036], [0.7, 0.15], [0.8, 0.26], [1, 0.7], [1.2, 1.7], [1.5, 5], [2, 16], [3, 80], [5, 550], [8, 3000], [10, 5800], [15, 2e4], [25, 8e4], [40, 2.3e5], [60, 5.2e5], [120, 1.7e6]]);
 export const zamsR = curve([[0.08, 0.1], [0.1, 0.12], [0.2, 0.22], [0.3, 0.3], [0.5, 0.46], [0.7, 0.64], [0.8, 0.74], [1, 0.89], [1.2, 1.1], [1.5, 1.45], [2, 1.7], [3, 2], [5, 2.7], [8, 3.6], [10, 4], [15, 5], [25, 6.6], [40, 8.7], [60, 11], [120, 17]]);
-export const M_MIN = 0.08, M_MAX = 120, M_WD = 8, M_NS = 22; // acima de M_NS sobra um buraco negro, que não entra na conta de estrelas
+export const M_MIN = 0.08, M_MAX = 120, M_WD = 8, M_NS = 22; // acima de M_NS sobra um buraco negro, que tem censo próprio e não entra na conta de estrelas
 
 export const teff = (L, R) => 5772 * (L / (R * R)) ** 0.25;
 export const radiusOf = (L, T) => Math.sqrt(L) * (5772 / T) ** 2;
@@ -33,7 +33,7 @@ const hayashi = (L, M, feh) => 4850 * (L / 30) ** -0.075 * M ** 0.06 * 10 ** (-0
 
 /**
  * Estado de uma estrela. M: massa inicial (sóis), t: idade (bilhões de anos), feh: [Fe/H], k: sorteio 0..1 para variações.
- * @returns {{kind, m, L, R, T, period?, magnetar?}} kind: ms, sub, rgb, clump, hb, agb, carbon, cepheid, bsg, ysg, rsg, lbv, wr, wd, ns
+ * @returns {{kind, m, L, R, T, period?, magnetar?}} kind: ms, sub, rgb, clump, hb, agb, carbon, cepheid, bsg, ysg, rsg, lbv, wr, wd, ns, bh
  */
 export function evolve(M, t, feh = 0, k = 0.5) {
   const tms = lifeMS(M), f = t / tms, L0 = zamsL(M), R0 = zamsR(M), poor = 10 ** (-0.03 * Math.max(-2.5, feh)); // pobres em metal: menores e mais quentes
@@ -66,6 +66,9 @@ export function evolve(M, t, feh = 0, k = 0.5) {
   if (M < M_WD) {
     const m = Math.min(1.36, 0.109 * M + 0.394 + 0.02 * k), R = 0.0126 * (m / 0.6) ** (-1 / 3) * Math.sqrt(Math.max(0.12, 1 - (m / 1.44) ** (4 / 3))) * 1.2, L = 1.3e-3 * (m / 0.6) * tc ** -1.35;
     const Lc = Math.min(L, 300); return { kind: 'wd', m, L: Lc, R, T: teff(Lc, R) };
+  }
+  if (M >= M_NS) { // com poucos metais, o vento leva menos massa embora e o buraco negro nasce mais pesado
+    const poor = Math.max(0, Math.min(1, -feh / 1.5)), m = Math.min(45, 5 + 3 * k + (M - M_NS) * (0.15 + 0.22 * poor) * (0.6 + 0.6 * k)); return { kind: 'bh', m, L: 1e-12, T: 2.73, R: m * 2.95325 / 695700, spin: 0.05 + 0.9 * (k * 7.31 % 1), acc: 0 };
   }
   const magnetar = k < 0.1 && tc < 1e-4, m = 1.17 + 0.75 * k * k + (M > 17 ? 0.2 : 0), R = (12.6 - 1.2 * k) / 695700, T = Math.max(4e4, 1.1e6 * (tc / 1e-5) ** -0.12 * (tc > 1e-3 ? (tc / 1e-3) ** -0.35 : 1));
   return { kind: 'ns', m, R, T, L: R * R * (T / 5772) ** 4, period: magnetar ? 2 + 9 * k * 10 : Math.sqrt(0.0004 + 0.35 * (0.3 + k) * (tc / 0.005)), magnetar };
