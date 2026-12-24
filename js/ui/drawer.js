@@ -1,4 +1,4 @@
-// Gaveta esquerda, com três usos: Bússola Cósmica (galáxias e estrelas reais), radar (vizinhança) e catálogo de propriedades.
+// Gaveta esquerda, com dois usos: Bússola Cósmica (objetos reais e a vizinhança da nave) e catálogo de propriedades.
 import { describe } from '../universe/galaxy.js';
 import { galaxyById } from '../universe/cells.js';
 import { COMPASS, GROUPS } from '../universe/atlas.js';
@@ -18,8 +18,10 @@ const FILTERS = {
   real: ['Objetos reais', (e) => e.d.real], active: ['Núcleo ativo', (e) => e.d.bh.active], jets: ['Com jatos', (e) => e.d.bh.jets], ring: ['Anelares', (e) => e.g.family === 'R'],
   spiral: ['Espirais', (e) => e.g.family[0] === 'S' && e.g.family !== 'S0'], ell: ['Elípticas', (e) => e.g.family === 'E'], irr: ['Irregulares', (e) => e.g.family === 'Irr'], len: ['Lenticulares', (e) => e.g.family === 'S0'],
 };
-const GROUP_FILTERS = { all: ['Todos os grupos', () => true], ...Object.fromEntries(Object.entries(GROUPS).map(([k, name]) => [k, [name, (e) => e.group === k]])),
-  holes: ['Com buraco negro conhecido', (e) => !e.d.bh.none && !e.d.est.has('bh')], fit: FILTERS.fit };
+/** O terceiro item marca os filtros que olham as galáxias em volta da nave, e não o banco de objetos reais. */
+const NEARBY = Object.fromEntries(Object.entries(FILTERS).filter(([k]) => k !== 'real').map(([k, [name, ok]]) => [`here-${k}`, [`Perto: ${name.toLowerCase()}`, ok, true]]));
+const GROUP_FILTERS = { ...NEARBY, all: ['Todas as reais', () => true], ...Object.fromEntries(Object.entries(GROUPS).map(([k, name]) => [k, [name, (e) => e.group === k]])),
+  holes: ['Com buraco negro conhecido', (e) => !e.d.bh.none && !e.d.est.has('bh')], fit: ['Reais que cabem no caixa', FILTERS.fit[1]] };
 const SORT = { atlas: ['Por grupo', () => 0], near: ['Mais próximas', (a, b) => a.ly - b.ly], cheap: ['Mais baratas', (a, b) => a.price - b.price], rich: ['Mais valiosas', (a, b) => b.price - a.price],
   size: ['Maior diâmetro', (a, b) => b.d.diameter - a.d.diameter], hole: ['Maior buraco negro', (a, b) => (b.d.bh.none ? 0 : b.d.bh.mass) - (a.d.bh.none ? 0 : a.d.bh.mass)], recent: ['Compra mais recente', (a, b) => (b.at ?? 0) - (a.at ?? 0)] };
 const STAR_FILTERS = { all: ['Todos os grupos', () => true], ...Object.fromEntries(Object.entries(STAR_GROUPS).map(([k, name]) => [k, [name, (e) => e.group === k]])),
@@ -40,7 +42,6 @@ const MODES = {
   nebulae: { title: 'Bússola Cósmica', sorts: ['ngroup', 'nnear', 'nearth', 'nsize', 'nyoung'], filters: NEB_FILTERS },
   stars: { title: 'Bússola Cósmica', sorts: ['sgroup', 'snear', 'sbright', 'slum', 'ssize', 'smass', 'shot', 'sold'], filters: STAR_FILTERS },
   compass: { title: 'Bússola Cósmica', sorts: ['atlas', 'near', 'size', 'hole', 'rich', 'cheap'], filters: GROUP_FILTERS },
-  radar: { title: 'Radar', sorts: ['near', 'cheap', 'rich', 'hole'], filters: FILTERS },
   catalog: { title: 'Propriedades', sorts: ['recent', 'rich', 'near', 'hole'], filters: FILTERS },
 };
 const fold = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[−–]/g, '-');
@@ -52,9 +53,8 @@ export class Drawer {
   constructor(game, act, byId) {
     this.game = game; this.act = act; this.byId = byId; this.el = $('#drawer'); this.mode = null; this.set = 'compass';
     $('#w-swap').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && b.dataset.set !== this.mode) { this.set = b.dataset.set; this.show(this.set); } });
-    for (const id of ['#w-filter', '#w-sort', '#w-search']) $(id).addEventListener('input', () => { this.render(); $('#w-list').scrollTop = 0; });
+    for (const id of ['#w-filter', '#w-sort', '#w-search']) $(id).addEventListener('input', () => { if (id === '#w-filter' && this.mode === 'compass') $('#w-sort').value = $('#w-filter').value.startsWith('here') ? 'near' : 'atlas'; this.render(); $('#w-list').scrollTop = 0; });
     $('#w-close').addEventListener('click', () => this.open(null));
-    $('#w-scan').addEventListener('click', () => { this.scan(); this.render(); });
     $('#w-list').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-id]'); if (!b) return;
       const g = byId(b.dataset.id); if (g) act[b.dataset.act](g);
@@ -73,26 +73,31 @@ export class Drawer {
 
   show(mode) {
     this.mode = mode; this.el.hidden = !mode;
-    for (const m of ['compass', 'radar', 'catalog']) $(`#b-${m}`).setAttribute('aria-pressed', mode === m || (m === 'compass' && ['stars', 'planets', 'nebulae'].includes(mode)));
+    for (const m of ['compass', 'catalog']) $(`#b-${m}`).setAttribute('aria-pressed', mode === m || (m === 'compass' && ['stars', 'planets', 'nebulae'].includes(mode)));
     if (!mode) return;
     this.act.opened?.(); $('#w-swap').hidden = !['compass', 'stars', 'planets', 'nebulae'].includes(mode);
     for (const b of $('#w-swap').children) b.setAttribute('aria-pressed', b.dataset.set === mode);
     const m = MODES[mode];
-    $('#w-title').textContent = m.title; $('#w-scan').hidden = mode !== 'radar'; $('#w-search').value = '';
+    $('#w-title').textContent = m.title; $('#w-search').value = '';
     $('#w-search').placeholder = mode === 'compass' ? 'Andrômeda, M87, TON 618…' : mode === 'planets' ? 'Titã, TRAPPIST-1, Vênus…' : mode === 'nebulae' ? 'Órion, M57, supernova…' : mode === 'stars' ? 'Nome, código ou número' : 'Nome ou classe';
     $('#w-filter').innerHTML = Object.entries(m.filters).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('');
     $('#w-sort').innerHTML = m.sorts.map((k) => `<option value="${k}">${SORT[k][0]}</option>`).join('');
     if (mode === 'nebulae') { const cur = this.act.current(), real = !cur || nebulaCompass().some((n) => n.g === cur); $('#w-filter').value = real ? 'all' : 'here'; }
     if (mode === 'planets') $('#w-filter').value = this.act.systemHere() ? 'here' : 'all';
-    if (mode === 'radar') this.scan();
+    if (mode === 'compass') { $('#w-filter').value = 'all'; this.found = null; }
     this.render(); $('#w-list').scrollTop = 0;
   }
 
-  scan() { this.found = this.act.scan().map(({ g, ly }) => { const d = describe(g); return { g, d, ly, name: d.name, price: d.price }; }); }
+  /** Galáxias em volta da nave. A lista é refeita quando a nave muda de vizinhança. */
+  around() {
+    if (!this.found) { this.found = this.act.around().map(({ g, ly }) => { const d = describe(g); return { g, d, ly, name: d.name, price: d.price }; }); this.foundAt = performance.now(); }
+    return this.found;
+  }
+  /** Alguma das vizinhas mais próximas ficou bem mais perto ou mais longe? */
+  get moved() { return !!this.found && performance.now() - this.foundAt > 1500 && (!this.found.length || this.found.slice(0, 5).some(({ g, ly }) => Math.abs(this.act.distance(g) - ly) > Math.max(5e5, ly * 0.3))); }
 
   entries() {
     const near = this.act.distance;
-    if (this.mode === 'radar') return this.found;
     if (this.mode === 'stars') return (this.known ??= starCompass().map((g) => { const d = describeStar(g); return { g, group: g.group, d: { ...d, magEarth: g.mag ?? starMag(d, d.fromEarth) }, name: d.name }; })).map((e) => ({ ...e, ly: near(e.g) }));
     if (this.mode === 'compass') return COMPASS.map(({ g, group }) => { const d = describe(g); return { g, d, group, ly: near(g), name: d.name, price: d.price }; });
     return this.game.owned.map((o) => { const g = galaxyById(o.id); return g && { g, d: describe(g), ly: near(g), name: o.name, price: o.price, at: o.at }; }).filter(Boolean);
@@ -102,20 +107,21 @@ export class Drawer {
     if (this.mode === 'stars') return this.renderStars();
     if (this.mode === 'nebulae') return this.renderNebulae();
     if (this.mode === 'planets') return this.renderWorlds();
-    const { mode, game } = this, q = fold($('#w-search').value.trim()), all = this.entries(), total = all.length, sort = $('#w-sort').value;
-    const ok = MODES[mode].filters[$('#w-filter').value][1];
-    const list = all.filter((e) => ok(e, game) && (!q || fold(`${e.name} ${e.d.code} ${e.d.alias} ${e.d.hubble} ${e.d.family} ${e.d.con ?? ''}`).includes(q))).sort((a, b) => (q ? famous(b) - famous(a) : 0) || SORT[sort][1](a, b)).slice(0, mode === 'compass' ? 400 : 80);
-    $('#w-sum').textContent = mode === 'compass' ? `${total} galáxias e quasares reais, na posição verdadeira do céu` : mode === 'radar' ? `As ${total} galáxias mais próximas de você`
+    const { mode, game } = this, q = fold($('#w-search').value.trim()), [, ok, here] = MODES[mode].filters[$('#w-filter').value], own = here ? [] : this.entries();
+    const near = here || (q && mode === 'compass') ? this.around() : [], ids = new Set(own.map((e) => e.g.id)), all = own.concat(near.filter((e) => !ids.has(e.g.id))), total = here ? near.length : own.length; // a busca por nome vale também para as vizinhas
+    const pick = $('#w-sort').value, sort = here && pick === 'atlas' ? 'near' : pick; this.local = near.length > 0 || !!here;
+    const list = all.filter((e) => ok(e, game) && (!q || fold(`${e.name} ${e.d.code} ${e.d.alias} ${e.d.hubble} ${e.d.family} ${e.d.con ?? ''}`).includes(q))).sort((a, b) => (q ? famous(b) - famous(a) : 0) || SORT[sort][1](a, b)).slice(0, here ? 120 : 400);
+    $('#w-sum').textContent = here ? `As ${total} galáxias mais próximas de você. A lista acompanha a nave.` : mode === 'compass' ? `${total} galáxias e quasares reais, na posição verdadeira do céu`
       : total ? `${total} ${total === 1 ? 'galáxia' : 'galáxias'}, patrimônio de ${money(game.patrimony)}` : 'Nenhuma galáxia no seu nome ainda.';
     let group = null;
-    $('#w-list').innerHTML = list.map(({ g, d, ly, name, price, group: own }) => {
-      const head = sort === 'atlas' && !q && own !== group ? `<li class="group">${GROUPS[group = own]}</li>` : '';
+    $('#w-list').innerHTML = list.map(({ g, d, ly, name, price, group: kin }) => {
+      const head = sort === 'atlas' && !q && kin !== group ? `<li class="group">${GROUPS[group = kin]}</li>` : '';
       const hole = d.bh.none ? '' : d.bh.jets ? ', jatos' : d.bh.active ? ', núcleo ativo' : '';
       return `${head}<li><button class="card" data-id="${g.id}" data-act="select"><canvas width="96" height="96" data-thumb="${g.id}"></canvas>
       <span><b>${esc(name)}</b><small>${esc(d.family)}${d.real ? '' : ' ' + esc(d.hubble)}${hole}</small><small>a ${dist(ly)}</small>
       <em>${money(price)}${mode !== 'catalog' && game.deed(g.id) ? ' (sua)' : ''}</em></span></button>
       <button class="go" data-id="${g.id}" data-act="visit">Viajar</button></li>`;
-    }).join('') || `<li class="none">${mode === 'catalog' && !total ? 'Abra a bússola ou o radar, escolha uma galáxia e assine seu primeiro contrato.' : mode === 'compass' ? 'Nenhum objeto real com esse nome no banco. Tente o número de catálogo, como M31 ou NGC 1300.' : 'Nada corresponde a este filtro. Troque o filtro ou voe até outra região.'}</li>`;
+    }).join('') || `<li class="none">${mode === 'catalog' && !total ? 'Abra a Bússola Cósmica, escolha uma galáxia e assine seu primeiro contrato.' : here ? 'Nenhuma galáxia próxima corresponde à busca. Troque o filtro ou voe até outra região.' : mode === 'compass' ? 'Nenhuma galáxia real ou próxima com esse nome. Tente o número de catálogo, como M31 ou NGC 1300.' : 'Nada corresponde a este filtro. Troque o filtro ou voe até outra região.'}</li>`;
     this.queue.clear(); this.watch.disconnect();
     for (const c of $('#w-list').querySelectorAll('[data-thumb]')) this.watch.observe(c);
   }
@@ -164,6 +170,7 @@ export class Drawer {
   /** Pinta uma miniatura por quadro para não travar a cena. */
   tick() {
     if (!this.mode) return;
+    if (this.mode === 'compass' && this.local && this.moved && !$('#w-list').matches(':hover')) { this.found = null; this.render(); } // com o cursor na lista, ela não muda de lugar sob o clique
     if (this.mode === 'stars' && this.act.current() && this.act.current() !== this.host) this.render(); // entrou em outra galáxia: a busca por número passa a valer nela
     if (this.mode === 'planets' && this.act.systemHere() !== this.where) this.render();
     if (this.mode === 'nebulae' && (this.waiting || (this.act.current() && this.act.current() !== this.host))) this.render();

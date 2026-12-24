@@ -59,7 +59,8 @@ function start() {
     distance: (g) => len(ship.vectorTo(g)),
     throttle: (x) => ship.setThrottle(x),
     opened() { if (tight()) act.select(null); },
-    scan() {
+    /** Galáxias em volta da nave, da mais próxima à mais distante. */
+    around() {
       const seen = new Map();
       for (const l of engine.field.levels) if (l.center) for (const g of l.items) { const ly = act.distance(g); if (ly < l.size * 4.5) seen.set(g, ly); }
       return [...seen].map(([g, ly]) => ({ g, ly })).sort((a, b) => a.ly - b.ly).slice(0, 700);
@@ -110,7 +111,7 @@ function start() {
       if (ship.trip) return;
       const k = 1.15 * Math.PI / 180 * engine.camera.fov / engine.h * 1;
       const w = engine.planets.closest, c = w && w.d < w.b.R * 3000 ? w.b : engine.star && engine.star.d < engine.star.R * 400 ? engine.star.s : near && near.d < near.g.R * 30 ? near.g : selected;
-      if ((orbit || orbitMode) && c) ship.orbit(c, -dx * 0.005, -dy * 0.005); else ship.rotate(dx * k, dy * k, 0);
+      if ((orbit || orbitMode) && c) ship.orbit(c, dx * 0.005, dy * 0.005); else ship.rotate(-dx * k, -dy * k, 0); // a vista vai para onde o cursor vai
     },
     click(x, y) { if (playing) act.select(hud.hit(x, y) ?? pick(x, y, 16)); },
     hover(x, y) { if (playing && performance.now() - hoverAt > 90) { hoverAt = performance.now(); hovered = hud.hit(x, y) ?? pick(x, y, 12); canvas.style.cursor = hovered ? 'pointer' : ''; } },
@@ -123,7 +124,6 @@ function start() {
       if (code === 'KeyN') { const s = selected?.star === true ? selected : selected?.star ?? engine.star?.s; if (s) act.system(s); }
       if (code === 'KeyL') toggleLines();
       if (code === 'KeyC') drawer.open('compass');
-      if (code === 'KeyT') drawer.open('radar');
       if (code === 'KeyP') drawer.open('catalog');
       if (code === 'KeyV') toggleAssist();
       if (code === 'KeyO') toggleOrbit();
@@ -138,7 +138,7 @@ function start() {
   const toggleLines = () => { const p = engine.planets; p.lines = !p.lines; $('#b-lines').setAttribute('aria-pressed', p.lines); };
   $('#b-lines').onclick = toggleLines; $('#b-assist').onclick = toggleAssist; $('#b-orbit').onclick = toggleOrbit;
   $('#b-stop').onclick = () => { ship.vel.set(0, 0, 0); ship.trip = null; };
-  $('#b-compass').onclick = () => drawer.open('compass'); $('#b-radar').onclick = () => drawer.open('radar'); $('#b-catalog').onclick = () => drawer.open('catalog');
+  $('#b-compass').onclick = () => drawer.open('compass'); $('#b-catalog').onclick = () => drawer.open('catalog');
   $('#b-help').onclick = () => $('#help').showModal();
   $('#h-close').onclick = () => $('#help').close();
   // ---- Tela de abertura ----
