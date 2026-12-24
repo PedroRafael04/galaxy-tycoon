@@ -224,6 +224,7 @@ function start() {
       const rel = selected && ship.vectorTo(selected);
       ship.update(dt, input.read(), near, rel && { [selected.star || selected.neb || selected.body ? 's' : 'g']: selected, rel, d: len(rel) }, engine.star && { ...engine.star, reach: engine.planets.system?.star === engine.star.s ? engine.planets.system.radius : 0 }, engine.planets.closest);
     }
+    engine.goal = playing && selected && !selected.star && !selected.neb && !selected.body ? selected : null;
     near = engine.frame(ship, dt, time, playing && (selected?.star || selected?.neb || selected?.body) ? selected : null);
     if (playing) {
       crossing(now); arriving(now);

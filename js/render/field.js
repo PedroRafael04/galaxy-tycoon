@@ -22,7 +22,7 @@ class Level {
     this.mat = new THREE.ShaderMaterial({
       vertexShader: fieldVert, fragmentShader: fieldFrag, depthTest: false, depthWrite: false, transparent: true,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
-      uniforms: { uOffset: { value: new THREE.Vector3() }, uPx: { value: 1 }, uAlpha: { value: 0 }, uView: { value: N - 0.5 }, uDpr: { value: 1 } },
+      uniforms: { uOffset: { value: new THREE.Vector3() }, uPx: { value: 1 }, uAlpha: { value: 0 }, uView: { value: N - 0.5 }, uDpr: { value: 1 }, uCell: { value: this.size } },
     });
     this.points = new THREE.Points(geo, this.mat);
     this.points.frustumCulled = false; this.points.renderOrder = k;

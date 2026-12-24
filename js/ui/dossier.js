@@ -1,5 +1,6 @@
 // Ficha técnica da galáxia selecionada.
 import { describe, apparentMag } from '../universe/galaxy.js';
+import { lookFrom } from '../universe/reddening.js';
 import { redshift, lightTravel } from '../universe/cosmology.js';
 import { AU_PER_LY, MSUN_KG } from '../config.js';
 import { big, bigOf, dist, esc, money, num, sci } from '../core/format.js';
@@ -21,7 +22,7 @@ const TABS = {
     return (d.note ? `<p class="note">${esc(d.note)}</p>` : '') + rows(d, [
       ['Classe de Hubble', esc(d.hubble)], ['Tipo', esc(d.family)], d.con && ['Constelação', esc(d.con)], d.alias && ['Outros nomes', esc(d.alias)],
       ['Distância até a Terra', dist(d.earthDistance)], ['A luz que vemos partiu há', bigOf(lightTravel(d.earthDistance), 'anos')],
-      ['Desvio para o vermelho', d.earthDistance > 4.4e10 ? 'no horizonte observável' : `z = ${num(z, z < 0.1 ? 5 : 3)}`],
+      ['Desvio visto da Terra', d.earthDistance > 4.4e10 ? 'no horizonte observável' : `z = ${num(z, z < 0.1 ? 5 : 3)}`], ['Desvio visto daqui', '<span data-live="z"></span>'],
       ['Diâmetro', dist(d.diameter), 'diameter'], d.half && ['Raio de meia-luz', dist(d.half)], ['Idade', bigOf(d.age * 1e9, 'anos'), 'age'],
       ['Massa total', bigOf(d.total, M), 'total'], ['Halo de matéria escura', bigOf(d.halo, M), 'halo'], ['Massa em estrelas', bigOf(d.stars, M), 'stars'],
       ['Gás interestelar', d.gas ? bigOf(d.gas, M) : 'não detectado', 'gas'], d.dust && ['Poeira', bigOf(d.dust, M), 'dust'], ['Estrelas', num(d.starCount, 0), 'starCount'], halo > 0 && ['Estrelas do halo, além dessas', num(halo, 0)],
@@ -89,6 +90,7 @@ export class Dossier {
     $('#d-dist').textContent = `a ${dist(ly)} de você`;
     const c = this.paint[0]; if (c && this.act.thumb(this.act.byId(c.dataset.thumb), c) !== false) this.paint.shift(); // um retrato por quadro
     const far = this.el.querySelector('[data-live=far]'); if (far) far.textContent = dist(ly);
+    const shift = this.el.querySelector('[data-live=z]'); if (shift) { const z = redshift(ly); shift.textContent = z < 5e-6 ? 'nenhum, cor original' : `z = ${num(z, z < 0.1 ? 5 : 3)}, ${lookFrom(ly)}`; }
     const el = this.el.querySelector('[data-live=mag]'); if (el) el.textContent = num(this.g.neb ? liveNebula(this.g, ly) : this.g.star ? liveStar(this.g, ly) : apparentMag(describe(this.g), ly), 1);
   }
 }

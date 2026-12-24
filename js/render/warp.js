@@ -69,7 +69,7 @@ void main(){
 export class Warp {
   constructor(engine) {
     this.engine = engine; this.level = 0; this.dir = new THREE.Vector3(); this.calm = matchMedia('(prefers-reduced-motion: reduce)');
-    this.field = engine.field.levels.map((l) => new Trails(l.points, engine.scene, 16000, 0.85)); this.stars = new Trails(engine.stars.points, engine.scene, 15000, 0.5); this.clouds = new Trails(engine.nebulae.points, engine.scene, 40000, 0.45);
+    this.field = engine.field.levels.map((l) => new Trails(l.points, engine.scene, 16000, 0.42)); this.stars = new Trails(engine.stars.points, engine.scene, 15000, 0.5); this.clouds = new Trails(engine.nebulae.points, engine.scene, 40000, 0.45);
   }
 
   /** Vizinhos cruzados por segundo -> 0 (normal) a 1 (efeito pleno). */

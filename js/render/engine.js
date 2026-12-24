@@ -96,6 +96,7 @@ export class Engine {
     this.nebulae.update(inside ? first.g : null, first?.rel.map((x) => -x), (n) => ship.vectorTo(n), chosen?.neb ? chosen : null, cam, { px, dpr: this.dpr, dt, time, fade: inside, light: this.light, ref: this.stars.mat.uniforms.uRef.value, w: this.w, h: this.h });
     const nucleus = this.nucleus.update(first, cam, { px, time });
     this.galaxies.update(near, { px, dpr: this.dpr, dt, time, nucleus, inside, light: this.light });
+    const goal = this.goal ?? (ship.trip && !ship.trip.g.star && !ship.trip.g.neb && !ship.trip.g.body ? ship.trip.g : null); this.galaxies.light(goal, goal && ship.vectorTo(goal), { px, dpr: this.dpr, light: this.light * (1 - inside) });
     this.warp.draw(ship.motion, cam, this.w, this.h);
     this.composer.render(dt);
     this.timer.end();

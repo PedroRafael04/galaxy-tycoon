@@ -1,5 +1,7 @@
 // Shaders do jogo. Cada bloco é independente e documentado; todos usam GLSL ES 3.00 via Three.js.
 
+import { REDDEN_GLSL } from '../universe/reddening.js';
+
 // Rede de segurança: um único pixel inválido (NaN ou infinito) se espalharia pelo efeito de brilho e apagaria a tela inteira.
 export const SAFE = /* glsl */`
 float ok1(float x){ return x>=0.?min(x,6e4):0.; }                      // com NaN a comparação é falsa e o resultado é zero
@@ -17,19 +19,22 @@ float fbm(vec2 p){ float s=0.,a=.5; for(int i=0;i<5;i++){ s+=a*n2(p); p=mat2(1.6
 // ---------------------------------------------------------------- Pontos: galáxias distantes
 export const fieldVert = /* glsl */`
 attribute vec3 aColor; attribute vec2 aData;
-uniform vec3 uOffset; uniform float uPx,uAlpha,uView,uDpr;
-varying vec3 vC;
-void main(){
+uniform vec3 uOffset; uniform float uPx,uAlpha,uView,uDpr,uCell;   // uCell: anos-luz por unidade de posição
+varying vec3 vC;${REDDEN_GLSL}void main(){
   vec3 rel=position+uOffset; float d=length(rel);
   float ang=aData.x/d*uPx;
   float a=uAlpha*aData.y*(1.-smoothstep(.7,1.,d/uView))*(1.-smoothstep(16.,34.,ang));
   a*=min(3.2,4.4/pow(d+.25,.95));
   float size=clamp(ang*2.,1.9*uDpr,9.*uDpr);
   a*=mix(1.,.5,smoothstep(2.,9.,size/uDpr));
-  vC=aColor*a;
+  vC=aColor*redden(d*uCell)*a;
   gl_Position=projectionMatrix*mat4(mat3(viewMatrix))*vec4(rel,1.); gl_Position.z=0.;
   gl_PointSize=a<.004?0.:size;
 }`;
+/** O brilho da galáxia de destino, que de longe seria um ponto perdido entre milhares. */
+export const beaconVert = /* glsl */`
+uniform vec3 uDir,uCol; uniform float uSize; varying vec3 vC;
+void main(){ vC=uCol; gl_Position=projectionMatrix*mat4(mat3(viewMatrix))*vec4(uDir+position,1.); gl_Position.z=0.; gl_PointSize=uSize; }`;
 export const fieldFrag = /* glsl */`
 varying vec3 vC;
 void main(){ vec2 q=gl_PointCoord*2.-1.; float r=dot(q,q); if(r>1.) discard;
@@ -113,7 +118,7 @@ void main(){ vP=position*uBox;
 export const volFrag = /* glsl */`
 varying vec3 vP;${SAFE}
 uniform vec3 uCam,cCore,cDisk,cJet; uniform sampler2D uMap;
-uniform float uH,uWarp,uDisc,uBulge,uQ,uShell,uFade,uJet,uTex,uPx,uSteps,uTime,uGain,uPuff,uBs,uCusp,uPlum,uGlare,uGlareR,uJetW,uJetG,uJetOne,uIn,uDustIn; uniform vec3 uLobe;
+uniform float uH,uWarp,uDisc,uBulge,uQ,uShell,uFade,uJet,uTex,uPx,uSteps,uTime,uGain,uPuff,uBs,uCusp,uPlum,uGlare,uGlareR,uJetW,uJetG,uJetOne,uIn,uDustIn; uniform vec3 uLobe,uTint;   // uTint: desvio para o vermelho
 float hh(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
 float nn(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z); }
@@ -180,7 +185,7 @@ void main(){
   if(uGlare>0.){ float R=length(o),b=length(cross(o,d)),g=b/max(R,1e-6)*uPx;  // quasar: o núcleo ofusca a galáxia
     float win=1.-smoothstep(.15,1.,b/uGlareR); win*=win;   // some antes da borda do volume desenhado
     if(dot(o,d)<0.) col+=win*mix(vec3(.72,.84,1.),cCore,.2)*uGlare*(16.*min(1.,.12+uPx/R/70.)*exp(-g*g/(5.+55.*uGlare*min(1.,uPx/R/90.)))+min(1.,uPx/R/70.)*(1.1*exp(-g/(6.+18.*uGlare*min(1.,uPx/R/90.)))+.13*exp(-g/80.))); }
-  gl_FragColor=safe(vec4(col*uGain,1.-T)*uFade);
+  gl_FragColor=safe(vec4(col*uTint*uGain,1.-T)*uFade);
 }`;
 
 // ---------------------------------------------------------------- Grãos: estrelas da galáxia mais próxima

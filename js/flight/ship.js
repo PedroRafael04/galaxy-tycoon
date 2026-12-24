@@ -108,7 +108,7 @@ export class Ship {
     const d1 = inside ? (sun ? len(sun) * 1.00003 : g.R * 0.42) : view === 'hole' ? bh.rs * 34 * narrow : g.R * describe(g).visual.view * narrow * (real ? TELE : 1);
     this.focus = g;
     this.trip = { z0: this.zoom, z1: real ? 1 / TELE : 1, g, view, from, to, l0: Math.log(d0), l1: Math.log(d1), q0: this.quat.clone(), up: real ? V(real.up) : axis.multiplyScalar(side), t: 0,
-      time: Math.min(9, 2.8 + 0.55 * Math.abs(Math.log10(d0 / d1))) };
+      time: Math.min(9, 2.8 + 0.55 * Math.abs(Math.log10(d0 / d1))) + 1.8 * Math.max(0, Math.log10(d0 / 1e8)) }; // de muito longe, mais tempo para ver a cor mudar
   }
 
   stepTrip(dt) {
