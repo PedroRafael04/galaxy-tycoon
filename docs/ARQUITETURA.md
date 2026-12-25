@@ -96,12 +96,16 @@ O número de estrelas declarado na ficha é exato: a Via Láctea tem 200.000.000
 **Densidade** (`js/stellar/density.js`). O disco segue os braços que o shader pinta, e `spheroid` cuida do miolo:
 
 - **Quantas:** `coreShare` põe no esferoide de 20% (espiral sem bojo) a 90% das estrelas, e pelo menos 35% nas irregulares. Elípticas são só esferoide.
-- **Como:** gaussianas cada vez menores, até perto do buraco negro, cuja soma cai com expoente próximo de -1,7. Até a 0.19 havia um platô entre 50 e 1.500 anos-luz do centro da Via Láctea, e o miolo parecia uniforme.
-- **À vista:** `crowd` aumenta em até 60% a cota de estrelas examinadas no miolo e a reduz na periferia; na altura do Sol vale 1. A exposição (`ref`, em `stars.js`) só considera o que brilha: com buracos negros na conta, um céu de poucas estrelas virava bolhas brancas.
+- **Como:** gaussianas cada vez menores, até 0,005 parsec do buraco negro, cuja soma cai com expoente próximo de -1,7.
+- **Aglomerado nuclear:** uma segunda escada, de expoente -1,8, somada à do bojo. A meta (`PACKED`) é de 10 milhões de estrelas por parsec cúbico, em média, na esfera de 1 parsec de diâmetro, em toda galáxia com mais de 1 bilhão de estrelas. As menores não têm estrelas para isso: `nuclearCount` limita o parsec central a 0,5% do total, e o aglomerado inteiro nunca passa de um décimo. `StarField.ease` reduz o brilho de cada ponto onde ele ocupa poucos pixels, para não virar uma mancha branca.
+- **Antes:** Até a 0.19 havia um platô entre 50 e 1.500 anos-luz do centro da Via Láctea, e o miolo parecia uniforme.
+- **À vista:** `crowd` multiplica por até 2,6 a cota de estrelas examinadas no miolo e a reduz na periferia; na altura do Sol vale 1. A exposição (`ref`, em `stars.js`) só considera o que brilha: com buracos negros na conta, um céu de poucas estrelas virava bolhas brancas.
 - **Aproveitamento da cota:** `Node.peak` é o brilho exato da estrela mais brilhante da caixa, calculado sem abri-la. `slip` dá folga só às caixas próximas do Sol, onde as sorteadas são empurradas; aplicada à galáxia inteira, ela deixava o centro da Via Láctea quase vazio.
+- **As que não se distinguem:** `swarm` e `swarmFrag` pintam um clarão granulado em volta do centro. Como a densidade cai com r^-1,8, a luz somada em uma direção depende só do ângulo até o centro. O céu curvado junto do buraco negro usa os mesmos grãos (`SWARM`). Os grãos não são estrelas do censo e não podem ser selecionados.
+- **Sem engasgos:** `Census.hunt` procura as estrelas em fatias de 4 ms por quadro, e `StarField.build` preenche um segundo jogo de vetores, que entra na tela de uma vez.
 - **Nebulosas:** usam `cloudBulge`, o bojo antigo, para continuarem no mesmo lugar.
 
-A 0.20 mudou o lugar e o tipo das estrelas sorteadas do disco velho e do bojo. Galáxias, preços, estrelas reais, jovens e do halo, nebulosas e, fora das elípticas, buracos negros estelares não mudaram. `ship.load` ignora o corpo salvo se ele agora estiver em outro lugar.
+A 0.20 e a 0.21 mudaram o lugar e o tipo das estrelas sorteadas do disco velho e do bojo. Galáxias, preços, estrelas reais, jovens e do halo, nebulosas e, fora das elípticas, buracos negros estelares não mudaram. `ship.load` ignora o corpo salvo se ele agora estiver em outro lugar.
 
 **Populações.** Disco jovem, disco velho e bojo somam o total da ficha. Depois do último número, para não mudar nenhuma estrela existente, vêm:
 

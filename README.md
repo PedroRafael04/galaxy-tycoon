@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Versão 0.20.0" src="https://img.shields.io/badge/vers%C3%A3o-0.20.0-a9e5c0?labelColor=0a1a14">
+  <img alt="Versão 0.21.0" src="https://img.shields.io/badge/vers%C3%A3o-0.21.0-a9e5c0?labelColor=0a1a14">
   <img alt="Three.js 0.170" src="https://img.shields.io/badge/three.js-0.170-a9e5c0?labelColor=0a1a14">
   <img alt="WebGL 2" src="https://img.shields.io/badge/WebGL-2-a9e5c0?labelColor=0a1a14">
   <img alt="Sem etapa de build" src="https://img.shields.io/badge/build-nenhum-a9e5c0?labelColor=0a1a14">
@@ -62,7 +62,7 @@ Nenhuma galáxia é cenário. A Via Láctea tem 200 bilhões de estrelas no disc
 
 ![A Via Láctea vista de cima do disco](docs/img/via-lactea.jpg)
 
-Quanto mais perto do centro, mais apertadas ficam as estrelas, seja a galáxia espiral, elíptica ou irregular. Na borda da Via Láctea elas estão a dezenas de anos-luz umas das outras; junto do buraco negro central, a frações de ano-luz:
+Quanto mais perto do centro, mais apertadas ficam as estrelas, seja a galáxia espiral, elíptica ou irregular. No parsec central há cerca de 10 milhões de estrelas por parsec cúbico, contra menos de uma por parsec cúbico na vizinhança do Sol, e até 130 mil delas aparecem ao mesmo tempo na tela:
 
 ![O centro da Via Láctea, com milhares de estrelas em volta de Sagittarius A*](docs/img/centro-galaxia.jpg)
 
