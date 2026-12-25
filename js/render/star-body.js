@@ -59,7 +59,7 @@ export class StarBodies {
   /** @param list [{ s, rel, d }] até três estrelas; a mais distante é desenhada antes */
   update(list, camera, view) {
     this.size = 0; const far = [...list].sort((a, b) => b.d - a.d);
-    this.pool.forEach((b, i) => { const e = far[i]; b.d = e?.d; if (!e) b.mesh.visible = false; else this.size = Math.max(this.size, b.update(e.s, e.rel, e.d, camera, view)); });
+    this.pool.forEach((b, i) => { const e = far[i]; b.d = e?.d; b.star = e?.s; b.rel = e?.rel; if (!e) b.mesh.visible = false; else this.size = Math.max(this.size, b.update(e.s, e.rel, e.d, camera, view)); });
     return this.size;
   }
 }

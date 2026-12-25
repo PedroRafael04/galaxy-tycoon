@@ -232,7 +232,7 @@ function start() {
     near = engine.frame(ship, dt, time, playing && (selected?.star || selected?.neb || selected?.body) ? selected : null);
     if (playing) {
       crossing(now); arriving(now);
-      hud.frame({ ship, planets: engine.planets, cam: engine.camera, near, inside, halo: !inside && engine.outer > 0.3 && engine.star ? near?.g : null, star: engine.star, cloud: engine.nebulae.closest, shown: engine.stars.shown, selected, hovered, ownedList: owned, w: engine.w, h: engine.h, now, dt });
+      hud.frame({ ship, planets: engine.planets, cam: engine.camera, near, inside, halo: !inside && engine.outer > 0.3 && engine.star ? near?.g : null, star: engine.sight, cloud: engine.nebulae.closest, shown: engine.stars.shown, selected, hovered, ownedList: owned, w: engine.w, h: engine.h, now, dt });
       if (selected) dossier.live(act.distance(selected));
     }
     drawer.tick(); perf.frame(now, gap, performance.now() - began);

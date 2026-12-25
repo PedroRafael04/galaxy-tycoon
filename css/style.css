@@ -89,6 +89,7 @@ aside footer{border-top:1px solid var(--line);background:#0d231b}.trip{display:g
 #speed i{position:absolute;top:9px;width:1px;height:14px;background:#7fae95}#speed small{position:absolute;top:18px;left:0;transform:translateX(-50%);white-space:nowrap;font-size:12px;font-style:normal;color:#c2d6c9}#speed b{position:absolute;top:3px;width:10px;height:26px;margin-left:-5px;border-radius:2px;background:var(--mint)}
 #modes{display:flex;gap:6px;justify-content:flex-end}#modes button{flex:none;padding:0 10px}#sticks{display:none}
 .has-dossier #helm{right:402px}
+@media(max-width:1240px){#helm{grid-template-columns:minmax(0,1fr) minmax(200px,320px) auto}}@media(max-width:940px){#modes{flex-wrap:wrap;max-width:210px}}
 @media(max-width:1480px){.has-dossier #helm{grid-template-columns:minmax(0,1fr) minmax(200px,1.2fr)}.has-dossier #modes{display:none}}
 
 /* Contrato */
@@ -118,7 +119,7 @@ dialog{border:0;padding:0;color:var(--ink);background:var(--panel);max-width:non
 @media(max-width:759px){
   #opening{justify-content:flex-start;padding-top:9vh;gap:14px}#opening p{font-size:16px}
   #bar{flex-wrap:wrap;gap:6px}#bar nav{width:100%}#bar nav button{flex:auto;padding:0 4px;white-space:nowrap;font-size:14px}
-  #helm,.has-dossier #helm{left:12px;right:12px;grid-template-columns:minmax(0,1fr);gap:8px}#modes,.has-dossier #modes{display:flex;order:3}#modes button{flex:auto;padding:0 4px;font-size:14px}#place{text-align:center}#place #where{width:100%;text-align:center}#earth{display:none!important}
+  #helm,.has-dossier #helm{left:12px;right:12px;grid-template-columns:minmax(0,1fr);gap:8px}#modes,.has-dossier #modes{display:flex;flex-wrap:nowrap;max-width:none;order:3}#modes button{flex:auto;padding:0 4px;font-size:14px}#place{text-align:center}#place #where{width:100%;text-align:center}#earth{display:none!important}
   aside,#drawer,#dossier{left:0;right:0;bottom:0;top:auto;width:100%;height:68dvh;border-radius:10px 10px 0 0;border-width:1px 0 0;z-index:3;padding-bottom:env(safe-area-inset-bottom)}
   .stamp{font-size:30px;bottom:170px}
   #l-rosette{right:-20vw;top:auto;bottom:-14vh;width:110vw;translate:none}

@@ -110,5 +110,11 @@ export class Engine {
     return first;
   }
 
+  /** Estrela que domina a vista: a mais próxima ou, com a nave fora do domínio dela, a que ocupa mais céu. Só para os textos: o voo usa `star`. */
+  get sight() {
+    const { star, bodies } = this; if (!star || star.d < star.R * 400) return star; let top = null;
+    for (const b of bodies.pool) if (b.mesh.visible && b.star && (!top || b.star.R / b.d > top.R / top.d)) top = { s: b.star, R: starRadius(b.star), d: b.d, rel: b.rel };
+    return top && top.R / top.d > 0.02 ? top : star;
+  }
   nearestStar(see) { const n = this.stars.nearest(); return n && { ...see(n.s), R: starRadius(n.s) }; }
 }

@@ -82,7 +82,7 @@ function build() {
     add({ name: o.n, alias: o.al, g: 'host', late: true, sp: dead ? undefined : o.sp?.split(/[+\s]/)[0], kind: dead ? 'ns' : undefined, period: dead ? 0.0058 : undefined, M: o.M, R: o.R ?? blank?.R, T: o.T ?? blank?.T, age: o.age, feh: o.feh, m: o.m, ly: o.ly, est: blank ? ['T', 'R'] : [] }, MILKY_WAY, at(o.ra, o.dec, o.ly), slug(o.n));
   }
   for (const { a: who, to, b: rec, ...o } of PAIRS) { // estrelas duplas: a companheira que já está no banco vai para o lugar certo da órbita
-    const a = all.find((s) => s.id.endsWith('*' + who)), b = to ? all.find((s) => s.id.endsWith('*' + to)) : make({ age: a.s.kind === 'bh' ? undefined : a.age, feh: a.feh, ...rec, ly: a.ly }, a.g, a.pos, who); if (!to) { b.id = `${a.id}:b`; b.seed = hash(a.seed, 0xb); b.con = a.con; }
+    const a = all.find((s) => s.id.endsWith('*' + who)), b = to ? all.find((s) => s.id.endsWith('*' + to)) : make({ age: a.s.kind === 'bh' ? undefined : a.age, feh: a.feh, ...rec, ly: a.ly }, a.g, a.pos, who); if (!to) { b.id = `${a.id}:b`; b.seed = hash(a.seed, 0xb); b.con = a.con; b.group ??= a.group; }
     const hole = [a, b].find((s) => s.s.kind === 'bh'), donor = hole === a ? b : a; if (hole) { if (hole.age > donor.age * 0.98 || hole.est.has('age')) hole.age = donor.age * 0.98; hole.M0 = Math.max(hole.M0, 25); hole.s = fed(hole.s, feeding(hole.s, donor.s, o.sep, o.e)); if (hole === a) hole.look = [...donor.look.slice(0, 4), hole.s.R]; }
     Object.assign(join(a, b, { ...o, real: true }), { ab: !!o.ab });
   }

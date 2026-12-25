@@ -6,6 +6,7 @@ import { EDGE, censusOf, reachOf } from '../stellar/census.js';
 import { pointVert, pointFrag, RSUN_LY } from './glsl-stars.js';
 import { pairOf } from '../stellar/binary.js';
 import { starColor, visible } from '../stellar/evolution.js';
+import { ranked } from '../core/rank.js';
 
 const CAP = 84000, REF_RANK = 2600;  // pontos na tela; a referência de brilho é a estrela nº REF_RANK
 export const BUDGET = 68000;          // estrelas examinadas; cerca de metade passa no corte de brilho
@@ -54,7 +55,7 @@ export class StarField {
     }
     if (!this.eye) return;
     u.uOffset.value.set(this.eye[0] - eye[0], this.eye[1] - eye[1], this.eye[2] - eye[2]);
-    const goal = Math.log(this.ref); this.logRef = this.logRef == null || !this.points.visible ? goal : this.logRef + (goal - this.logRef) * Math.min(1, dt * 3);
+    const goal = Math.log(this.ref); this.logRef = !Number.isFinite(this.logRef) || !this.points.visible ? goal : this.logRef + (goal - this.logRef) * Math.min(1, dt * 3);
     u.uRef.value = Math.exp(this.logRef); u.uPx.value = px; u.uDpr.value = dpr; u.uFade.value = fade * light; u.uOuter.value = outer * light;
     this.points.visible = true; this.front.visible = this.ahead > 0;
     for (const n of this.near) n.d = Math.hypot(n.p[0] - eye[0], n.p[1] - eye[1], n.p[2] - eye[2]);
@@ -87,23 +88,18 @@ export class StarField {
     for (const e of near.slice(0, 6)) { if (!e.owner || e.d > 0.3) continue; const st = this.star(e.owner, e.slot), pair = pairOf(st); if (!pair || pair.a !== st) continue; if (st.s.kind === 'bh') dat[e.n * 2] = 0; const b = pair.b; if (pair.real && !b.id.endsWith(':b')) continue; put(...b.rel, [...starColor(b.s.T, b.s.kind), b.s.kind === 'bh' ? 0 : visible(b.s.L, b.s.T), b.s.R], 0, b, 0); }
     this.group(front); this.ahead = front.length; this.shown = lit - (bh.none || s.outside ? 0 : 1); this.count = n; this.eye = [...eye]; this.near = near; this.geo.setDrawRange(front.length, n - front.length); this.frontGeo.setDrawRange(0, front.length);
     for (const a of Object.values(this.geo.attributes)) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; }
-    this.ref = Math.max(s.outside ? DARK : 1e-30, this.ranked(n, n > REF_RANK * 1.5 ? REF_RANK : Math.ceil(n * 0.7)));
+    this.ref = Math.max(s.outside ? DARK : 1e-30, ranked(flux, n, n > REF_RANK * 1.5 ? REF_RANK : Math.ceil(n * 0.7), this.bins ??= new Uint32Array(32768)));
     this.scale = near.length > 4 ? near[4].d : 1;
   }
 
-  /** Brilho da estrela de posição `rank`, da mais brilhante para a mais apagada, por histograma: os bits altos de um float já são quase um logaritmo. */
-  ranked(n, rank) {
-    const bits = this.bits ??= new Uint32Array(this.flux.buffer), bins = this.bins ??= new Uint32Array(32768); bins.fill(0); for (let i = 0; i < n; i++) bins[bits[i] >>> 16]++;
-    let k = 32640, left = rank; while (k > 0 && (left -= bins[k]) > 0) k--; const one = this.one ??= new Uint32Array(1); one[0] = k << 16; return new Float32Array(one.buffer)[0];
-  }
   /** Leva os pontos da lista para o começo dos vetores. */
   group(list) {
     const A = this.geo.attributes, swap = (a, k, i, j) => { for (let q = 0; q < k; q++) { const t = a[i * k + q]; a[i * k + q] = a[j * k + q]; a[j * k + q] = t; } };
     list.forEach((j, i) => { if (i === j) return; swap(A.position.array, 3, i, j); swap(A.aColor.array, 3, i, j); swap(A.aData.array, 2, i, j); swap(this.flux, 1, i, j); swap(this.owner, 1, i, j); swap(this.slot, 1, i, j); }); // a lista é crescente: i nunca passa de j
   }
   star(owner, slot) { return !owner ? null : owner.star ? owner : this.census.star(owner, slot); }
-  /** Estrela mais próxima da nave: { s, d, R }, com raio em anos-luz. */
-  nearest() { let best = null; for (const n of this.near) if (n.owner && (!best || n.d < best.d)) best = n; return best && { s: this.star(best.owner, best.slot), d: best.d, R: best.R }; }
+  /** Estrela mais próxima da nave: { s, d, R }, com raio em anos-luz. Conta até a superfície: ao lado de uma supergigante, a companheira dela não toma o lugar. */
+  nearest() { let best = null; for (const n of this.near) if (n.owner && (!best || n.d - n.R < best.d - best.R)) best = n; return best && { s: this.star(best.owner, best.slot), d: best.d, R: best.R }; }
   /** As maiores no céu, candidatas a aparecer como esfera. */
   largest() { return this.near.filter((n) => n.owner).sort((a, b) => b.R / b.d - a.R / a.d).slice(0, 2).map((n) => this.star(n.owner, n.slot)); }
 

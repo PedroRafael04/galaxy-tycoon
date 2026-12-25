@@ -166,12 +166,10 @@ export class Ship {
     this.off = [this.off[0] + this.vel.x * dt, this.off[1] + this.vel.y * dt, this.off[2] + this.vel.z * dt];
     this.realSpeed = this.vel.length(); this.motion.copy(this.vel);
 
-    if (nearest && this.anchor === nearest.g.pos) { // não atravessa o horizonte de eventos
-      const min = describe(nearest.g).bh.rs * HORIZON_STOP, d = len(this.off);
-      if (d < min) { const k = min / (d || 1); this.off = d ? this.off.map((o) => o * k) : [0, 0, min]; this.vel.set(0, 0, 0); }
-    }
-    if (world && this.anchor === world.s.pos) { const min = floorOf(world.s), d = len(this.off); if (d < min) { const k = min / (d || 1); this.off = d ? this.off.map((o) => o * k) : [0, 0, min]; this.vel.set(0, 0, 0); } }
-    if (star && this.anchor === star.s.pos) { const min = star.R * stopOf(star.s), d = len(this.off); if (d < min) { const k = min / (d || 1); this.off = d ? this.off.map((o) => o * k) : [0, 0, min]; this.vel.set(0, 0, 0); } }
+    // Ninguém atravessa um horizonte de eventos nem uma superfície, seja qual for o ponto de referência da nave
+    const hold = (o, min) => { const r = this.vectorTo(o), d = len(r); if (d >= min) return; this.off = this.off.map((x, k) => (d ? x - r[k] * (min - d) / d : x + (k === 2 ? min : 0))); this.vel.set(0, 0, 0); };
+    if (nearest) hold(nearest.g, describe(nearest.g).bh.rs * HORIZON_STOP);
+    if (star) hold(star.s, star.R * stopOf(star.s)); if (world) hold(world.s, floorOf(world.s));
     const home = relative(this.position(), EARTH), r = len(home);
     this.atEdge = r > UNIVERSE_RADIUS * 0.9995;
     if (r > UNIVERSE_RADIUS) this.off = this.off.map((o, i) => o - home[i] * (1 - UNIVERSE_RADIUS / r));
