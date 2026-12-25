@@ -70,8 +70,27 @@ export function round([x, y, z], q) {
   const s = step(0.3, 1, m), f = 1 - s + s * m / r, t = r * f, k = f * (1 + 0.9 * t ** 4); return [x * k, y * k, z * k];
 }
 
-/** Bojo ou elíptica como soma de gaussianas [parcela, tamanho], achatadas por q. As mesmas do shader, mais um pico central e um halo ralo. */
-export function spheroid(v) {
+/** Quanto o céu se enche conforme o lugar, em raios da galáxia: mais estrelas à vista no miolo e menos na periferia. Vale 1 na altura do Sol. */
+export const crowd = (r) => 1 + 0.6 * (1 - step(0.02, 0.42, r)) - 0.45 * step(0.55, 1, r);
+
+/** Parcela das estrelas que mora no esferoide central. Até uma irregular sem bojo visível guarda ali um terço delas. */
+export const coreShare = (v) => { const least = v.kind === 3 ? 0.35 : 0.2; return v.kind === 1 ? 1 : v.kind === 5 ? 0.985 : Math.min(0.9, least + (1 - least) * Math.max(0.02, v.bulge)); };
+
+/**
+ * Onde moram as estrelas do bojo, ou de uma elíptica inteira: soma de gaussianas [parcela, tamanho], achatadas por q. São os tamanhos do shader
+ * seguidos de uma escada de gaussianas cada vez menores. Cada degrau tem `STEP` do tamanho e `LESS` das estrelas do anterior, o que dá uma
+ * densidade que sobe sem parar até o buraco negro, com expoente perto de -1,7, como a medida no centro da Via Láctea.
+ * @param inner tamanho do menor degrau, em raios da galáxia
+ */
+const STEP = 0.36, LESS = 0.27;
+export function spheroid(v, inner = 2e-5) {
+  const s = v.bulgeSize, list = v.kind !== 1 && v.kind !== 5 ? [[0.6, s * 1.7], [0.27, s * 0.75], [0.1, s * 0.28]] : v.plummer ? [[0.5, 0.5], [0.4, 0.26], [0.1, 0.1]] : [[0.5, 0.48], [0.32, 0.22], [0.13, 0.09], [0.05, 0.03]];
+  for (let [a, r] = list.at(-1); (r *= STEP) > inner;) list.push([a *= LESS, r]);
+  const sum = list.reduce((t, c) => t + c[0], 0); return list.map(([a, r]) => [a / sum, r]);
+}
+
+/** Bojo em que as nebulosas são sorteadas: o gás não se amontoa junto do buraco negro. Não mude: moveria as nebulosas de lugar. */
+export function cloudBulge(v) {
   let list;
   if (v.kind !== 1 && v.kind !== 5) { const s = v.bulgeSize; list = [[0.057, s * 0.28], [0.485, s * 0.75], [1.67, s * 1.7]]; }
   else if (v.plummer) list = [[0.62 * 0.26 ** 3, 0.26], [0.2 * 0.5 ** 3, 0.5]];

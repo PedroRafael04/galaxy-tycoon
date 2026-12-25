@@ -19,10 +19,10 @@ export const speedText = (v) => {
   return bigOf(v * SEC_PER_YEAR * C_KMS, 'km/s');
 };
 
-const nameOf = (o) => (o.point ? o.name : o.body ? o.name : o.neb ? describeNebula(o).name : o.star ? describeStar(o).name : describe(o).name), radiusOf = (o) => (o.point ? 0 : o.body ? o.R : o.neb ? o.R * 0.8 : o.star ? o.s.R * RSUN_LY : o.R);
+const nameOf = (o) => (o.point || o.core ? o.name : o.body ? o.name : o.neb ? describeNebula(o).name : o.star ? describeStar(o).name : describe(o).name), radiusOf = (o) => (o.point ? 0 : o.body || o.core ? o.R : o.neb ? o.R * 0.8 : o.star ? o.s.R * RSUN_LY : o.R);
 
-/** Quanto falta para chegar: até a superfície dos corpos e estrelas, até o centro de galáxias e nebulosas. */
-export const gapTo = (o, d) => { const ly = o.body || o.star ? Math.max(0, d - radiusOf(o)) : d, m = ly * 9.4607e15; return m < 1000 ? `${num(m, 0)} metros` : dist(ly); };
+/** Quanto falta para chegar: até a superfície dos corpos e estrelas e o horizonte dos buracos negros, até o centro de galáxias e nebulosas. */
+export const gapTo = (o, d) => { const ly = o.body || o.star || o.core ? Math.max(0, d - radiusOf(o)) : d, m = ly * 9.4607e15; return m < 1000 ? `${num(m, 0)} metros` : dist(ly); };
 
 /** Borda direita da área livre: a ficha aberta ocupa o resto. */
 const edge = (w) => w - (w >= 760 && document.body.classList.contains('has-dossier') ? 402 * Hud.zoom : 0) - 12;
@@ -52,7 +52,7 @@ export class Hud {
     const r = Math.min(260, Math.max(9, radiusOf(g) / d * h / (2 * t) * 1.1));
     if (m.cls !== cls) m.el.className = m.cls = cls;
     m.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; m.el.style.setProperty('--r', r.toFixed(1) + 'px');
-    const bare = g.s?.kind === 'bh' && d < radiusOf(g) * 600 || r > (g.star ? 26 : g.body ? 60 : Math.min(w, h) * 0.3); if (m.bare !== bare) m.el.dataset.bare = m.bare = bare; // de perto a estrela dispensa o círculo
+    const bare = (g.core || g.s?.kind === 'bh') && d < radiusOf(g) * 600 || r > (g.star ? 26 : g.body ? 60 : Math.min(w, h) * 0.3); if (m.bare !== bare) m.el.dataset.bare = m.bare = bare; // de perto a estrela dispensa o círculo
     if (cls.includes('sel')) { // distância ao lado do objeto, sempre dentro da área livre da tela
       const em = m.el.children[1], text = gapTo(g, d), right = edge(w); if (m.text !== text) { em.textContent = m.text = text; m.wide = em.offsetWidth; }
       em.style.left = `${Math.min(r * (bare ? 0.66 : 0.72) + 8, right - m.wide - x).toFixed(1)}px`; em.style.top = `${Math.max(84 - y, Math.min(h - 170 - y, bare ? r * -0.66 - 16 : r * -0.72)).toFixed(1)}px`;
@@ -101,13 +101,14 @@ export class Hud {
     if (gap > 0.09 && gap < 12 && Math.min(p.a.s.m, p.b.s.m) / (p.a.s.m + p.b.s.m) > 0.02) this.mark(c, 'world bary', ship, cam, w, h, seen);
   }
 
-  frame({ ship, cam, planets, near, inside: host, halo, star, cloud, shown, selected, hovered, ownedList, w, h, now, dt }) {
+  frame({ ship, cam, planets, near, inside: host, halo, star, cloud, core, shown, selected, hovered, ownedList, w, h, now, dt }) {
     this.selected = selected; this.needle(selected, ship, cam, w, h);
     const seen = new Set();
     for (const g of ownedList) this.mark(g, g === selected ? 'own sel' : 'own', ship, cam, w, h, seen);
     if (hovered && !seen.has(hovered.id)) this.mark(hovered, hovered === selected ? 'sel' : 'hov', ship, cam, w, h, seen);
     if (selected && !seen.has(selected.id)) this.mark(selected, 'sel', ship, cam, w, h, seen);
     if (star?.s.s.kind === 'bh' && !seen.has(star.s.id)) this.mark(star.s, 'hov', ship, cam, w, h, seen); // sem marca, um buraco negro passaria despercebido
+    if (core && !seen.has(core.id)) this.mark(core, 'hov', ship, cam, w, h, seen);
     this.worlds(planets, ship, cam, w, h, seen);
     for (const [id, m] of this.marks) if (!seen.has(id)) { m.el.remove(); this.marks.delete(id); }
 

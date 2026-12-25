@@ -7,8 +7,9 @@ import { pointVert, pointFrag, RSUN_LY } from './glsl-stars.js';
 import { pairOf } from '../stellar/binary.js';
 import { starColor, visible } from '../stellar/evolution.js';
 import { ranked } from '../core/rank.js';
+import { crowd } from '../stellar/density.js';
 
-const CAP = 150000, REF_RANK = 2600;  // pontos na tela; a referência de brilho é a estrela nº REF_RANK
+const CAP = 150000, REF_RANK = 2600;  // pontos na tela; a referência de brilho é a estrela nº REF_RANK, mais adiante onde o céu é cheio
 export const BUDGET = 68000;          // estrelas examinadas; cerca de metade passa no corte de brilho
 const DARK = 1.6e-6;                 // fora do disco o olho não se adapta além disso (perto da magnitude 11,7): o halo é ralo e escuro
 const step = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -47,7 +48,7 @@ export class StarField {
       // Acima do disco o céu é só do halo, e o olho se adapta à pouca luz dele. No plano, onde se veem as constelações, nada muda
       const c = this.census, adapt = c.halo ? step(0.012, 0.13, Math.abs(turn(c.inv, eye)[2] / host.R)) * step(0, 0.4, fade) : 0;
       if (!this.next) {
-        this.next = Object.assign(c.look(eye, this.budget, 4, outside, adapt > 0.01 ? c.trees : c.all), { key, outside, gain: 1, veil: null });
+        this.next = Object.assign(c.look(eye, this.budget * (this.crowd = outside ? 1 : crowd(Math.hypot(...eye) / host.R)), 4, outside, adapt > 0.01 ? c.trees : c.all), { key, outside, gain: 1, veil: null });
         if (adapt > 0.01) { const h = c.look(eye, 1500 + 7500 * adapt, 2, false, [c.halo]), s = this.next; s.veil = h; s.done &&= h.done; s.gain = h.faint && s.faint ? Math.max(1, s.faint / h.faint) ** adapt : 1; } // cota própria: o disco não perde nenhuma
       } // escolher e preencher em quadros separados evita engasgos
       if (!this.next.pits && c.holes) { const h = outside ? null : c.look(eye, 1400, 2, false, [c.holes], true); this.next.pits = h?.nodes ?? []; if (h) this.next.done &&= h.done; }
@@ -86,9 +87,10 @@ export class StarField {
     const lit = n; for (const node of s.pits ?? []) { const { pos: p, look } = node.stars; for (let i = 0; i < node.k; i++) { const d2 = (p[i * 3] - eye[0]) ** 2 + (p[i * 3 + 1] - eye[1]) ** 2 + (p[i * 3 + 2] - eye[2]) ** 2, L = look[i * 5 + 3]; if (!L || !floor || L / Math.max(d2, 1e-24) > floor * 0.6) put(p[i * 3], p[i * 3 + 1], p[i * 3 + 2], look, i * 5, node, i); else if (d2 < 9) put(p[i * 3], p[i * 3 + 1], p[i * 3 + 2], look, i * 5, node, i); } }
     // Companheiras das estrelas em volta: de longe, o par é um ponto só
     for (const e of near.slice(0, 6)) { if (!e.owner || e.d > 0.3) continue; const st = this.star(e.owner, e.slot), pair = pairOf(st); if (!pair || pair.a !== st) continue; if (st.s.kind === 'bh') dat[e.n * 2] = 0; const b = pair.b; if (pair.real && !b.id.endsWith(':b')) continue; put(...b.rel, [...starColor(b.s.T, b.s.kind), b.s.kind === 'bh' ? 0 : visible(b.s.L, b.s.T), b.s.R], 0, b, 0); }
+    // Só o que brilha regula a exposição. Com os buracos negros na conta, um céu de poucas estrelas viraria um punhado de bolhas brancas
+    const rank = REF_RANK * (s.outside ? 1 : this.crowd ** 3); this.ref = Math.max(s.outside ? DARK : 1e-30, ranked(flux, lit, lit > rank * 1.5 ? rank : Math.ceil(lit * 0.7), this.bins ??= new Uint32Array(32768)));
     this.group(front); this.ahead = front.length; this.shown = lit - (bh.none || s.outside ? 0 : 1); this.count = n; this.eye = [...eye]; this.near = near; this.geo.setDrawRange(front.length, n - front.length); this.frontGeo.setDrawRange(0, front.length);
     for (const a of Object.values(this.geo.attributes)) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; }
-    this.ref = Math.max(s.outside ? DARK : 1e-30, ranked(flux, n, n > REF_RANK * 1.5 ? REF_RANK : Math.ceil(n * 0.7), this.bins ??= new Uint32Array(32768)));
     this.scale = near.length > 4 ? near[4].d : 1;
   }
 

@@ -174,7 +174,7 @@ void main(){
     col*=1.+uShell*smoothstep(.12,.3,b)*sin(46.*pow(b,.6)+2.*c.x); }
   if(uJet>0.){                                    // jatos relativísticos e lóbulos de rádio
     float A=max(dot(d.xy,d.xy),.02),tc=-dot(o.xy,d.xy)/A;
-    if(tc>0.){ float h=o.z+tc*d.z,ah=abs(h),x=length(o.xy+tc*d.xy),xj=ah/uJet,w=max((.006+.03*ah)*uJetW,1.1*length(o)/uPx);
+    if(tc>0.){ float h=o.z+tc*d.z,ah=abs(h),x=length(o.xy+tc*d.xy),xj=ah/uJet,w=max((.00001+.006*ah/(ah+.012)+.03*ah)*uJetW,1.1*length(o)/uPx);   // a base é estreita: larga, ela viraria uma parede de luz para a nave no centro
       float kn=.65+.35*sin(xj*40.-uTime*1.4)*sin(xj*14.+1.); if(uJetW>4.) kn=.8;
       float f=exp(-x*x/(w*w))*(1.-smoothstep(uJet*.8,uJet*1.05,ah))*kn*(.25+.75*exp(-xj*2.5))*uJetG*(h<0.?uJetOne:1.);
       col+=cJet*f*mix(.6,1.5,smoothstep(-.6,.6,-sign(h)*d.z))*mix(1.,T,h*o.z<0.?1.:0.);

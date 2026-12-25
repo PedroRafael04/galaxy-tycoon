@@ -115,7 +115,7 @@ export class Galaxies {
       const n = nucleus?.id === w.g.id ? nucleus.fade : 0;
       u.uCam.value.set(-w.rel[0] / w.g.R, -w.rel[1] / w.g.R, -w.rel[2] / w.g.R).applyMatrix3(e.inv);
       const seen = w.g.id === top0 ? 1 : others(inside, w.d, w.g.R, w.g === goal);
-      u.uFade.value = e.fade * (1 - n) * seen; u.uGain.value = light * describe(w.g).visual.glow * Math.min(1, 0.015 + (w.d / w.g.R / 0.55) ** 0.95); // o olho se adapta ao clarão do bojo
+      u.uFade.value = e.fade * (1 - n) * seen; u.uGain.value = light * describe(w.g).visual.glow * Math.min(1, 0.015 + Math.max(0.05, w.d / w.g.R / 0.55) ** 0.95); // o olho se adapta ao clarão do bojo, mas no centro sobra a luz das estrelas que não se distinguem
       u.uPx.value = px; u.uTime.value = time; u.uTint.value.set(...tintAt(w.d));
       const host = w.g.id === top0 ? inside : 0; u.uIn.value = host; u.uGain.value *= 1 - 0.72 * host; // de dentro o céu é escuro e as estrelas se destacam
       u.uSteps.value = Math.max(6, Math.round((host > 0.5 ? 40 : ang < 30 ? 8 : ang < 160 ? 16 : 30) * (this.steps ?? 1)));

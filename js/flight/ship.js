@@ -14,7 +14,7 @@ export const HORIZON_STOP = 2; // raios de Schwarzschild: o mais perto que a nav
 const STAR_STOP = 1.25;       // raios da estrela: a nave não encosta na superfície
 const stopOf = (st) => (st.s.kind === 'bh' ? HORIZON_STOP : STAR_STOP);
 /** Distância mínima segura do centro de uma galáxia ou de uma estrela. */
-const floorOf = (o) => (o.body ? o.R * bodyStop(o) : o.neb ? o.R * 0.05 : o.star ? starRadius(o) * stopOf(o) : describe(o).bh.rs * HORIZON_STOP);
+const floorOf = (o) => (o.core ? o.R * HORIZON_STOP : o.body ? o.R * bodyStop(o) : o.neb ? o.R * 0.05 : o.star ? starRadius(o) * stopOf(o) : describe(o).bh.rs * HORIZON_STOP);
 /** Raios de um corpo: planetas de gás e com ar têm uma margem maior, e os irregulares já são medidos pelo ponto mais alto. */
 const bodyStop = (b) => (b.gas ? 1.06 : b.round === false ? 1.12 : b.P > 0.01 ? 1.025 : 1.012);
 const TELE = 1.9; // objetos reais são vistos de mais longe e com zoom, sem a distorção de perspectiva de uma foto de perto
@@ -180,7 +180,8 @@ export class Ship {
   save(at = null) { return { anchor: this.anchor, at: at && this.anchor === at.pos ? at.id : undefined, off: this.off, quat: this.quat.toArray(), throttle: this.throttle }; }
   load(s, byId) {
     if (!s?.anchor || !s.off?.every(Number.isFinite)) return false;
-    this.anchor = (s.at && byId?.(s.at)?.pos) || s.anchor; this.off = [...s.off]; this.quat.fromArray(s.quat); this.setThrottle(s.throttle); this.halt(); this.motion.set(0, 0, 0);
+    const at = s.at && byId?.(s.at)?.pos; this.anchor = at && len(relative(at, s.anchor)) < 0.1 ? at : s.anchor; // longe dali, é outro corpo com o mesmo id: a nave fica onde parou
+    this.off = [...s.off]; this.quat.fromArray(s.quat); this.setThrottle(s.throttle); this.halt(); this.motion.set(0, 0, 0);
     return true;
   }
 }

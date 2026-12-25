@@ -74,14 +74,14 @@ export class Catalog {
   /** Tipo, tamanho e lugar da nebulosa i. Exige o mapa de densidade do censo pronto. */
   seed(i) {
     const { g, census } = this, type = this.typeAt(i), seed = hash(g.seed, 0x4eb1, i), r = makeRng(seed), young = !/pn/.test(type) && !(type === 'snr' && r() < 0.25) && !(type === 'sn' && r() < 0.35);
-    const tree = (k) => census.trees.find((t) => t.key === k), u = r(), old = u < describe(g).visual.bulge * 0.6 ? tree('bulge') ?? tree('old') : tree('old') ?? tree('bulge'), t = (young && tree('young')) || old || census.trees[0];
+    const tree = (k) => census.trees.find((t) => t.key === k), u = r(), core = census.clouds, old = tree('old')?.root, box = (young && tree('young')?.root) || (u < describe(g).visual.bulge * 0.6 ? core ?? old : old ?? core) || census.trees[0].root;
     const e = (a, b, p = 1) => a * (b / a) ** (r() ** p); let age, sn, R;
     if (type === 'hii') { R = e(9, 330, 2.4); age = e(2e5, 8e6); } else if (type === 'refl') { R = e(4, 95, 1.7); age = e(5e5, 2e7); } else if (type === 'dark') { R = e(0.8, 75, 1.4); age = e(1e6, 2e7); }
     else if (type === 'wind') { R = e(5, 75, 1.3); age = e(1e4, 1.5e5); } else if (type === 'pn') { age = e(300, 26000, 0.7); R = (0.05 + age * r.range(17, 32) * 3.336e-6) * 1.35; } // expansão a dezenas de km/s
     else if (type === 'snr') { age = e(150, 60000, 0.8); R = 1.15 * (age < 1200 ? 9 * (age / 1200) ** 0.85 : 9 * (age / 1200) ** 0.4 * r.range(0.9, 1.3)); sn = r() < 0.25 ? 'Ia' : r() < 0.7 ? 'II' : 'Ibc'; } // expansão livre e depois a fase de Sedov
     else { sn = r() < 0.3 ? 'Ia' : r() < 0.75 ? 'II-P' : r.pick(['Ib', 'Ic', 'IIn']); age = r.range(6, sn === 'II-P' ? 95 : 45) / 365.25; R = Math.max(0.0015, age * r.range(7000, 13000) * 3.336e-6) * 1.4; }
     R = Math.min(R, g.R * 0.09); let rel;
-    for (let k = 0; k < 40; k++) { rel = turn(g.quat, census.place(t.root, r)).map((x) => x * g.R); if (!this.home || Math.hypot(rel[0] - this.home[0], rel[1] - this.home[1], rel[2] - this.home[2]) > SUN_CLEAR + R) break; } // perto do Sol, só as reais
+    for (let k = 0; k < 40; k++) { rel = turn(g.quat, census.place(box, r)).map((x) => x * g.R); if (!this.home || Math.hypot(rel[0] - this.home[0], rel[1] - this.home[1], rel[2] - this.home[2]) > SUN_CLEAR + R) break; } // perto do Sol, só as reais
     return { i, type, seed, age, sn, R, rel, lum: type === 'sn' ? 10 ** r.range(8.9, 9.8) : 0 };
   }
 

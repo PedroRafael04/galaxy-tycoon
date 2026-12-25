@@ -73,7 +73,7 @@ export const makeMilkyWay = () => home ??= build(0, 0x4d57, MW.pos, '0.0.0.0.0',
   logM: Math.log10(5.4e10), family: 'SB', R: 52000, quat: MW.quat, est: new Set(['spin']), con: 'Sagitário (centro)',
   colors: { core: [1, 0.83, 0.58], disk: [0.86, 0.76, 0.62], arm: [0.5, 0.68, 1], hii: [1, 0.36, 0.5] },
   rec: { name: 'Via Láctea', alias: 'Milky Way, Sagittarius A*, Sgr A*', hubble: 'SBbc', ms: 5.4e10, gas: 1.1e10, total: 1.2e12, sfr: 1.9, age: 13.6, vrot: 229, mv: -20.9, bh: 4.3e6, edd: 1e-8, spin: 0.9, jets: false, stars: 2e11,
-    v: { arms: 4, pitch: 0.21 * 180 / Math.PI, bar: 0.3, wind: 1, floc: 0.45, dust: 0.9, bulge: 0.16 }, bhNote: 'Sagittarius A*, fotografado pelo Event Horizon Telescope em 2022.', source: 'Revisão de Bland-Hawthorn e Gerhard (2016) e GRAVITY',
+    v: { arms: 4, pitch: 0.21 * 180 / Math.PI, bar: 0.3, wind: 1, floc: 0.45, dust: 0.9, bulge: 0.16 }, bhName: 'Sagittarius A*', bhNote: 'Fotografado pelo Event Horizon Telescope em 2022.', source: 'Revisão de Bland-Hawthorn e Gerhard (2016) e GRAVITY',
     note: 'A nossa galáxia. O Sol fica a 26,7 mil anos-luz do centro, em um pequeno ramo entre dois braços.' },
 });
 
@@ -142,7 +142,7 @@ export function describe(g) {
   const jetGuess = jets ? rng.range(0.7, 2.4) : 0, v = r.v ?? {};
   const rs = none ? g.R * 1e-7 : RS_LY_PER_MSUN * bhMass; // sem buraco negro: só uma distância mínima segura do centro
   const bh = {
-    none, note: r.bhNote, mass: bhMass, spin, edd, lum: bhLum, status, active, jets, rs, iscoRs: isco(spin),
+    none, name: r.bhName, note: r.bhNote, mass: bhMass, spin, edd, lum: bhLum, status, active, jets, rs, iscoRs: isco(spin),
     jetLen: jets ? Math.max(v.jet?.len ?? 0, (v.lobe?.dist ?? 0)) || jetGuess : 0, // em raios da galáxia
     jetSpeed: jets ? 1 - 10 ** -rng.range(1.2, 3) : 0,
     diskTemp: 6.3e5 * (Math.max(edd, 1e-8) ** 0.25) * (bhMass / 1e8) ** -0.25, // K, pico

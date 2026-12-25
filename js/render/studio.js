@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { makeRng, hash } from '../core/rng.js';
 import { describe } from '../universe/galaxy.js';
 import { Body, starFrame, starRadius, starThumb } from './star-body.js';
+import { Nucleus } from './nucleus.js';
 import { diskFrame, dressHole, LENS } from './hole.js';
 
 const PHOTO = 200; // a partir desta largura é foto de ficha, e não miniatura de lista
@@ -84,6 +85,13 @@ export class Studio {
     const m = this.dark ??= new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.clone(LENS.uniforms), vertexShader: LENS.vertexShader, fragmentShader: LENS.fragmentShader, depthTest: false, depthWrite: false }), scene = this.pit ??= new THREE.Scene().add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m), { frustumCulled: false })), cam = this.lens ??= new THREE.PerspectiveCamera(60, 1, 0.1, 10); cam.aspect = canvas.width / canvas.height;
     const q = quatOf(diskFrame(st)), axis = V3([0, 0, 1]).applyQuaternion(q), dir = V3([Math.cos(0.17), 0, Math.sin(0.17)]).applyQuaternion(q), D = starRadius(st) * (st.s.acc ? 30 : 13); aim(cam, dir, axis);
     dressHole(m.uniforms, st, dir.toArray().map((x) => -x * D), cam, canvas.height / 2 / Math.tan(Math.PI / 6), 40); m.uniforms.uScene.value = 0; this.shoot(scene, cam, canvas, (x) => (1 - Math.exp(-x * 1.4)) ** 0.6);
+  }
+
+  /** Buraco negro do centro de uma galáxia, como na chegada da nave. */
+  core(g, canvas) {
+    const n = this.heart ??= new Nucleus(new THREE.Scene()), q = quatOf(g.quat), axis = V3([0, 0, 1]).applyQuaternion(q), dir = V3([Math.cos(0.19), 0, Math.sin(0.19)]).applyQuaternion(q), D = describe(g).bh.rs * 30;
+    const cam = this.wide ??= new THREE.PerspectiveCamera(60, 1, 0.1, 10); cam.aspect = canvas.width / canvas.height; aim(cam, dir, axis); n.dress(g, dir.toArray().map((x) => -x * D), cam, { px: canvas.height / 2 / Math.tan(Math.PI / 6), time: 40 });
+    n.mat.uniforms.uFade.value = 1; n.mesh.visible = true; this.shoot(n.mesh.parent, cam, canvas, (x) => (1 - Math.exp(-x * 1.4)) ** 0.6);
   }
 
   // ---- Galáxias ----

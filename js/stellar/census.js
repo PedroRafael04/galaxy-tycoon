@@ -9,7 +9,7 @@ import { offset, relative, EARTH } from '../universe/position.js';
 import { turn } from '../universe/sky.js';
 import { evolve, lifeTotal, population, visible, starColor, YOUNG_AGE, metalDrift, within } from './evolution.js';
 import { holeBirth, holeState, pairOf } from './binary.js';
-import { DEPTH, HALO, HALO_SIZE, lift, paintDisc, round, spheroid } from './density.js';
+import { DEPTH, HALO, HALO_SIZE, cloudBulge, coreShare, lift, paintDisc, round, spheroid } from './density.js';
 import { SLOTS, nursery } from './nursery.js';
 import { catalogOf as nebulaeOf, lookOf } from '../nebula/catalog.js';
 import { realStars } from './famous.js';
@@ -57,9 +57,9 @@ const slab = (a, b, h) => { if (b <= 0) [a, b] = [-b, -a]; return Math.exp(-a / 
 class Node {
   constructor(tree, seed, n, base, qlo, depth, x, y, z) {
     this.tree = tree; this.seed = seed; this.n = n; this.base = base; this.qlo = qlo; this.depth = depth; this.x = x; this.y = y; this.z = z; // canto, em células de 2^-depth
-    this.kids = null; this.stars = null; this.seen = 0;
+    this.kids = null; this.stars = null; this.seen = 0; this.slip = null;
     this.k = n <= LEAF ? n : SHOW; this.qhi = n <= LEAF ? 1 : qlo + (1 - qlo) * SHOW / n;
-    this.peak = tree.pop.brightest(qlo);
+    this.peak = tree.pop.brightest(qlo + (1 - qlo) / n * makeRng(seed)()); // o primeiro sorteio de `fill`: a mais brilhante da caixa, sem precisar abri-la
     const s = 2 / (1 << depth); this.half = s / 2;
     this.cx = -1 + (x + 0.5) * s; this.cy = -1 + (y + 0.5) * s; this.cz = -1 + (z + 0.5) * s;
     this.hx = this.hy = this.hz = this.half;
@@ -87,15 +87,16 @@ export class Census {
     this.last = this.total - (this.real.length - this.fixed);
     this.home = g.id === '0.0.0.0.0' ? relative(EARTH, g.pos) : null;
     const disc = v.kind !== 1, rng = makeRng(hash(g.seed, 0xce05)), left = this.total - this.fixed;
-    const bulge = !disc ? 1 : v.kind === 5 ? 0.985 : Math.min(0.9, Math.max(0.02, v.bulge));
+    const bulge = coreShare(v), balls = spheroid(v, Math.max(2e-5, d.bh.none ? 0 : d.bh.rs / g.R * 2000)), wide = (list) => list.some((b) => b[1] > 0.3); // bojos pequenos nem chegam perto da borda da caixa
     const young = Math.min(disc ? 0.6 : 0.01, d.sfr * YOUNG_AGE * 1e9 / 0.4 / Math.max(1, d.starCount));
     const nY = disc ? binomial(left, young, rng) : 0, nD = disc ? binomial(left - nY, 1 - bulge, rng) : 0, feh = Math.log10(Math.max(0.003, d.z));
     this.feh = feh; this.trees = []; let base = this.fixed;
     const add = (key, n, disc, isYoung, h) => { if (n > 0) this.trees.push({ census: this, key, n, base, disc, young: isYoung, h, feh, size: 1, q: v.bulgeQ, round: false, pop: population(isYoung, d.age, feh), seed: hash(g.seed, 0x7ee, base % 1e9, this.trees.length), root: null }); base += n; };
     add('young', nY, true, true, v.height * 0.8); add('old', nD, true, false, v.height * 1.5); add('bulge', left - nY - nD, false, false, 0);
     this.codes = new Codes(g.seed, this.fixed + 1, left);
-    this.balls = spheroid(v); if (disc && !v.plummer) this.balls.push([0.012, 0.5]);
-    for (const t of this.trees) if (!t.disc) { t.balls = this.balls; t.round = this.balls.some((b) => b[1] > 0.3); } // bojos pequenos nem chegam perto da borda da caixa
+    const gas = cloudBulge(v); if (disc && !v.plummer) for (const list of [balls, gas]) list.push([0.012, 0.5]); // e um véu ralo em volta
+    for (const t of this.trees) if (!t.disc) { t.balls = balls; t.round = wide(balls); }
+    const b = this.trees.find((t) => t.key === 'bulge'); this.clouds = b ? { half: 1, depth: 0, x: 0, y: 0, z: 0, tree: { ...b, balls: gas, round: wide(gas) } } : null; // a caixa em que `Catalog` sorteia nebulosas
     // Depois do último número vêm o halo e os aglomerados das nebulosas: assim, nenhuma estrela que já existia muda de número, nome ou lugar
     const H = this.haloTotal = haloCount(g), old = Math.min(-0.9, feh - 0.9); this.haloFrom = this.total; this.nestFrom = this.total + H; this.nests = new Map(); this.reach = reachOf(g);
     this.halo = H ? { census: this, key: 'halo', extra: true, n: H, base: this.haloFrom, disc: false, young: false, h: 0, feh: old, size: HALO_SIZE, q: 0.82, round: true, balls: HALO, pop: population('halo', Math.max(3, Math.min(13, d.age)), old), seed: hash(g.seed, 0x4a10), root: null } : null;
@@ -113,9 +114,16 @@ export class Census {
     return true;
   }
 
+  /** Pesos das oito metades de uma caixa do esferoide: cada eixo é integrado uma vez só. */
+  shares(tree, k, x, y, z) {
+    const s = 2 / (1 << k), q = tree.q, w = new Array(8).fill(0), two = (i, r, f) => { const a = -1 + i * s; return [bell(a / f, (a + s) / f, r), bell((a + s) / f, (a + 2 * s) / f, r)]; };
+    for (const [a, r] of tree.balls) { const X = two(x, r, 1), Y = two(y, r, 1), Z = two(z, r, q); for (let i = 0; i < 8; i++) w[i] += a * X[i & 1] * Y[i >> 1 & 1] * Z[i >> 2]; }
+    return w;
+  }
+
+  /** Peso de uma caixa do disco. */
   weight(tree, k, x, y, z) {
     const s = 2 / (1 << k), X = -1 + x * s, Y = -1 + y * s, Z = -1 + z * s;
-    if (!tree.disc) { let w = 0; const q = tree.q; for (const [a, r] of tree.balls) w += a * bell(X, X + s, r) * bell(Y, Y + s, r) * bell(Z / q, (Z + s) / q, r); return w; }
     const cx = X + s / 2, cy = Y + s / 2, m = tree.young ? this.maps.young : this.maps.old; let w;
     if (k <= DEPTH) w = m[k][y * (1 << k) + x];
     else { // mais fino que o mapa: interpolação bilinear
@@ -130,7 +138,8 @@ export class Census {
     const kids = []; let left = node.n - node.k;
     if (left > 0) {
       const rng = makeRng(hash(node.seed, 0x5b17)), k = node.depth + 1, w = []; let sum = 0;
-      for (let i = 0; i < 8; i++) sum += w[i] = this.weight(node.tree, k, node.x * 2 + (i & 1), node.y * 2 + (i >> 1 & 1), node.z * 2 + (i >> 2));
+      if (node.tree.disc) for (let i = 0; i < 8; i++) sum += w[i] = this.weight(node.tree, k, node.x * 2 + (i & 1), node.y * 2 + (i >> 1 & 1), node.z * 2 + (i >> 2));
+      else for (const x of this.shares(node.tree, k, node.x * 2, node.y * 2, node.z * 2)) sum += w[w.length] = x;
       if (!(sum > 0)) { w.fill(1); sum = 8; }
       let last = 7; while (last > 0 && !w[last]) last--;
       let base = node.base + node.k;
@@ -230,6 +239,12 @@ export class Census {
     return s && (!sigla || catalogOf(s.s) === sigla.toUpperCase()) ? s : null;
   }
 
+  /** Quanto uma estrela desta caixa pode estar fora dela: perto do Sol, as sorteadas são empurradas para dar lugar às reais. No resto da galáxia, nada. */
+  slip(n) {
+    if (!this.home) return 0; const s = this.sun ??= turn(this.inv, this.home).map((x) => x / this.R);
+    return n.slip ??= Math.hypot(Math.max(0, Math.abs(s[0] - n.cx) - n.hx), Math.max(0, Math.abs(s[1] - n.cy) - n.hy), Math.max(0, Math.abs(s[2] - n.cz) - n.hz - n.slack)) * this.R < 400 ? CLEAR : 0;
+  }
+
   /**
    * Escolhe o que desenhar: abre primeiro as caixas que podem conter as estrelas mais brilhantes vistas daqui.
    * @param eye posição da nave em relação ao centro, eixos do universo (anos-luz)
@@ -239,10 +254,10 @@ export class Census {
    * @returns {{nodes: Node[], faint: number, done: boolean, all: boolean}} faint: menor fluxo garantido (luminosidade/ano-luz²)
    */
   look(eye, maxStars, ms, outside = false, trees = this.all, close = false) {
-    const t0 = performance.now(), R = this.R, e = turn(this.inv, eye).map((x) => x / R), heap = [], out = [], home = this.home ? CLEAR : 0; let stars = 0, faint = 0, done = true; this.tick++;
+    const t0 = performance.now(), R = this.R, e = turn(this.inv, eye).map((x) => x / R), heap = [], out = []; let stars = 0, faint = 0, done = true; this.tick++;
     const rate = (n) => { const h = n.half * n.tree.size, gap = Math.hypot(Math.max(0, Math.abs(e[0] - n.cx) - n.hx), Math.max(0, Math.abs(e[1] - n.cy) - n.hy), Math.max(0, Math.abs(e[2] - n.cz) - n.hz - n.slack)), d = Math.max(h * 0.12, gap) * R;
       if (close) return n.flux = 1 / Math.max(gap, h * 1e-6) ** 2;
-      n.flux = n.peak / Math.max(d - home, d * 0.3, 1e-4) ** 2;
+      n.flux = n.peak / Math.max(d - this.slip(n), d * 0.3, 1e-4) ** 2;
       return gap < h * 0.3 ? n.flux + 1e12 : n.flux; }; // as caixas em volta da nave abrem sempre, até a última: sem isso, uma anã vermelha sumiria com o sistema dela
     const push = (n) => { if (outside && (n.tree.disc || n.far < EDGE)) return; n.rate = rate(n); let i = heap.length; heap.push(n); while (i) { const p = (i - 1) >> 1; if (heap[p].rate >= n.rate) break; heap[i] = heap[p]; i = p; } heap[i] = n; };
     const pop = () => { const top = heap[0], n = heap.pop(), L = heap.length; if (L) { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= L) break; if (c + 1 < L && heap[c + 1].rate > heap[c].rate) c++; if (heap[c].rate <= n.rate) break; heap[i] = heap[c]; i = c; } heap[i] = n; } return top; };

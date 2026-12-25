@@ -19,7 +19,7 @@ export class Nucleus {
         cCore: val(new THREE.Vector3()), cDisk: val(new THREE.Vector3()), cArm: val(new THREE.Vector3()), cJet: val(new THREE.Vector3(...JET_COLOR)) },
     });
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat);
-    this.mesh.frustumCulled = false; this.mesh.renderOrder = 1000; this.mesh.visible = false;
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 1000; this.mesh.visible = false; this.shown = 0;
     scene.add(this.mesh);
   }
 
@@ -28,9 +28,15 @@ export class Nucleus {
 
   update(near, camera, { px, time }) {
     const fade = near && !describe(near.g).bh.none ? Nucleus.fadeAt(near.d, describe(near.g).bh.rs) : 0;
-    this.mesh.visible = fade > 0.001;
+    this.shown = fade; this.mesh.visible = fade > 0.001;
     if (!this.mesh.visible) return null;
-    const { g, rel } = near, u = this.mat.uniforms, bh = describe(g).bh;
+    this.dress(near.g, near.rel, camera, { px, time }); this.mat.uniforms.uFade.value = fade;
+    return { id: near.g.id, fade };
+  }
+
+  /** Prepara o desenho de um buraco negro central. rel: vetor câmera->centro, em anos-luz. */
+  dress(g, rel, camera, { px, time }) {
+    const u = this.mat.uniforms, bh = describe(g).bh;
     if (this.id !== g.id) {
       this.id = g.id;
       this.rot = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion(...g.quat)));
@@ -45,7 +51,6 @@ export class Nucleus {
     u.uCam.value.set(-rel[0] / bh.rs, -rel[1] / bh.rs, -rel[2] / bh.rs).applyMatrix3(this.inv);
     u.uInv.value.copy(this.inv).multiply(new THREE.Matrix3().setFromMatrix4(camera.matrixWorld));
     const t = Math.tan(camera.fov * Math.PI / 360);
-    u.uTan.value.set(t * camera.aspect, t); u.uFade.value = fade; u.uPx.value = px; u.uTime.value = time % 5714.2857;
-    return { id: g.id, fade };
+    u.uTan.value.set(t * camera.aspect, t); u.uPx.value = px; u.uTime.value = time % 5714.2857;
   }
 }

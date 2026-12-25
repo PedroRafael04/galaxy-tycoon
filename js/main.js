@@ -7,6 +7,7 @@ import { Game } from './game/state.js';
 import { Settings } from './game/settings.js';
 import { galaxyById } from './universe/cells.js';
 import { describe } from './universe/galaxy.js';
+import { coreById, coreOf, isCore } from './universe/core.js';
 import { censusOf, starById } from './stellar/census.js';
 import { describeStar } from './stellar/star.js';
 import { len } from './universe/position.js';
@@ -27,7 +28,7 @@ import { START_BALANCE } from './config.js';
 import { money, num } from './core/format.js';
 
 const $ = (s) => document.querySelector(s);
-const narrow = () => innerWidth < 760;
+const narrow = () => innerWidth < 760, CORE_NEAR = 0.06; // raios da galáxia: a esta distância, o buraco negro central ganha marca e nome
 let zoom = 1; // tamanho da interface
 const tight = () => innerWidth / zoom < 960; // sem espaço útil entre dois painéis abertos: um substitui o outro
 
@@ -37,7 +38,7 @@ function start() {
   const engine = new Engine(canvas), settings = new Settings(engine.gpu.kind);
   let selected = null, hovered = null, playing = false, held = false, orbitMode = false, near = null, owned = [], title = 0, inside = null;
   nameWith((s) => describeStar(s).name); const star$ = (id) => starById(id, galaxyById);
-  const byId = (id) => (id.includes('/') ? bodyById(id, star$) : id.includes('~') ? nebulaById(id, galaxyById) : id.includes('*') ? starById(id, galaxyById) : galaxyById(id));
+  const byId = (id) => (isCore(id) ? coreById(id, galaxyById) : id.includes('/') ? bodyById(id, star$) : id.includes('~') ? nebulaById(id, galaxyById) : id.includes('*') ? starById(id, galaxyById) : galaxyById(id));
 
   const refreshOwned = () => { owned = game.owned.map((o) => galaxyById(o.id)).filter(Boolean); };
   game.on(refreshOwned); refreshOwned();
@@ -45,7 +46,7 @@ function start() {
   // ---- Ações compartilhadas pela interface ----
   const act = {
     select(g) { selected = g; dossier.show(g); if (g && tight()) drawer.mode && drawer.open(drawer.mode); document.body.classList.toggle('has-dossier', !!g); },
-    visit(g) { act.select(g); if (g.body) ship.travelBody(g); else if (g.neb) ship.travelNebula(g); else if (g.star) ship.travelStar(g); else ship.travel(g); closeSmall(); },
+    visit(g) { if (g.core) return act.dive(g.g); act.select(g); if (g.body) ship.travelBody(g); else if (g.neb) ship.travelNebula(g); else if (g.star) ship.travelStar(g); else ship.travel(g); closeSmall(); },
     enter(g) { act.select(null); ship.travel(g, 'inside'); closeSmall(); },
     host(s) { act.select(s.body ? s.parent ?? s.star : s.g); },
     system(s) { const star = s.star === true ? s : s.star, sys = star && systemOf(star); if (!sys?.alive) return; dossier.starTab = 'system'; act.select(star); ship.travelSystem(sys); closeSmall(); },
@@ -57,11 +58,11 @@ function start() {
     /** Vizinhança da nave nesta galáxia. kind: 'hole' buracos negros, 'pair' estrelas duplas, 'duo' planetas de duas estrelas. */
     nearStars(g, kind) { const c = censusOf(g), eye = g === inside ? ship.vectorTo(g).map((x) => -x) : c.home ?? [g.R * 0.4, 0, 0]; if (kind === 'hole') return c.nearest(eye, 80, true); const all = c.nearest(eye, 700).filter((s) => pairOf(s)); return (kind === 'duo' ? all.filter((s) => systemOf(s).bodies.some((b) => b.h?.key === 'AB')) : all).slice(0, 80); },
     nebulaByCode: (g, code) => catalogOf(g).search(code),
-    dive(g) { act.select(g); if (describe(g).bh.none) return; ship.travel(g, 'hole'); closeSmall(); },
+    dive(g) { act.select(coreOf(g) ?? g); if (describe(g).bh.none) return; ship.travel(g, 'hole'); closeSmall(); },
     close() { act.select(null); },
     contract(g) { contract.open(g); },
     /** Pinta o retrato de um objeto. Falso: ainda falta algo, chame de novo no próximo quadro. */
-    thumb(g, c) { const { studio, planets, nebulae, galaxies } = engine; return !g || studio.portrait(g.id, c, (x) => (g.body ? planets.thumbnail(g, x, studio) : g.neb ? nebulae.thumbnail(g, x, studio) : g.star ? studio.star(g, x) : studio.galaxy(g, x, galaxies))); },
+    thumb(g, c) { const { studio, planets, nebulae, galaxies } = engine; return !g || studio.portrait(g.id, c, (x) => (g.core ? studio.core(g.g, x) : g.body ? planets.thumbnail(g, x, studio) : g.neb ? nebulae.thumbnail(g, x, studio) : g.star ? studio.star(g, x) : studio.galaxy(g, x, galaxies))); },
     recall: (c) => engine.studio.recall(c.dataset.thumb, c),
     distance: (g) => len(ship.vectorTo(g)),
     throttle: (x) => ship.setThrottle(x),
@@ -81,9 +82,12 @@ function start() {
   function pick(x, y, reach) {
     const cam = engine.camera, inv = cam.quaternion.clone().invert(), t = Math.tan(cam.fov * Math.PI / 360), H = engine.h / 2 / t;
     const at = (rx, ry, rz) => { v.set(rx, ry, rz).applyQuaternion(inv); return v.z >= 0 ? null : [v.x / -v.z * H + engine.w / 2, engine.h / 2 - v.y / -v.z * H]; };
-    if (inside) { // dentro de uma galáxia escolhem-se estrelas; dentro de um sistema, os corpos vêm antes
+    if (inside) { // dentro de uma galáxia escolhem-se estrelas e o buraco negro central; dentro de um sistema, os corpos vêm antes
       const b = engine.planets.pick(at, x, y, reach, H); if (b) return b;
       const n = engine.star; if (n) { const q = at(...n.rel); if (q && Math.hypot(q[0] - x, q[1] - y) < Math.min(n.R / n.d * H, 1e4)) return n.s; }
+      const core = coreOf(inside), r = core && ship.vectorTo(core), d = r && len(r), c = core && at(...r); // o buraco negro central vale mais que as estrelas em volta: de perto, pela sombra inteira
+      if (c && Math.hypot(c[0] - x, c[1] - y) < Math.max(d < inside.R * CORE_NEAR ? reach : reach / 2, Math.min(core.R * 2.6 / d * H, 1e4))) return core;
+      if (engine.nucleus.shown > 0.5) return null; // junto dele, o céu curvado encobre as estrelas do censo
       const s = engine.stars.pick(at, x, y, reach); let near = Infinity; if (s) { const q = at(...ship.vectorTo(s)); if (q) near = Math.hypot(q[0] - x, q[1] - y); }
       return engine.nebulae.pick(at, x, y, reach, H, near) ?? s;
     }
@@ -218,7 +222,7 @@ function start() {
   }
 
   // ---- Entrada na galáxia ----
-  $('#where').onclick = () => { const s = engine.star, c = engine.nebulae.closest, w = engine.planets.closest, sys = engine.planets.system; if (sys && engine.host.d < sys.radius && !(s && s.d < s.R * 40)) return act.select(w && w.d < w.b.R * 2500 ? w.b : sys.star); if (inside && c && !(s && s.d < s.R * 2000) && act.distance(c) < c.R) return act.select(c); act.select(s && s.d < s.R * 2000 ? s.s : near && near.d < near.g.R * 1.3 ? near.g : null); };
+  $('#where').onclick = () => { const s = engine.star, c = engine.nebulae.closest, w = engine.planets.closest, sys = engine.planets.system, core = inside && near && coreOf(inside); if (core && near.d < core.R * 3000) return act.select(core); if (sys && engine.host.d < sys.radius && !(s && s.d < s.R * 40)) return act.select(w && w.d < w.b.R * 2500 ? w.b : sys.star); if (inside && c && !(s && s.d < s.R * 2000) && act.distance(c) < c.R) return act.select(c); act.select(s && s.d < s.R * 2000 ? s.s : near && near.d < near.g.R * 1.3 ? near.g : null); };
   function crossing(now) { // com folga entre entrar e sair, para o letreiro não piscar na borda
     const r = near ? near.d / near.g.R : Infinity;
     if (inside && (near?.g !== inside || r > 1.08)) inside = null;
@@ -257,11 +261,11 @@ function start() {
       const rel = selected && ship.vectorTo(selected);
       ship.update(dt, input.read(), near, rel && { [selected.star || selected.neb || selected.body ? 's' : 'g']: selected, rel, d: len(rel) }, engine.star && { ...engine.star, reach: engine.planets.system && systemOf(engine.star.s) === engine.planets.system ? engine.planets.system.radius : 0 }, engine.planets.closest);
     }
-    engine.goal = playing && selected && !selected.star && !selected.neb && !selected.body ? selected : null;
+    engine.goal = playing && selected && !selected.star && !selected.neb && !selected.body && !selected.core ? selected : null;
     near = engine.frame(ship, dt, time, playing && (selected?.star || selected?.neb || selected?.body) ? selected : null);
     if (playing && !held) {
       crossing(now); arriving(now);
-      hud.frame({ ship, planets: engine.planets, cam: engine.camera, near, inside, halo: !inside && engine.outer > 0.3 && engine.star ? near?.g : null, star: engine.sight, cloud: engine.nebulae.closest, shown: engine.stars.shown, selected, hovered, ownedList: owned, w: engine.w, h: engine.h, now, dt });
+      hud.frame({ ship, planets: engine.planets, cam: engine.camera, near, inside, halo: !inside && engine.outer > 0.3 && engine.star ? near?.g : null, star: engine.sight, cloud: engine.nebulae.closest, core: inside && near && near.d < inside.R * CORE_NEAR ? coreOf(inside) : null, shown: engine.stars.shown, selected, hovered, ownedList: owned, w: engine.w, h: engine.h, now, dt });
       if (selected) dossier.live(act.distance(selected));
     }
     drawer.tick(); perf.frame(now, gap, performance.now() - began);
