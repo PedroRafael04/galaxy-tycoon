@@ -27,6 +27,14 @@ function massFor(life, t) {
   for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (life(10 ** m) > t) a = m; else b = m; }
   return 10 ** a;
 }
+/** Estrela de massa M e idade t trazida para dentro da idade `max` da galáxia, na mesma fase da vida. */
+export const within = (M, t, max) => (t <= max ? [M, t] : [lifeMS(M) > t ? M : massFor(lifeMS, lifeMS(M) * max / t), max]);
+/** Metais que faltavam no gás do disco quando nasceu uma estrela que hoje tem `age` bilhões de anos (dex): pouco nos últimos 8, muito antes disso. */
+export const metalDrift = (age) => 0.02 * Math.min(age, 8) + 0.09 * Math.max(0, age - 8);
+/** Tempo (bilhões de anos) que uma estrela leva para se contrair até a sequência principal. */
+export const settling = (M) => 0.04 * M ** (M < 1 ? -1.3 : -2.5);
+/** Massa de hidrogênio (sóis) que virou hélio na sequência principal: a energia emitida até a idade t dividida por 0,71% de mc². */
+export const burnt = (M, t) => { const f = Math.min(1, t / lifeMS(M)); return 0.00952 * zamsL(M) * lifeMS(M) * (10 ** (0.34 * f) - 1) / (0.34 * Math.LN10); };
 /** Subida pelo ramo gigante: quanto mais brilhante, mais depressa passa. x: fração do tempo; d: subida total em log L. */
 const climb = (x, d) => -lg(1 - x * (1 - 10 ** (-0.8 * d))) / 0.8;
 const hayashi = (L, M, feh) => 4850 * (L / 30) ** -0.075 * M ** 0.06 * 10 ** (-0.03 * feh);

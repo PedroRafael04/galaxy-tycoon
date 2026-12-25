@@ -57,7 +57,9 @@ export const STAR_TABS = {
   },
   matter(s) {
     const d = describeStar(s); if (d.hole) return '<p class="lead"><b>Sem composição</b></p><p class="note">Um buraco negro não guarda memória do que engoliu. Quem olha de fora só pode medir três coisas: massa, giro e carga elétrica. Os físicos dizem que ele "não tem cabelo".</p>';
-    return `<div class="mix">${mix(s.s.kind === 'ns' ? 'Superfície' : 'Atmosfera, em massa', d.chem.surface)}${mix(s.s.kind === 'ns' ? 'Interior' : 'Núcleo, em massa', d.chem.core)}</div>` + row(d, [
+    const { all, birth, mixed } = d.chem, used = all && 1 - all[0][1] / birth; // o hidrogênio que já virou outra coisa: o relógio da estrela
+    const story = !all ? '' : `<p class="note">${s.s.kind === 'wd' ? 'Quase todo o hidrogênio com que a estrela nasceu já virou outros elementos ou se perdeu no espaço.' : used < 0.005 ? d.age < 1 ? 'Estrela jovem: quase todo o hidrogênio com que ela nasceu ainda está aqui.' : 'Gasta o combustível tão devagar que quase todo o hidrogênio com que nasceu ainda está aqui.' : `Já gastou ou perdeu ${num(used * 100, used < 0.1 ? 1 : 0)}% do hidrogênio com que nasceu.`} ${mixed ? 'Uma anã tão pequena se mistura por inteiro, e por isso o núcleo e a atmosfera são iguais.' : /^(ms|sub|rgb|bright)$/.test(s.s.kind) ? 'Os elementos novos ficam presos no núcleo: a atmosfera quase não muda.' : ''}</p>`;
+    return story + `<div class="mix">${all ? mix('Estrela inteira, em massa', all) : ''}${mix(s.s.kind === 'ns' ? 'Superfície' : 'Atmosfera, em massa', d.chem.surface)}${mix(s.s.kind === 'ns' ? 'Interior' : 'Núcleo, em massa', d.chem.core)}</div>` + row(d, [
       !d.dead && ['Metalicidade [Fe/H]', `${d.feh > 0 ? '+' : ''}${num(d.feh, 2)}`, 'feh'], !d.dead && ['Metais em relação ao Sol', `${num(10 ** d.feh, d.feh < -1 ? 5 : 2)} ×`, 'feh'], ['Combustível', d.fuel], ['Temperatura do núcleo', bigOf(d.coreT, 'K')],
     ]) + '<p class="note">Composição calculada pelo modelo do jogo a partir da massa, da idade e da metalicidade.</p>';
   },

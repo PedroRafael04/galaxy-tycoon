@@ -12,7 +12,7 @@ export const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 /** Temperatura de equilíbrio (K) a `a` UA de uma estrela de luminosidade L, com albedo A. */
 export const equilibrium = (L, a, A = 0.3) => 278.5 * L ** 0.25 / Math.sqrt(a) * (1 - A) ** 0.25;
 /** Raio (Terras) de um corpo sólido, conforme do que ele é feito. */
-export const solidRadius = (M, bulk) => ({ ferria: 0.8, carbonia: 1.06, terra: 1, aquaria: 1.24, ice: 1.33 }[bulk] ?? 1) * (M < 0.01 ? 0.96 * M ** 0.305 : M ** 0.274);
+export const solidRadius = (M, bulk) => ({ ferria: 0.8, carbonia: 1.06, terra: 1, aquaria: 1.24, ice: 1.33 }[bulk] ?? 1) * (M < 0.0709 ? 1.17 * Math.cbrt(M) : M ** 0.274); // os pequenos quase não se comprimem: densidade constante, como a da Lua
 /** Raio (Terras) de um planeta com envelope de gás. Os muito quentes incham. */
 export function gasRadius(M, Teq, k = 0.5) {
   const r = M < 130 ? 0.82 * M ** 0.56 * (0.88 + 0.28 * k) : 12.2 * (M / JUP) ** (M > JUP ? -0.045 : 0.06) * (0.94 + 0.12 * k);
@@ -113,7 +113,7 @@ export function heatWord(b, zone) {
   const w = T < 90 ? 'gélido' : T < 170 ? 'muito frio' : T < 262 ? 'frio' : T < 330 ? 'temperado' : T < 500 ? 'quente' : T < 1000 ? 'tórrido' : 'incandescente'; return w === 'temperado' && placeOf(b.light, zone, true) === 'hot' ? 'morno' : w;
 }
 /** Temperatura (K) do ponto onde a estrela está a pino, em um corpo sem ar. */
-export const subsolar = (b) => mixT(394 * b.light ** 0.25 * (1 - (b.A ?? 0.1)) ** 0.25, 3);
+export const subsolar = (b) => mixT(394 * b.light ** 0.25 * (1 - Math.min(0.8, b.A ?? 0.1)) ** 0.25, 3); // o brilho medido de luas geladas passa de 100% (albedo geométrico), mas nenhuma reflete toda a luz
 
 /** Classe de um planeta de gás pela temperatura de equilíbrio (escala de Sudarsky). */
 export function gasClass(M, R, Teq) {
@@ -136,6 +136,16 @@ export function gasAir(cls, Teq, rng) {
   if (cls === 'silicate') l.push(['Vapor de ferro e titânio', rng.range(1e-6, 3e-5)]);
   return norm(l);
 }
+/** Fração em massa do componente de densidade `x` que, misturado ao de densidade `y`, dá a densidade `rho`. */
+const share = (rho, x, y) => (1 / y - 1 / rho) / (1 / y - 1 / x);
+/**
+ * Acerta a fração sorteada para fechar com a densidade do corpo. Mundos acima de 0,3 Terra se comprimem e ficam com o sorteio; os pequenos obedecem
+ * à densidade; e os menores que ~200 km têm vãos por dentro, então só não podem ser mais densos do que aquilo de que são feitos.
+ */
+function balance(b, drawn, x, y, lo, hi) {
+  const r = b.R0 ? b.R0 / EARTH_KM : b.r, rho = 5.514 * b.M / r ** 3, f = clamp(share(rho, x, y), lo, hi), k = clamp((Math.log(b.M) - Math.log(0.03)) / Math.log(10));
+  return b.M < 3e-6 ? (x < y ? Math.min(drawn, f) : Math.max(lo, Math.min(drawn, Math.max(f, drawn * 0.35)))) : f + (drawn - f) * k;
+}
 /** Interior aproximado, em fração da massa. */
 export function interior(b, rng) {
   if (isGas(b.cls)) {
@@ -143,11 +153,13 @@ export function interior(b, rng) {
     if (b.cls === 'icegiant' || b.cls === 'neptunian') { const h = rng.range(0.1, 0.25); return norm([['Água, amônia e metano', 0.62], ['Rocha e metais', 0.38 - h], ['Hidrogênio e hélio', h]]); }
     const z = clamp(0.12 * (b.M / JUP) ** -0.5, 0.02, 0.6); return norm([['Hidrogênio', 0.74 * (1 - z)], ['Hélio', 0.26 * (1 - z)], ['Rocha, gelo e metais', z]]);
   }
-  const fe = rng.range(0.24, 0.38);
-  if (b.bulk === 'ferria') { const f = rng.range(0.55, 0.8); return norm([['Ferro e níquel', f], ['Silicatos', 1 - f]]); }
+  const sic = b.bulk === 'carbonia', fe = b.bulk === 'ferria' || b.bulk === 'aquaria' || b.bulk === 'ice' ? rng.range(0.24, 0.38) : balance(b, rng.range(0.24, 0.38), 7.9, sic ? 2.73 : 3.3, 0.02, 0.6);
+  if (b.bulk === 'ferria') { const f = balance(b, rng.range(0.55, 0.8), 7.9, 3.3, 0.3, 0.92); return norm([['Ferro e níquel', f], ['Silicatos', 1 - f]]); }
   if (b.bulk === 'carbonia') return norm([['Ferro e níquel', fe], ['Carbeto de silício', 0.6 - fe / 2], ['Grafite e diamante', 0.4 - fe / 2]]);
-  if (b.bulk === 'aquaria') { const w = rng.range(0.25, 0.5); return norm([['Água e gelo de alta pressão', w], ['Silicatos', (1 - w) * 0.7], ['Ferro e níquel', (1 - w) * 0.3]]); }
-  if (b.bulk === 'ice') { const w = rng.range(0.35, 0.7); return norm([['Gelo de água', w * 0.94], ['Gelos de metano e nitrogênio', w * 0.06], ['Rocha', 1 - w]]); }
+  if (b.bulk === 'aquaria') { const w = balance(b, rng.range(0.25, 0.5), 1, 3.6, 0.1, 0.8); return norm([['Água e gelo de alta pressão', w], ['Silicatos', (1 - w) * 0.7], ['Ferro e níquel', (1 - w) * 0.3]]); }
+  if (b.bulk === 'ice') { const w = balance(b, rng.range(0.35, 0.7), 1, 3.3, 0.05, 0.95); return norm([['Gelo de água', w * 0.94], ['Gelos de metano e nitrogênio', w * 0.06], ['Rocha', 1 - w]]); }
+  const r = b.R0 ? b.R0 / EARTH_KM : b.r, rho = 5.514 * b.M / r ** 3, w = b.M > 3e-6 && b.M < 0.01 && rho < 3.2 && b.light < 1 ? share(rho, 1, 3.3) : 0; // leve demais para ser só rocha, como Ceres: tem água presa no interior
+  if (w) return norm([['Silicatos', (1 - w) * 0.98], ['Gelo e minerais com água', w], ['Ferro e níquel', (1 - w) * 0.02]]);
   return norm([['Silicatos', 1 - fe], ['Ferro e níquel', fe], ['Água', b.water ? 0.0004 * b.water : 1e-5]]);
 }
 
@@ -211,10 +223,11 @@ export function weather(b, rng, o = {}) {
     else { T = clamp(262 + 34 * x ** 1.3 + draw * 7, 261, 318); P = clamp(pressureFor(T, eq(0.3), 1.05), 0.25, 30); T = eq(0.3) * greenhouse(P, 1.05); }
     if (T >= 258) {
       T = Math.min(T, 326); if (b.bulk === 'aquaria' && b.M > 2.2 && !given && dice > 0.62) { b.water = 1; b.bio = 0; b.life = 'Desconhecida: a pressão e o céu fechado escondem o oceano'; return set('hycean', 0.35, clamp(T + 14, 285, 326), rng.range(4, 60), [['Hidrogênio molecular', 0.86], ['Hélio', 0.1], ['Vapor de água', 0.02], ['Metano', 0.015], ['Dióxido de carbono', 0.006]]); }
-      b.water = wet > 0.95 ? 1 : wet; const all = b.water === 1, seed = rng(), life = age >= AGES.plants && T > 270 && T < 313 && P < 3 && seed < 0.42 ? (all ? 1 : 2) : age >= AGES.microbes && seed < 0.68 ? 1 : 0;
+      b.water = wet > 0.95 ? 1 : wet; const all = b.water === 1, seed = rng(), mild = T > 270 && T < 313 && P < 3, was = age >= AGES.plants && mild && seed < 0.42 || age >= AGES.microbes && seed < 0.68; // `was`: a regra antiga ainda decide quantos sorteios se gastam, para os outros mundos do sistema não mudarem
+      const life = age >= AGES.plants && mild && seed < 0.1 + 0.55 * clamp((age - AGES.plants) / 5) ? (all ? 1 : 2) : age >= AGES.microbes && seed < 0.35 + 0.45 * clamp((age - AGES.microbes) / 3.5) ? 1 : 0, ox = was ? rng() : makeRng(hash(b.seed ?? 1, 0x02))(); // a vida tem mais chance quanto mais tempo teve
       b.life = ['Nenhum sinal', 'Microbiana, só no oceano', 'Complexa, com vegetação em terra firme'][life]; b.bio = life; const co = life === 2 ? rng.range(3e-4, 0.008) : clamp(0.02 + 0.13 * P, 0.02, 0.9) * rng.range(0.8, 1);
       b.sub = all ? null : b.water > 0.86 ? 'Mundo de arquipélagos' : b.water < 0.3 ? 'Mundo de mares rasos' : T < 271 ? 'Mundo de tundra' : life === 2 && T > 297 ? 'Mundo de selvas' : life === 2 ? 'Mundo de florestas' : null;
-      return set(all ? 'ocean' : 'terra', 0.3, T, P, [['Nitrogênio', 0.99 - co - (life === 2 ? 0.2 : 0)], ['Dióxido de carbono', co], ['Oxigênio', life === 2 ? rng.range(0.14, 0.26) : life ? rng.range(0.001, 0.02) : 1e-6], ['Argônio', rng.range(0.003, 0.02)], ['Vapor de água', rng.range(0.004, 0.02)]]);
+      return set(all ? 'ocean' : 'terra', 0.3, T, P, [['Nitrogênio', 0.99 - co - (life === 2 ? 0.2 : 0)], ['Dióxido de carbono', co], ['Oxigênio', life === 2 ? 0.14 + 0.12 * ox : life ? 0.001 + 0.019 * ox : 1e-6], ['Argônio', rng.range(0.003, 0.02)], ['Vapor de água', rng.range(0.004, 0.02)]]);
     }
   }
   if ((wet > 0.12 || icy) && !thin && calm && (T0(eq, P) < 262 || b.light < 0.8)) { b.water = icy ? 1 : wet; P = Math.max(2e-3, Math.min(P, pressureFor(254, eq(0.6)))); return chill('snowball', 0.6, P, n2); }

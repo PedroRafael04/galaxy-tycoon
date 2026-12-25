@@ -7,7 +7,7 @@ import { hash, makeRng } from '../core/rng.js';
 import { describe } from '../universe/galaxy.js';
 import { offset, relative, EARTH } from '../universe/position.js';
 import { turn } from '../universe/sky.js';
-import { evolve, lifeTotal, population, visible, starColor, YOUNG_AGE } from './evolution.js';
+import { evolve, lifeTotal, population, visible, starColor, YOUNG_AGE, metalDrift, within } from './evolution.js';
 import { holeBirth, holeState, pairOf } from './binary.js';
 import { DEPTH, HALO, HALO_SIZE, lift, paintDisc, round, spheroid } from './density.js';
 import { SLOTS, nursery } from './nursery.js';
@@ -98,7 +98,7 @@ export class Census {
     for (const t of this.trees) if (!t.disc) { t.balls = this.balls; t.round = this.balls.some((b) => b[1] > 0.3); } // bojos pequenos nem chegam perto da borda da caixa
     // Depois do último número vêm o halo e os aglomerados das nebulosas: assim, nenhuma estrela que já existia muda de número, nome ou lugar
     const H = this.haloTotal = haloCount(g), old = Math.min(-0.9, feh - 0.9); this.haloFrom = this.total; this.nestFrom = this.total + H; this.nests = new Map(); this.reach = reachOf(g);
-    this.halo = H ? { census: this, key: 'halo', extra: true, n: H, base: this.haloFrom, disc: false, young: false, h: 0, feh: old, size: HALO_SIZE, q: 0.82, round: true, balls: HALO, pop: population('halo', Math.max(8, Math.min(13, d.age)), old), seed: hash(g.seed, 0x4a10), root: null } : null;
+    this.halo = H ? { census: this, key: 'halo', extra: true, n: H, base: this.haloFrom, disc: false, young: false, h: 0, feh: old, size: HALO_SIZE, q: 0.82, round: true, balls: HALO, pop: population('halo', Math.max(3, Math.min(13, d.age)), old), seed: hash(g.seed, 0x4a10), root: null } : null;
     this.all = this.halo ? [...this.trees, this.halo] : this.trees; this.haloCodes = H && new Codes(hash(g.seed, 0x4a11), this.haloFrom + 1, H);
     const nH = holeCount(g), like = this.trees.find((t) => t.key === (disc ? 'old' : 'bulge')) ?? this.trees.at(-1), last = Math.max(1.5, d.age); // espalhados como as estrelas velhas; perto deles não há brilho para ordenar, só distância
     this.holes = nH && like ? { ...like, key: 'hole', extra: true, n: nH, base: 0, seed: hash(g.seed, 0xb1ac), root: null, pop: { brightest: () => 1, at: (q, r1) => { const M = holeBirth(q); return [M, lifeTotal(M) + 0.02 + (last - 0.1) * r1]; } } } : null;
@@ -164,16 +164,17 @@ export class Census {
   /** As estrelas que esta caixa mostra. Posições em anos-luz a partir do centro da galáxia, nos eixos do universo. */
   fill(node) {
     if (node.stars) return node.stars;
-    const { k, tree, qlo, qhi } = node, rng = makeRng(node.seed), pos = new Float64Array(k * 3), gen = new Float64Array(k * 4), look = new Float32Array(k * 5);
+    const { k, tree, qlo, qhi } = node, rng = makeRng(node.seed), oldest = describe(this.g).age, pos = new Float64Array(k * 3), gen = new Float64Array(k * 4), look = new Float32Array(k * 5);
     for (let j = 0; j < k; j++) {
-      const q = qlo + (qhi - qlo) * (j + rng()) / k, r1 = rng(), kk = rng(), feh = Math.max(-3.5, tree.feh + rng.gauss() * (tree.extra ? 0.4 : 0.18) - (tree.young ? 0 : 0.1));
-      let p = turn(this.quat, this.place(node, rng)).map((x) => x * this.R); let mass, age; [mass, age] = tree.pop.at(q, r1); const hole = tree.key === 'hole' && holeState(hash(node.seed, j, 0x57a2), mass, age, feh, kk); let s = hole ? hole.s : evolve(mass, age, tree.feh, kk), V = hole ? 0 : visible(s.L, s.T);
+      const q = qlo + (qhi - qlo) * (j + rng()) / k, r1 = rng(), kk = rng(); let feh = Math.max(-3.5, tree.feh + rng.gauss() * (tree.extra ? 0.4 : 0.18) - (tree.young ? 0 : 0.1));
+      let p = turn(this.quat, this.place(node, rng)).map((x) => x * this.R); let mass, age; [mass, age] = tree.pop.at(q, r1); if (!tree.extra || tree.key === 'halo') [mass, age] = within(mass, age, oldest); const hole = tree.key === 'hole' && holeState(hash(node.seed, j, 0x57a2), mass, age, feh, kk); let s = hole ? hole.s : evolve(mass, age, tree.feh, kk), V = hole ? 0 : visible(s.L, s.T);
       if (this.home) { // vizinhança do Sol: o catálogo real já conta as estrelas próximas e as que se veem a olho nu
         const h = this.home, r = [p[0] - h[0], p[1] - h[1], p[2] - h[2]]; let d = Math.hypot(...r) || 1e-6;
         if (d < 400) { const e = Math.cbrt(d ** 3 + CLEAR ** 3), f = e / d; p = r.map((x, i) => h[i] + x * f); d = e; }
         const limit = 10 ** (0.4 * (4.83 - NAKED)) * (d / 32.6156) ** 2;
-        for (let i = 0; V > limit && i < 12; i++) { [mass, age] = tree.pop.at(q + (1 - q) * rng(), rng()); s = evolve(mass, age, tree.feh, kk); V = visible(s.L, s.T); }
+        for (let i = 0; V > limit && i < 12; i++) { [mass, age] = within(...tree.pop.at(q + (1 - q) * rng(), rng()), oldest); s = evolve(mass, age, tree.feh, kk); V = visible(s.L, s.T); }
       }
+      if (tree.key === 'old') feh = Math.max(-3.5, feh + 0.1 - metalDrift(age)); // no disco, quanto mais velha a estrela, menos metais havia no gás de que ela nasceu
       if (!tree.extra && node.base + j + 1 > this.last) V = 0; // lugar cedido a uma estrela real
       pos.set(p, j * 3); gen.set([mass, age, feh, kk], j * 4); look.set(hole ? hole.look : [...starColor(s.T, s.kind), V, s.R], j * 5);
     }
