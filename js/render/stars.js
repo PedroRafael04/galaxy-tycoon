@@ -8,7 +8,7 @@ import { pairOf } from '../stellar/binary.js';
 import { starColor, visible } from '../stellar/evolution.js';
 import { ranked } from '../core/rank.js';
 
-const CAP = 84000, REF_RANK = 2600;  // pontos na tela; a referência de brilho é a estrela nº REF_RANK
+const CAP = 150000, REF_RANK = 2600;  // pontos na tela; a referência de brilho é a estrela nº REF_RANK
 export const BUDGET = 68000;          // estrelas examinadas; cerca de metade passa no corte de brilho
 const DARK = 1.6e-6;                 // fora do disco o olho não se adapta além disso (perto da magnitude 11,7): o halo é ralo e escuro
 const step = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

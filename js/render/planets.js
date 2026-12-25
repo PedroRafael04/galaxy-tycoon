@@ -1,6 +1,6 @@
 // Desenha o sistema estelar por onde a nave passa: planetas, luas, asteroides, anéis, cinturões e órbitas.
 //
-// Cada corpo tem um retângulo que cobre só a sua área na tela. A superfície é assada na placa de vídeo em mapas de 256 a 2048
+// Cada corpo tem um retângulo que cobre só a sua área na tela. A superfície é assada na placa de vídeo em mapas de 256 a 4096
 // pontos, em fatias ao longo de vários quadros, e o mapa cresce conforme a nave se aproxima.
 import * as THREE from 'three';
 import { aim, isPhoto } from './studio.js';
@@ -83,7 +83,7 @@ export class Planets {
   /** Mapa pronto do corpo; pede um maior se o corpo ocupa mais pixels do que o mapa tem. */
   mapFor(b, radius) {
     let e = this.maps.get(b.id); if (!e) this.maps.set(b.id, e = { W: 0, rt: null, job: null }); else { this.maps.delete(b.id); this.maps.set(b.id, e); }
-    const top = this.quality < 0.6 ? 1024 : 2048, want = Math.min(top, radius < 34 ? 256 : radius < 170 ? 1024 : 2048); if (e.W < want && (!e.job || e.job.W < want)) { e.job?.rt?.dispose(); e.job = { W: want, y: 0, rt: null }; }
+    const top = this.quality < 0.6 ? 1024 : this.quality > 1.5 ? 4096 : 2048, want = Math.min(top, radius < 34 ? 256 : radius < 170 ? 1024 : radius < 400 ? 2048 : 4096); if (e.W < want && (!e.job || e.job.W < want)) { e.job?.rt?.dispose(); e.job = { W: want, y: 0, rt: null }; }
     e.want = radius; e.seen = this.tick; return e;
   }
   /** Quantos corpos na tela ainda esperam o mapa que pediram. */
@@ -93,9 +93,10 @@ export class Planets {
     let left = 3; while (best && left-- > 0) {
       const j = best.job, m = this.dressBake(body, best.rt || j.W <= 256 ? j.W : 256); if (!m) return;
       if (!best.rt) { const W = Math.min(256, j.W), rt = this.target(W); this.strip(rt, m, 0, W / 2, true); best.rt = rt; best.W = W; if (j.W <= W) best.job = null; best = null; for (const b of this.shown) { const e = this.maps.get(b.id); if (e?.job && !e.rt && e.seen === this.tick) { best = e; body = b; break; } } continue; }
-      j.rt ??= this.target(j.W); const H = j.W / 2, h = Math.min(H - j.y, Math.max(8, Math.round((j.W > 1500 ? 24 : 64) * this.quality * this.pace))); this.strip(j.rt, m, j.y, h, j.y + h >= H); j.y += h;
+      j.rt ??= this.target(j.W); const H = j.W / 2, h = Math.min(H - j.y, Math.max(8, Math.round((j.W > 3000 ? 12 : j.W > 1500 ? 24 : 64) * Math.min(1, this.quality) * this.pace))); this.strip(j.rt, m, j.y, h, j.y + h >= H); j.y += h;
       if (j.y >= H) { best.rt.dispose(); best.rt = j.rt; best.W = j.W; best.job = null; } return;
     }
+    for (const [k, e] of this.maps) if (e.W > 2048 && e.seen !== this.tick) { e.rt?.dispose(); e.job?.rt?.dispose(); e.big?.rt.dispose(); this.maps.delete(k); } // os maiores ocupam muita memória: só ficam enquanto o corpo está à vista
     while (this.maps.size > 26) { const [k, e] = this.maps.entries().next().value; if (e.seen === this.tick) break; e.rt?.dispose(); e.job?.rt?.dispose(); e.big?.rt.dispose(); this.maps.delete(k); }
   }
   ringOf(b) { let t = this.rings.get(b.id); if (!t) this.rings.set(b.id, t = ringTexture(b.rings)); return t; }
@@ -156,7 +157,7 @@ export class Planets {
       }
     }
     sys.belts.forEach((belt, i) => {
-      const r = makeRng(hash(sys.star.seed, i, 0xbe17)), N = Math.round(belt.n * (this.quality < 0.6 ? 0.5 : 1)), p = new Float32Array(N * 3), dat = new Float32Array(N * 2), f = sys.frame, arc = belt.arcs && Math.atan2(...['y', 'x'].map((k) => belt.arcs[0].d.reduce((s, x, j) => s + x * f[k][j], 0)));
+      const r = makeRng(hash(sys.star.seed, i, 0xbe17)), N = Math.round(belt.n * (this.rocky ?? 1)), p = new Float32Array(N * 3), dat = new Float32Array(N * 2), f = sys.frame, arc = belt.arcs && Math.atan2(...['y', 'x'].map((k) => belt.arcs[0].d.reduce((s, x, j) => s + x * f[k][j], 0)));
       for (let n = 0; n < N; n++) { const a = belt.arcs ? arc + (n & 1 ? 1 : -1) * belt.arcs[1] * RAD + r.gauss() * 0.16 : r() * Math.PI * 2, q = (belt.in + (belt.out - belt.in) * (r() + r()) / 2) * AU_LY, z = r.gauss() * belt.thick * 0.45 * q, x = Math.cos(a) * q, y = Math.sin(a) * q; for (let j = 0; j < 3; j++) p[n * 3 + j] = f.x[j] * x + f.y[j] * y + f.z[j] * z; dat[n * 2] = r(); dat[n * 2 + 1] = r() ** 6; }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aData', new THREE.BufferAttribute(dat, 2));
       const m = new THREE.Points(g, this.beltMaterial(belt.tint, belt.out * AU_LY)); m.frustumCulled = false; m.renderOrder = 1079; m.belt = belt; this.belts.push(m); this.group.add(m);

@@ -84,7 +84,7 @@ export class Warp {
   /** @param motion velocidade da nave, vetor em anos-luz por segundo @param inside 0..1: quanto a nave está dentro de uma galáxia */
   measure(motion, dt, inside) {
     const v = motion.length(), { stars, field } = this.engine, gap = inside > 0.5 && stars.eye ? Math.max(stars.scale, 1e-6) : field.levels[0].size * 0.2; // cada célula tem várias galáxias
-    const goal = this.calm.matches ? 0 : Warp.strength(v / gap); // quem pede menos movimento no sistema não vê o efeito
+    const goal = this.calm.matches || this.off ? 0 : Warp.strength(v / gap); // quem pede menos movimento no sistema não vê o efeito
     this.level += (goal - this.level) * (1 - Math.exp(-dt * (goal > this.level ? 3.2 : 5))); if (this.level < 0.004 && !goal) this.level = 0;
     if (v > 0) this.dir.copy(motion).divideScalar(v);
     this.time = 0.09 + 0.2 * this.level; return this.level;

@@ -42,7 +42,9 @@ export const STEPS = [[0.45, 0.35], [0.55, 0.45], [0.67, 0.58], [0.82, 0.78], [1
  * Se a placa está folgada e o quadro atrasa, o gargalo é o processador, e o que diminui é o número de estrelas que ele escolhe.
  */
 export class Governor {
-  constructor() { this.step = NATIVE; this.cpu = 1; this.rest(); this.barred = new Map(); this.clock = 0; }
+  constructor() { this.step = NATIVE; this.cpu = 1; this.top = STEPS.length - 1; this.limit = 0; this.rest(); this.barred = new Map(); this.clock = 0; }
+  /** Volta ao ponto de partida. @param top degrau mais alto permitido @param limit limite de quadros por segundo do jogador, ou 0 */
+  restart(top = this.top, limit = this.limit) { this.top = top; this.limit = limit; this.step = Math.min(NATIVE, top); this.cpu = 1; this.barred.clear(); this.rest(0.5); }
   /** Esquece o passado recente: depois de carregar ou de voltar à aba, engasgos não contam. */
   rest(seconds = 1.5) { this.slow = this.late = this.calm = 0; this.pause = seconds; }
   get scale() { return STEPS[this.step][0]; }
@@ -50,15 +52,16 @@ export class Governor {
 
   /** @param dt segundos do quadro @param gpu milissegundos da placa, ou null sem cronômetro @returns verdadeiro se algo mudou */
   tick(dt, gpu = null) {
-    this.clock += Math.min(dt, 1); if (dt > 0.2) { if (!(gpu > 60)) return false; dt = 0.2; } // acima disso é engasgo ou aba parada, a não ser que a placa confirme if (this.pause > 0) { this.pause -= dt; return false; }
-    const lagging = dt > 1 / 38, busy = gpu == null || gpu > 13;
+    this.clock += Math.min(dt, 1); if (dt > 0.2) { if (!(gpu > 60)) return false; dt = 0.2; } // acima disso é engasgo ou aba parada, a não ser que a placa confirme
+    if (this.pause > 0) { this.pause -= dt; return false; }
+    const slack = this.limit && this.limit < 50 ? 1 / (this.limit * 0.8) : 0, lagging = dt > (slack || 1 / 38), /* com limite de 30, um quadro de 33 ms é o esperado */ busy = gpu == null || gpu > 13;
     this.slow = lagging && busy ? this.slow + dt : Math.max(0, this.slow - dt * 2); this.late = lagging && !busy ? this.late + dt : Math.max(0, this.late - dt * 2);
-    this.calm = lagging ? 0 : this.calm + (dt < 1 / 50 ? dt : 0);
+    this.calm = lagging ? 0 : this.calm + (dt < (slack || 1 / 50) ? dt : 0);
     if (this.slow > 0.9 && this.step > 0) { const b = this.barred.get(this.step); this.barred.set(this.step, { until: this.clock + (b ? b.wait * 2 : 20), wait: b ? b.wait * 2 : 20 }); this.step--; this.rest(0.5); return true; }
     if (this.late > 1.2 && this.cpu > 0.4) { this.cpu = Math.max(0.4, this.cpu * 0.75); this.rest(0.5); return true; }
     if (this.calm < 5) return false;
     if (this.cpu < 1) { this.cpu = Math.min(1, this.cpu / 0.75); this.calm = 0; return true; }
-    const next = this.step + 1; if (next >= STEPS.length || this.clock < (this.barred.get(next)?.until ?? 0)) return false;
+    const next = this.step + 1; if (next > this.top || this.clock < (this.barred.get(next)?.until ?? 0)) return false;
     const cost = gpu == null ? null : gpu * (STEPS[next][0] / this.scale) ** 2; // o custo acompanha o número de pixels
     if (next > NATIVE ? cost == null || cost > 6 : cost != null && cost > 11) return false;
     this.step = next; this.rest(0.5); return true;

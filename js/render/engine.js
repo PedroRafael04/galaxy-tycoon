@@ -8,16 +8,19 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Field } from './field.js';
 import { Galaxies } from './galaxies.js';
 import { Nucleus } from './nucleus.js';
-import { BUDGET, StarField, haloness, insideness } from './stars.js';
+import { StarField, haloness, insideness } from './stars.js';
 import { censusOf, reachOf } from '../stellar/census.js';
 import { StarBodies, starRadius } from './star-body.js';
 import { Nebulae } from './nebulae.js';
 import { Planets } from './planets.js';
-import { GpuTimer, Governor, readGpu } from './gpu.js';
+import { GpuTimer, Governor, NATIVE, STEPS, readGpu } from './gpu.js';
 import { Studio } from './studio.js';
 import { dressHole, LENS, lensed } from './hole.js';
 import { leadOf, pairOf } from '../stellar/binary.js';
 import { STRETCH, Warp } from './warp.js';
+import { DETAIL } from '../game/settings.js';
+
+const GLOW = 0.32, MOST = 34e6; // força do brilho; pixels que a imagem pode ter, pouco mais que 8K
 
 export class Engine {
   constructor(canvas) {
@@ -39,20 +42,37 @@ export class Engine {
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.lens = new ShaderPass(LENS); this.lens.enabled = false; this.composer.addPass(this.lens); // luz curvada por um buraco negro estelar próximo
     this.pass = new ShaderPass(STRETCH); this.pass.enabled = false; this.composer.addPass(this.pass); this.warp = new Warp(this);
-    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.5, 0.7));
+    this.composer.addPass(this.glow = new UnrealBloomPass(new THREE.Vector2(256, 256), GLOW, 0.5, 0.7));
     const output = new OutputPass(); // granulado de meio tom: evita degraus visíveis nos halos quase pretos
     output.material.fragmentShader = output.material.fragmentShader.replace(/\}\s*$/, '  gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;\n}');
     this.composer.addPass(output);
-    this.maxDpr = Math.min(devicePixelRatio || 1, 1.5); this.governor = new Governor(); const gl = this.renderer.getContext(); this.gpu = readGpu(gl); this.timer = new GpuTimer(gl);
+    this.look = null; this.fov = 60; this.scale = 1; this.governor = new Governor(); const gl = this.renderer.getContext(); this.side = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE); this.gpu = readGpu(gl); this.timer = new GpuTimer(gl);
     this.resize(); addEventListener('resize', () => this.resize());
   }
 
-  get dpr() { return Math.min(2, this.maxDpr * this.governor.scale); }
+  /** Pixels calculados por pixel de CSS: 100% é a resolução da tela, até 1,5. O que passa disso é escolha do jogador. */
+  get dpr() { const { w, h } = this; return Math.max(0.2, Math.min(this.maxDpr * this.scale * this.governor.scale, this.side / Math.max(w, h), Math.sqrt(MOST / (w * h)))); }
+  get wide() { return this.fov + (this.w < this.h ? 15 : 0); }
+
+  /** Aplica as opções gráficas do jogador. @param s dados de Settings @param keys o que mudou */
+  tune(s, keys) {
+    const has = (...k) => k.some((x) => keys.includes(x)); this.look = s; this.fov = s.fov; this.warp.off = !s.warp; this.glow.enabled = s.glow !== 'off'; this.glow.strength = GLOW * DETAIL.glow[s.glow];
+    const v = DETAIL.volumes[s.volumes]; this.galaxies.steps = v.steps; this.galaxies.pool = v.pool; this.nebulae.size = v.size; this.planets.rocky = { low: 0.5, ultra: 2 }[s.planets] ?? 1;
+    if (has('scale', 'auto', 'fps', 'stars', 'volumes', 'planets')) { this.scale = s.scale / 100; this.governor.restart(s.scale >= 100 ? STEPS.length - 1 : NATIVE, s.fps); }
+    if (has('stars') && this.stars.state) this.stars.state.done = false; // refaz o céu com a nova cota
+    if (has('planets')) this.planets.system = null; // e os cinturões do sistema em volta
+    this.share(); if (has('scale', 'auto', 'fps', 'stars', 'volumes', 'planets', 'fov')) this.resize();
+  }
+  /** Detalhe de cada parte: a opção do jogador vezes o que o ajuste automático permite. */
+  share() {
+    const { governor: q, look: s } = this, base = DETAIL.stars[s?.stars ?? 'high']; this.nebulae.quality = q.detail * DETAIL.volumes[s?.volumes ?? 'high'].steps; this.planets.quality = q.detail * DETAIL.planets[s?.planets ?? 'high'];
+    this.stars.budget = Math.max(Math.min(26000, base), base * q.detail * q.cpu);
+  }
 
   resize() {
-    this.w = innerWidth; this.h = innerHeight;
+    this.w = innerWidth; this.h = innerHeight; this.maxDpr = Math.min(devicePixelRatio || 1, 1.5);
     this.camera.aspect = this.w / this.h;
-    this.camera.fov = this.w < this.h ? 75 : 60;
+    this.camera.fov = this.wide;
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(this.dpr); this.renderer.setSize(this.w, this.h, false);
     this.composer.setPixelRatio(this.dpr); this.composer.setSize(this.w, this.h);
@@ -61,8 +81,8 @@ export class Engine {
   /** Ajusta resolução e detalhe à folga da placa e do processador. */
   adapt(dt) {
     const { governor: q, timer } = this; this.planets.pace = timer.ms != null && timer.ms < 5 ? 4 : timer.ms != null && timer.ms < 9 ? 2 : 1;
-    if (!q.tick(dt, timer.ms)) return;
-    this.nebulae.quality = q.detail; this.planets.quality = q.detail; this.stars.budget = Math.max(26000, BUDGET * q.detail * q.cpu); this.resize();
+    if (this.look?.auto === false || !q.tick(dt, timer.ms)) return;
+    this.share(); this.resize();
   }
 
   /** Quanto falta chegar à cena: níveis de galáxias, estrelas, nebulosas e mapas de planetas. */
@@ -74,7 +94,7 @@ export class Engine {
   /** @returns vizinhas ordenadas por distância, para a interface e a navegação */
   frame(ship, dt, time, chosen = null) {
     this.timer.begin();
-    const cam = this.camera, warp = this.warp.measure(ship.motion, dt, Math.max(this.inside ?? 0, this.outer ?? 0)), fov = (this.w < this.h ? 75 : 60) * ship.zoom * (1 + 0.24 * warp);   // o campo de visão se abre com a velocidade
+    const cam = this.camera, warp = this.warp.measure(ship.motion, dt, Math.max(this.inside ?? 0, this.outer ?? 0)), fov = this.wide * ship.zoom * (1 + 0.24 * warp);   // o campo de visão se abre com a velocidade
     if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
     cam.quaternion.copy(ship.quat); cam.updateMatrixWorld(true);
     const px = this.h * this.dpr / (2 * Math.tan(cam.fov * Math.PI / 360)); // pixels por radiano

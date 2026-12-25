@@ -34,7 +34,7 @@ function noiseTexture(S = 64) {
 
 export class Nebulae {
   constructor(renderer, scene) {
-    this.renderer = renderer; this.noise = noiseTexture(); this.maps = new Map(); this.live = new Map(); this.catalog = null; this.near = []; this.wait = 0; this.quality = 1;
+    this.renderer = renderer; this.noise = noiseTexture(); this.maps = new Map(); this.live = new Map(); this.catalog = null; this.near = []; this.wait = 0; this.quality = 1; this.size = 1; /* resolução em relação à normal */
     this.box = new THREE.SphereGeometry(1.06, 24, 16); this.blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); this.blank.needsUpdate = true;
     this.mat = new THREE.ShaderMaterial({ vertexShader: farVert, fragmentShader: farFrag, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
       uniforms: { uNoise: val(this.noise), uEye: val(new THREE.Vector3()), uPx: val(1), uRef: val(1), uFade: val(0), uDpr: val(1), uLight: val(1), uAxis: val(new THREE.Vector3(0, 0, 1)), uDisc: val(new THREE.Vector4(0, 1, 1, 0)) } });
@@ -83,7 +83,7 @@ export class Nebulae {
     for (const [id, e] of this.live) if (!want.has(e.n)) { e.fade -= dt * 3; if (e.fade <= 0) { this.drop(e); this.live.delete(id); if (e.j != null) this.hide(e.j, 0); } }
     let made = 0; this.near = [];
     for (const n of want) { let e = this.live.get(n.id); if (!e) { if (made++ > 1) continue; this.live.set(n.id, e = this.create(n)); this.volumes.add(e.mesh); } e.j = this.index?.get(n.id) ?? e.j; e.fade = Math.min(1, e.fade + dt * 2.5); }
-    const scale = dpr > 1.2 ? 0.6 : 0.75; let any = false; const list = [...this.live.values()].map((e) => { const rel = see(e.n); return { e, rel, d: Math.hypot(...rel) }; }).sort((a, b) => b.d - a.d);
+    const scale = (dpr > 1.2 ? 0.6 : 0.75) * this.size; let any = false; const list = [...this.live.values()].map((e) => { const rel = see(e.n); return { e, rel, d: Math.hypot(...rel) }; }).sort((a, b) => b.d - a.d);
     list.forEach(({ e, rel, d }, i) => {
       const R = e.n.R, ang = R / d * px, U = e.mesh.material.uniforms, on = step(17 * dpr, 40 * dpr, ang) * e.fade; e.mesh.visible = on > 0.002; e.mesh.renderOrder = i; if (e.j != null) this.hide(e.j, on);
       this.near.push({ n: e.n, rel, d }); if (!e.mesh.visible) return; any = true;
