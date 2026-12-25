@@ -93,7 +93,7 @@ test('redefinir progresso zera saldo e propriedades, preservando nome e posiçã
 import { Census, starById, censusOf, haloCount, reachOf } from '../js/stellar/census.js';
 import { starCompass, realStars } from '../js/stellar/famous.js';
 import { describeStar, starMag } from '../js/stellar/star.js';
-import { crowd } from '../js/stellar/density.js';
+import { PARSEC, crowd, nuclearCount, swarm } from '../js/stellar/density.js';
 import { coreById, coreOf, isCore } from '../js/universe/core.js';
 import { evolve } from '../js/stellar/evolution.js';
 
@@ -153,10 +153,26 @@ test('toda galáxia é muito mais densa no centro, sem platô e sem vazio em vol
     const dens = EDGES.map((e, i) => (i ? (sum[i] - sum[i - 1]) / (e ** 3 - EDGES[i - 1] ** 3) : sum[0] / e ** 3)); for (let i = 1; i < dens.length; i++) assert.ok(dens[i - 1] > dens[i] * 2, `${g.id} ${g.family}: ${dens.map((x) => x.toExponential(1))}`);
   }
 });
+test('no parsec central há 10 milhões de estrelas por parsec cúbico, em galáxias reais e geradas', () => {
+  const made = ['S', 'SB', 'E', 'S0', 'Irr', 'R'].flatMap((f) => sample.filter((g) => g.family === f && !g.id.startsWith('@')).slice(0, 3)); assert.ok(made.length >= 14);
+  for (const g of [...['0.0.0.0.0', '@m31', '@m87', '@lmc', '@m33', '@m82', '@m104'].map(galaxyById), ...made]) {
+    const c = new Census(g), t = c.trees.find((x) => x.key === 'bulge'), d = describe(g), pc = PARSEC / g.R; c.prepare(); let half = 0, whole = 0;
+    const count = (n) => { // estrelas a menos de 0,5 e de 1 parsec, contadas caixa a caixa na árvore
+      const near = Math.hypot(Math.max(0, Math.abs(n.cx) - n.hx), Math.max(0, Math.abs(n.cy) - n.hy), Math.max(0, Math.abs(n.cz) - n.hz)), mid = Math.hypot(n.cx, n.cy, n.cz); if (near > pc) return;
+      if (n.half < pc / 24 || n.n < 40) { if (mid < pc / 2) half += n.n; if (mid < pc) whole += n.n; return; } for (const k of c.split(n)) count(k); }; count(t.root);
+    const dens = half / (Math.PI / 6), goal = nuclearCount(d.starCount) / (Math.PI / 6); if (d.starCount > 1.1e9) assert.ok(Math.abs(goal / 1e7 - 1) < 1e-9);
+    assert.ok(dens > goal * 0.8 && dens < goal * 2.6, `${g.id} ${g.family}: ${dens.toExponential(2)} por parsec cúbico, meta ${goal.toExponential(2)}`); assert.ok(whole > half * 1.5);
+    assert.ok(c.trees.reduce((s, x) => s + x.n, 0) + c.fixed === d.starCount);
+  }
+});
 test('no centro da Via Láctea o céu é cheio de estrelas de verdade, e não de caixas inúteis', () => {
   const g = galaxyById('0.0.0.0.0'), c = new Census(g); c.prepare();
   for (const r of [260, 26, 1.3]) { const e = turn(g.quat, [r, 0, 0]), s = c.look(e, 40000, Infinity); let seen = 0; for (const n of s.nodes) for (let i = 0; i < n.k; i++) { const p = n.stars.pos; if (n.stars.look[i * 5 + 3] > s.faint * 0.16 * ((p[i * 3] - e[0]) ** 2 + (p[i * 3 + 1] - e[1]) ** 2 + (p[i * 3 + 2] - e[2]) ** 2)) seen++; } assert.ok(seen > 15000, `a ${r} anos-luz: ${seen}`); }
-  assert.ok(crowd(0.01) > 1.5 && crowd(0.513) === 1 && crowd(1) < 0.6);
+  assert.ok(crowd(0.01) > 2.5 && swarm(1e-4, 2e11) === 1 && swarm(0.513, 2e11) === 0 && swarm(1e-4, 1e6) === 0 && crowd(0.513) === 1 && crowd(1) < 0.6);
+});
+test('a busca de estrelas em fatias acha as mesmas da busca direta', () => {
+  const g = galaxyById('@m31'), c = new Census(g); c.prepare(); const e = turn(g.quat, [900, 200, 10]), h = c.hunt(e, 30000); let turns = 0; while (!h.run(0.2)) { turns++; assert.ok(h.faint > 0); }
+  const r = c.look(e, 30000, Infinity); assert.ok(turns > 2); assert.equal(h.faint, r.faint); assert.deepEqual(h.nodes.map((n) => n.seed), r.nodes.map((n) => n.seed));
 });
 test('o buraco negro central é um objeto do jogo, com id próprio', () => {
   const g = galaxyById('@m87'), o = coreOf(g); assert.equal(o.name, 'M87*'); assert.equal(o.g, g); assert.equal(o.pos, g.pos); assert.equal(o.R, describe(g).bh.rs); assert.ok(isCore(o.id)); assert.equal(coreById(o.id, galaxyById), o);
