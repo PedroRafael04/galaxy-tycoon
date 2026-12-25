@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Versão 0.19.0" src="https://img.shields.io/badge/vers%C3%A3o-0.19.0-a9e5c0?labelColor=0a1a14">
+  <img alt="Versão 0.20.0" src="https://img.shields.io/badge/vers%C3%A3o-0.20.0-a9e5c0?labelColor=0a1a14">
   <img alt="Three.js 0.170" src="https://img.shields.io/badge/three.js-0.170-a9e5c0?labelColor=0a1a14">
   <img alt="WebGL 2" src="https://img.shields.io/badge/WebGL-2-a9e5c0?labelColor=0a1a14">
   <img alt="Sem etapa de build" src="https://img.shields.io/badge/build-nenhum-a9e5c0?labelColor=0a1a14">
@@ -62,6 +62,10 @@ Nenhuma galáxia é cenário. A Via Láctea tem 200 bilhões de estrelas no disc
 
 ![A Via Láctea vista de cima do disco](docs/img/via-lactea.jpg)
 
+Quanto mais perto do centro, mais apertadas ficam as estrelas, seja a galáxia espiral, elíptica ou irregular. Na borda da Via Láctea elas estão a dezenas de anos-luz umas das outras; junto do buraco negro central, a frações de ano-luz:
+
+![O centro da Via Láctea, com milhares de estrelas em volta de Sagittarius A*](docs/img/centro-galaxia.jpg)
+
 ### Desvio para o vermelho
 
 A luz das galáxias distantes chega avermelhada, como no universo real. Ao se aproximar, a cor passa por laranja e amarelo até revelar a verdadeira. Esta é a M101 vista de 26 bilhões, 6 bilhões, 1,2 bilhão, 120 milhões e 6 milhões de anos-luz:
@@ -70,7 +74,7 @@ A luz das galáxias distantes chega avermelhada, como no universo real. Ao se ap
 
 ## Buracos negros
 
-A maioria das galáxias grandes guarda um buraco negro no centro, e a nave pode descer até 2 raios de Schwarzschild. O caminho da luz é calculado raio a raio: o disco de acreção se dobra por cima da sombra, e as estrelas do fundo se deformam em arcos.
+A maioria das galáxias grandes guarda um buraco negro no centro, e a nave pode descer até 2 raios de Schwarzschild. Dentro da galáxia, ele é um objeto como os outros: dá para clicar nele em voo livre, abrir a ficha e viajar até lá. O caminho da luz é calculado raio a raio: o disco de acreção se dobra por cima da sombra, e as estrelas do fundo se deformam em arcos.
 
 | | | |
 |:-:|:-:|:-:|

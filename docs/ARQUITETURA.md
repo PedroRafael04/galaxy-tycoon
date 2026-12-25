@@ -29,7 +29,8 @@ Não há etapa de build: são módulos ES e Three.js 0.170 via CDN.
 - **Posição em duas partes** (`position.js`): célula inteira + deslocamento em double. Permite ir de 46 bilhões de anos-luz a frações de UA sem tremor.
 - **Hierarquia de 6 malhas** (`cells.js`): cada nível é 4x maior e guarda galáxias mais raras. Todo ponto de luz é uma galáxia comprável, identificada por `nível.x.y.z.n`.
 - **Origem flutuante**: a câmera fica em (0,0,0) e o universo se move.
-- **Buraco negro** (`nucFrag`): integração de raios na métrica de Schwarzschild. O spin altera a borda interna do disco, mas não o arrasto do espaço-tempo (Kerr).
+- **Buraco negro central** (`js/universe/core.js`): `coreOf(g)` devolve um objeto selecionável, `{ core, id, g, pos, R }`, com o id da galáxia seguido de `!`. Os dados vêm de `describe(g).bh`. Clicável em toda a galáxia, ganha marca e nome a menos de `CORE_NEAR` raios do centro.
+- **Desenho dele** (`nucFrag`): integração de raios na métrica de Schwarzschild. O spin altera a borda interna do disco, mas não o arrasto do espaço-tempo (Kerr).
 
 ## Carregamento e placa de vídeo
 
@@ -91,6 +92,16 @@ O número de estrelas declarado na ficha é exato: a Via Láctea tem 200.000.000
 3. O identificador é `galáxia*número`, e `byNumber(n)` encontra qualquer estrela descendo a árvore. `npm test` confere a conservação da soma e enumera Segue 1 por completo.
 
 4. **Corte por brilho** (`js/render/stars.js`): cada estrela aparece conforme o próprio brilho visto da nave, comparado ao menor brilho que o censo garante ali (`faint`). Sem esse corte, as caixas abertas aparecem como cubos de estrelas em volta da nave. A referência de brilho vem de `ranked` (`js/core/rank.js`), que nunca devolve infinito: até a 0.18.0, um céu ainda vazio ao entrar em uma galáxia gerava um número inválido, e todas as estrelas sumiam.
+
+**Densidade** (`js/stellar/density.js`). O disco segue os braços que o shader pinta, e `spheroid` cuida do miolo:
+
+- **Quantas:** `coreShare` põe no esferoide de 20% (espiral sem bojo) a 90% das estrelas, e pelo menos 35% nas irregulares. Elípticas são só esferoide.
+- **Como:** gaussianas cada vez menores, até perto do buraco negro, cuja soma cai com expoente próximo de -1,7. Até a 0.19 havia um platô entre 50 e 1.500 anos-luz do centro da Via Láctea, e o miolo parecia uniforme.
+- **À vista:** `crowd` aumenta em até 60% a cota de estrelas examinadas no miolo e a reduz na periferia; na altura do Sol vale 1. A exposição (`ref`, em `stars.js`) só considera o que brilha: com buracos negros na conta, um céu de poucas estrelas virava bolhas brancas.
+- **Aproveitamento da cota:** `Node.peak` é o brilho exato da estrela mais brilhante da caixa, calculado sem abri-la. `slip` dá folga só às caixas próximas do Sol, onde as sorteadas são empurradas; aplicada à galáxia inteira, ela deixava o centro da Via Láctea quase vazio.
+- **Nebulosas:** usam `cloudBulge`, o bojo antigo, para continuarem no mesmo lugar.
+
+A 0.20 mudou o lugar e o tipo das estrelas sorteadas do disco velho e do bojo. Galáxias, preços, estrelas reais, jovens e do halo, nebulosas e, fora das elípticas, buracos negros estelares não mudaram. `ship.load` ignora o corpo salvo se ele agora estiver em outro lugar.
 
 **Populações.** Disco jovem, disco velho e bojo somam o total da ficha. Depois do último número, para não mudar nenhuma estrela existente, vêm:
 
