@@ -17,7 +17,7 @@ export function contradictions(b, loose = !!b.real) {
     if (!b.look) {
       say(!(b.P > 0.01) && b.tidal < 0.3 && Math.abs(b.T - bare) > bare * 0.05 + 2 && !b.real, `sem ar, devia ter ${Math.round(bare)} K e tem ${Math.round(b.T)}`); say(b.P > 0.01 && b.T < lit * 0.97, 'com ar, mais frio que o equilíbrio'); say(b.P > 1e-3 && b.cls !== 'molten' && b.T > lit * 4.2, 'estufa forte demais');
       say(b.P > 1e-3 && co2 * b.P > 1.05 * co2Frost(b.T), 'gás carbônico no ar abaixo do ponto em que congela'); say(b.P > 0.05 && b.cls !== 'lava' && !b.real && holdsAir(b.M, b.r, S) > 1.3, 'ar que a gravidade não segura');
-      say(b.T > MELT && !(look.lava > 0.2), 'acima da fusão e desenhado como sólido'); say(look.lava > 0.7 && b.T < 1000, 'mar de lava frio demais'); say(b.bulk === 'aquaria' && S > 1.2 && !(b.P > 1), 'mundo de água perto da estrela e sem vapor'); say(b.cls === 'molten' && !(b.P > 10), 'magma sem atmosfera que o mantenha');
+      say(b.T > MELT && !(look.lava > 0.2), 'acima da fusão e desenhado como sólido'); say(look.lava > 0.7 && b.T < 1000, 'mar de lava frio demais'); say(b.bulk === 'aquaria' && at === 'hot' && !(b.P > 1), 'mundo de água perto da estrela e sem vapor'); say(b.cls === 'molten' && !(b.P > 10), 'magma sem atmosfera que o mantenha');
       say(b.cls === 'lava' && b.P < 5 && !b.real && Math.abs(Math.log10(b.P / rockVapor(1.414 * lit))) > 0.6 && b.air[0][0] !== 'Monóxido de carbono', 'vapor de rocha que não segue a temperatura');
     }
     say(at === 'hot' && /gélido$|frio$|temperado/.test(d.heat) && !/dia/.test(d.heat), `perto da estrela e "${d.heat}"`); say(at === 'cold' && /quente|tórrido|temperado|morno|incandescente|escaldante/.test(d.heat), `longe da estrela e "${d.heat}"`);

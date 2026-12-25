@@ -48,6 +48,10 @@ test('formatação de valores', () => {
 import { ATLAS, COMPASS } from '../js/universe/atlas.js';
 import { getCell } from '../js/universe/cells.js';
 import { frame, sky, turn } from '../js/universe/sky.js';
+import { ranked } from '../js/core/rank.js';
+import { burnt, settling } from '../js/stellar/evolution.js';
+import { solidRadius } from '../js/planet/physics.js';
+import { STAR_GROUPS } from '../js/stellar/famous.js';
 import { clampThrottle, follow, NOTCH, pace, TICKS, wheelStep } from '../js/flight/throttle.js';
 
 const real = (id) => galaxyById('@' + id);
@@ -440,4 +444,34 @@ test('acelerador: sobe aos poucos, desce na hora e nunca arremessa a nave', () =
   assert.ok(throttle < -9.7, `acelerador escondido em ${throttle}`); for (let i = 0; i < 600; i++) speed = pace(speed, throttle, dt); assert.ok(speed < -9.7, 'arremessada ao sair do limite');
   assert.equal(follow(-12, -10, dt), -12); assert.ok(Math.abs(10 * NOTCH - 1) < 1e-9); assert.equal(wheelStep(-100), NOTCH); assert.equal(wheelStep(3, 1) < 0, true); assert.equal(wheelStep(0), 0); assert.ok(Math.abs(wheelStep(-5000)) <= NOTCH);
   for (let i = 1; i < TICKS.length; i++) { const d = TICKS[i].at - TICKS[i - 1].at; assert.ok(d > 0.1 && d < 1.3, `vão de ${d} na régua`); }
+});
+test('brilho de referência: nunca é infinito, nem com o céu ainda vazio', () => {
+  const f = new Float32Array(100); assert.equal(ranked(f, 0, 0), 0); assert.equal(ranked(f, 100, 70), 0); f[3] = 2; f[4] = Infinity; f[5] = NaN; const one = ranked(f, 100, 70); assert.ok(one > 1.9 && one <= 2, String(one));
+  for (let i = 0; i < 100; i++) f[i] = i + 1; const mid = ranked(f, 100, 50); assert.ok(mid > 48 && mid < 53, String(mid)); assert.ok(ranked(f, 100, 1) >= 99); assert.ok(Number.isFinite(ranked(f, 100, 1e9)));
+});
+test('estrelas: o hidrogênio diminui com a idade, e as anãs pequenas são misturadas por inteiro', () => {
+  const sun = describeStar(starFor('0.0.0.0.0*sol')), get = (l, n) => l.find((x) => x[0] === n)?.[1] ?? 0; assert.ok(burnt(1, 4.57) > 0.03 && burnt(1, 4.57) < 0.055, String(burnt(1, 4.57))); assert.ok(get(sun.chem.all, 'Hidrogênio') > 0.66 && get(sun.chem.all, 'Hidrogênio') < 0.71);
+  const byKind = {}, metals = [[], []];
+  for (const id of ['0.0.0.0.0', '@m31', '@lmc']) { const g = galaxyById(id), c = censusOf(g), oldest = describe(g).age;
+    for (let i = 1; i <= 1500; i++) { const s = c.byNumber(Math.max(1, Math.floor(c.total * (i - 0.5) / 1500))); if (!s || s.real) continue; const d = describeStar(s), { all, surface, core, mixed } = d.chem; assert.ok(s.age <= oldest + 1e-6, `${s.id} é mais velha que a galáxia`); if (!all) continue;
+      assert.ok(Math.abs(all.reduce((a, x) => a + x[1], 0) - 1) < 1e-6 && all.every((x) => x[1] >= 0), s.id); const h = all[0][1]; if (s.s.kind === 'ms') assert.ok(h <= d.chem.birth + 1e-9 && h > 0.2, s.id); if (mixed) assert.equal(get(surface, 'Hidrogênio'), get(core, 'Hidrogênio'));
+      if (s.s.kind === 'ms') assert.equal(d.stage === 'Pré-sequência principal', s.age < settling(s.s.m)); if (s.M0 > 0.8 && s.M0 < 1.8) (byKind[s.s.kind === 'ms' || s.s.kind === 'wd' ? s.s.kind : 'giant'] ??= []).push(h); if (id === '0.0.0.0.0' && s.region === 'old') metals[+(s.age > 9)].push(s.feh); } }
+  const mean = (l) => l.reduce((a, b) => a + b, 0) / l.length; assert.ok(mean(byKind.ms) > mean(byKind.giant) && mean(byKind.giant) > mean(byKind.wd), JSON.stringify(Object.entries(byKind).map(([k, l]) => [k, mean(l)]))); assert.ok(mean(byKind.wd) < 0.03);
+  assert.ok(mean(metals[0]) > mean(metals[1]) + 0.15, 'as mais velhas do disco nasceram com menos metais'); for (const s of starCompass()) assert.ok(STAR_GROUPS[s.group], `${s.id} sem grupo na Bússola`);
+});
+test('mundos: órbitas estáveis, luas no lugar, matéria que fecha com a densidade e vida que depende do tempo', () => {
+  const life = [[0, 0], [0, 0]], AUKM = 1.495979e8; assert.ok(Math.abs(solidRadius(0.0708, 'terra') / solidRadius(0.071, 'terra') - 1) < 0.01, 'degrau no raio'); assert.ok(Math.abs(solidRadius(0.0123, 'terra') - 0.2727) < 0.01, 'a Lua tem 0,27 Terra');
+  for (const id of ['0.0.0.0.0', '@m31', '@m87', '@lmc']) { const c = censusOf(galaxyById(id));
+    for (let i = 1; i <= 2200; i++) { const s = c.byNumber(Math.max(1, Math.floor(c.total * (i - 0.5) / 2200))); if (!s || s.real) continue; const sys = systemOf(s);
+      for (const h of sys.hosts) { const l = sys.planets.filter((b) => b.h === h).sort((a, b) => a.orbit.a - b.orbit.a); for (let k = 1; k < l.length; k++) { const [a, b] = [l[k - 1], l[k]], hill = Math.cbrt((a.M + b.M) * 3.003e-6 / (3 * h.s.m)) * (a.orbit.a + b.orbit.a) / 2; assert.ok(b.orbit.a - a.orbit.a > 3.46 * hill, `${b.id}: instável`); assert.ok(a.orbit.a * (1 + a.orbit.e) < b.orbit.a * (1 - b.orbit.e), `${b.id}: órbitas se cruzam`); } }
+      for (const b of sys.bodies) { const p = b.parent; if (b.gas && b.M < 100) assert.ok(b.r > solidRadius(b.M, 'terra') * 1.15, `${b.id}: gasoso compacto demais`);
+        if (p) { const rAu = p.km / AUKM, hill = p.orbit.a * (1 - p.orbit.e) * Math.cbrt(p.M * 3.003e-6 / (3 * p.h.s.m)), { a, e, i: tip } = b.orbit; assert.ok(a / rAu > (b.round ? 2.44 : 1.26) * Math.cbrt(p.density / b.density), `${b.id}: dentro do limite de Roche`); assert.ok(a < hill * (tip > Math.PI / 2 ? 0.94 * (1 - 0.98 * e) : 0.49 * (1 - 0.27 * e)), `${b.id}: escaparia do planeta`); }
+        else if (b.kind === 'planet' && h0(b)) assert.ok(b.orbit.a * (1 - b.orbit.e) > 2.44 * b.h.s.R * 0.00465 * Math.cbrt(1.41 * b.h.s.m / b.h.s.R ** 3 / b.density), `${b.id}: a estrela o despedaçaria`);
+        if (!b.gas && b.core?.length && b.kind !== 'asteroid') { const f = (r) => b.core.reduce((t, x) => t + (r.test(x[0]) ? x[1] : 0), 0), ice = f(/Gelo|Água/), iron = f(/Ferro/), solid = 1 / (ice + iron / 7.9 + (1 - ice - iron) / (b.bulk === 'carbonia' ? 2.73 : 3.3)); assert.ok(b.density > solid * (b.M < 4e-6 ? 0.3 : 0.78), `${b.id}: ${b.density} contra ${solid}`); }
+        if (b.kind === 'planet' && ['terra', 'ocean'].includes(b.cls) && b.age >= 3.8) { const k = +(b.age > 7); life[k][0]++; life[k][1] += b.bio === 2; } } } }
+  const [young, old] = life.map(([n, x]) => x / n); assert.ok(old > young * 1.4, `complexa: ${young} antes e ${old} depois de 7 bilhões de anos`);
+});
+const h0 = (b) => b.h.s.kind !== 'bh';
+test('fichas do Sistema Solar não mostram números inválidos', () => {
+  const bad = (v) => (typeof v === 'number' ? Number.isNaN(v) : Array.isArray(v) && v.some(bad)); for (const b of systemOf(starFor('0.0.0.0.0*sol')).bodies) for (const [k, v] of Object.entries(describeBody(b))) assert.ok(!bad(v), `${b.id}: ${k}`);
 });
