@@ -48,7 +48,7 @@ test('formatação de valores', () => {
 import { ATLAS, COMPASS } from '../js/universe/atlas.js';
 import { getCell } from '../js/universe/cells.js';
 import { frame, sky, turn } from '../js/universe/sky.js';
-import { ranked } from '../js/core/rank.js';
+import { PASSING, closeBy, ranked } from '../js/core/rank.js';
 import { burnt, settling } from '../js/stellar/evolution.js';
 import { solidRadius } from '../js/planet/physics.js';
 import { STAR_GROUPS } from '../js/stellar/famous.js';
@@ -474,4 +474,9 @@ test('mundos: órbitas estáveis, luas no lugar, matéria que fecha com a densid
 const h0 = (b) => b.h.s.kind !== 'bh';
 test('fichas do Sistema Solar não mostram números inválidos', () => {
   const bad = (v) => (typeof v === 'number' ? Number.isNaN(v) : Array.isArray(v) && v.some(bad)); for (const b of systemOf(starFor('0.0.0.0.0*sol')).bodies) for (const [k, v] of Object.entries(describeBody(b))) assert.ok(!bad(v), `${b.id}: ${k}`);
+});
+test('alta velocidade: só riscam os objetos próximos, que estão passando pela nave', () => {
+  const n = 1000, inverse = Float32Array.from({ length: n }, (_, i) => 1 / (i + 1)); // distâncias de 1 a 1000
+  assert.equal(closeBy(inverse, 0, 0.1, 1e9), 0); assert.ok(Math.abs(closeBy(inverse, n, 0.1, 20) - 20 * PASSING) < 1e-9, 'devagar, só o que a nave alcança logo');
+  for (const v of [1e3, 1e6, 1e12]) { const d = closeBy(inverse, n, 0.1, v); assert.ok(d > 95 && d < 105, `a ${v} por segundo, o alcance é ${d}`); } // por mais rápida que seja, os distantes ficam parados
 });

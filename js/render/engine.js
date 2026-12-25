@@ -103,7 +103,7 @@ export class Engine {
     const nucleus = this.nucleus.update(first, cam, { px, time });
     const goal = this.goal ?? (ship.trip && !ship.trip.g.star && !ship.trip.g.neb && !ship.trip.g.body ? ship.trip.g : null);
     this.galaxies.update(near, { px, dpr: this.dpr, dt, time, nucleus, inside, light: this.light, goal }); this.galaxies.light(goal, goal && ship.vectorTo(goal), { px, dpr: this.dpr, light: this.light });
-    this.warp.draw(ship.motion, cam, this.w, this.h);
+    this.warp.draw(ship.motion, cam, this.w, this.h, near, inside ? this.nebulae.near : []);
     this.composer.render(dt);
     this.timer.end();
     this.near = near; this.first = first;
