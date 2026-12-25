@@ -15,6 +15,18 @@ export const pace = (prev, want, dt) => Math.min(want, (prev ?? want - START) + 
 /** Acelerador sob o limite da assistência. Ele acompanha a velocidade real: se ficasse alto e escondido, a nave seria arremessada ao sair do limite. */
 export const follow = (throttle, cap, dt) => (throttle <= cap ? throttle : clampThrottle(Math.max(cap, throttle - FALL * dt)));
 
+// ---- Passar por um sistema estelar não é entrar nele ----
+const GRIP = 400;           // raios da estrela que contam como estar junto dela
+const SLOW = 0.6;           // parte da região do sistema que a nave pode percorrer por segundo e ainda entrar
+/** Tamanho da região de um sistema, em anos-luz. Onde as estrelas se amontoam, cada uma só manda até a metade do caminho da vizinha. */
+export const zoneOf = ({ R, reach = 0, next = Infinity }) => Math.min(Math.max(R * GRIP, reach), next * 0.5);
+/** A velocidade é baixa o bastante para entrar em uma região deste tamanho? */
+export const slowFor = (speed, zone) => speed <= zone * SLOW;
+/** Entra no sistema quem está na região dele e pede pouca velocidade, ou quem parou junto de um planeta ou da própria estrela. */
+export const enters = (star, want, speed, landed = false) => { const zone = zoneOf(star); return (star.d < zone && slowFor(want, zone)) || (slowFor(speed, zone) && (landed || star.d < Math.min(star.R * GRIP, (star.next ?? Infinity) * 0.25))); };
+/** Quem entrou continua dentro até se afastar com folga, para a assistência não ligar e desligar na borda. */
+export const stays = (star, landed = false) => landed || star.d < zoneOf(star) * 1.6;
+
 /** Giro da roda (ou dos dedos no trackpad) em passos do acelerador. */
 export const wheelStep = (deltaY, mode = 0) => { const px = deltaY * (mode === 1 ? 33 : mode === 2 ? 100 : 1); return -Math.sign(px) * Math.min(1, Math.abs(px) / 100) * NOTCH || 0; };
 

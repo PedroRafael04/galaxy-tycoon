@@ -5,7 +5,7 @@ import { turn } from '../universe/sky.js';
 import { EDGE, censusOf, reachOf } from '../stellar/census.js';
 import { pointVert, pointFrag, swarmFrag, RSUN_LY } from './glsl-stars.js';
 import { nucVert } from './glsl.js';
-import { pairOf } from '../stellar/binary.js';
+import { leadOf, pairOf } from '../stellar/binary.js';
 import { starColor, visible } from '../stellar/evolution.js';
 import { ranked } from '../core/rank.js';
 import { crowd, swarm } from '../stellar/density.js';
@@ -143,6 +143,10 @@ export class StarField {
   star(owner, slot) { return !owner ? null : owner.star ? owner : this.census.star(owner, slot); }
   /** Estrela mais próxima da nave: { s, d, R }, com raio em anos-luz. Conta até a superfície: ao lado de uma supergigante, a companheira dela não toma o lugar. */
   nearest() { let best = null; for (const n of this.near) if (n.owner && (!best || n.d - n.R < best.d - best.R)) best = n; return best && { s: this.star(best.owner, best.slot), d: best.d, R: best.R }; }
+  /** Distância até a estrela mais próxima que não é do sistema cuja principal tem o id `lead`. */
+  beyond(lead) {
+    for (const n of this.near.filter((e) => e.owner).sort((a, b) => a.d - b.d)) if (leadOf(this.star(n.owner, n.slot)).id !== lead) return n.d; return Infinity;
+  }
   /** As maiores no céu, candidatas a aparecer como esfera. */
   largest() { return this.near.filter((n) => n.owner).sort((a, b) => b.R / b.d - a.R / a.d).slice(0, 2).map((n) => this.star(n.owner, n.slot)); }
 

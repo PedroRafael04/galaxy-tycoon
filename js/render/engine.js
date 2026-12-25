@@ -17,6 +17,8 @@ import { GpuTimer, Governor, NATIVE, STEPS, readGpu } from './gpu.js';
 import { Studio } from './studio.js';
 import { dressHole, LENS, lensed } from './hole.js';
 import { leadOf, pairOf } from '../stellar/binary.js';
+import { systemOf } from '../planet/system.js';
+import { slowFor } from '../flight/throttle.js';
 import { STRETCH, Warp } from './warp.js';
 import { DETAIL } from '../game/settings.js';
 
@@ -112,7 +114,11 @@ export class Engine {
     const wanted = new Set(among ? this.stars.largest() : []); if (chosen?.star === true) wanted.add(chosen);
     this.star = among && this.stars.near.length ? this.nearestStar(see) : null;
     // Sistema estelar: o da estrela mais próxima, ou o do corpo escolhido quando a nave já está chegando nele
-    const target = ship.trip?.g?.body ? ship.trip.g : chosen?.body ? chosen : null, aim = target && see(target.star), lead = this.star && (leadOf(this.star.s) === this.star.s ? this.star : see(leadOf(this.star.s))), host = this.host = among ? (aim && !(this.star && this.star.d < aim.d) ? { ...aim, R: starRadius(aim.s) } : lead) : null; if (host) { wanted.add(host.s); const p = pairOf(host.s); if (p) wanted.add(p.a).add(p.b); }
+    const target = ship.trip?.g?.body ? ship.trip.g : chosen?.body ? chosen : null, aim = target && see(target.star), main = this.star && (leadOf(this.star.s) === this.star.s ? this.star : see(leadOf(this.star.s))), chase = aim && !(this.star && this.star.d < aim.d);
+    // Um sistema só se abre para quem vai devagar, já entrou nele ou o escolheu. Em alta velocidade a nave passa por ele como por qualquer estrela
+    const own = ship.trip?.g ?? chosen, goalStar = own?.body ? own.star : own?.star === true ? own : null, next = main ? this.stars.beyond(main.s.id) : Infinity, open = !!main && (ship.guest === main.s.id || (goalStar && leadOf(goalStar).id === main.s.id) || slowFor(ship.realSpeed, next * (this.planets.system?.star.id === main.s.id ? 1 : 0.5)));
+    if (this.star) { const sys = open ? systemOf(main.s) : null; Object.assign(this.star, { lead: main.s.id, next, reach: sys?.alive ? sys.radius : 0 }); }
+    const host = this.host = among ? (chase ? { ...aim, R: starRadius(aim.s) } : open ? main : null) : null; if (host) { wanted.add(host.s); const p = pairOf(host.s); if (p) wanted.add(p.a).add(p.b); }
     const size = (e) => e.s.s.R / e.d, bodies = [...wanted].map(see).sort((a, b) => size(b) - size(a)), pit = bodies.find((e) => e.s.s.kind === 'bh' && lensed(e.s, e.d, px)); bodies.splice(0, 99, ...bodies.filter((e) => e.s.s.kind !== 'bh').slice(0, 3));
     this.lens.enabled = !!pit; if (pit) dressHole(this.lens.uniforms, pit.s, pit.rel, cam, px, time);
     const big = this.bodies.update(bodies, cam, { px, time }) / (this.h * this.dpr * 0.5);

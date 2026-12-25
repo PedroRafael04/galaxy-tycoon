@@ -1,7 +1,7 @@
 // A nave: posição de altíssima precisão, voo livre com acelerador logarítmico, órbita e viagem automática.
 import * as THREE from 'three';
 import { UNIVERSE_RADIUS } from '../config.js';
-import { clampThrottle, follow, HOLD, pace } from './throttle.js';
+import { clampThrottle, enters, follow, HOLD, pace, stays } from './throttle.js';
 import { relative, offset, len, EARTH } from '../universe/position.js';
 import { describe } from '../universe/galaxy.js';
 import { starFrame, starRadius } from '../render/star-body.js';
@@ -14,7 +14,7 @@ export const HORIZON_STOP = 2; // raios de Schwarzschild: o mais perto que a nav
 const STAR_STOP = 1.25;       // raios da estrela: a nave não encosta na superfície
 const stopOf = (st) => (st.s.kind === 'bh' ? HORIZON_STOP : STAR_STOP);
 /** Distância mínima segura do centro de uma galáxia ou de uma estrela. */
-const floorOf = (o) => (o.core ? o.R * HORIZON_STOP : o.body ? o.R * bodyStop(o) : o.neb ? o.R * 0.05 : o.star ? starRadius(o) * stopOf(o) : describe(o).bh.rs * HORIZON_STOP);
+const floorOf = (o) => (o.central ? o.R * HORIZON_STOP : o.body ? o.R * bodyStop(o) : o.neb ? o.R * 0.05 : o.star ? starRadius(o) * stopOf(o) : describe(o).bh.rs * HORIZON_STOP);
 /** Raios de um corpo: planetas de gás e com ar têm uma margem maior, e os irregulares já são medidos pelo ponto mais alto. */
 const bodyStop = (b) => (b.gas ? 1.06 : b.round === false ? 1.12 : b.P > 0.01 ? 1.025 : 1.012);
 const TELE = 1.9; // objetos reais são vistos de mais longe e com zoom, sem a distorção de perspectiva de uma foto de perto
@@ -26,7 +26,7 @@ export class Ship {
     this.quat = new THREE.Quaternion();
     this.vel = new THREE.Vector3();
     this.throttle = 4.3; this.pace = null; // ritmo atual, em log10; nulo com a nave parada
-    this.assist = true; this.trip = null; this.focus = null;
+    this.assist = true; this.trip = null; this.focus = null; this.guest = null; // guest: id da estrela principal do sistema em que a nave entrou. Os outros ela só atravessa
     this.motion = new THREE.Vector3(); // velocidade real, com direção: na viagem automática, vem da trajetória
     this.realSpeed = 0; this.limited = false; this.atEdge = false;
     this.zoom = 1;               // campo de visão: abaixo de 1, a câmera age como teleobjetiva
@@ -147,14 +147,17 @@ export class Ship {
     const dir = new THREE.Vector3(input.x, input.y, -input.z);
     if (input.moving) this.zoom += (1 - this.zoom) * (1 - Math.exp(-dt * 1.2));
     let speed = 0; this.limited = false;
+    if (this.guest && !(star?.lead === this.guest && stays(star, !!world))) this.guest = null;
+    if (star && !this.guest && dir.lengthSq() && enters(star, 10 ** (this.throttle + (input.boost ? 1 : 0)), this.realSpeed, !!world)) this.guest = star.lead;
     if (dir.lengthSq()) {
       dir.normalize().applyQuaternion(this.quat);
       this.pace = pace(this.pace, this.throttle + (input.boost ? 1 : 0), dt); speed = 10 ** this.pace; let limit = Infinity;
       if (this.assist) {
         const cap = (d) => { limit = Math.min(limit, d); };
         const clear = (e) => { const f = floorOf(e.s ?? e.g); return Math.max(e.d - f, f * 0.02); };
-        if (world) cap(clear(world) * (V(world.rel).dot(dir) < 0 ? 3 : 1));
-        if (star && star.d < Math.max(star.R * 400, star.reach ?? 0)) cap(clear(star) * (V(star.rel).dot(dir) < 0 ? 4 : 1.1));
+        // Só o sistema em que a nave entrou a segura. No núcleo de uma galáxia há uma estrela a cada instante, e frear em todas impediria de acelerar
+        if (world && this.guest) cap(clear(world) * (V(world.rel).dot(dir) < 0 ? 3 : 1));
+        if (star && this.guest) cap(clear(star) * (V(star.rel).dot(dir) < 0 ? 4 : 1.1));
         if (nearest && nearest.d < nearest.g.R * 2.5) cap(clear(nearest) * (V(nearest.rel).dot(dir) < 0 ? 4 : 1.1)); // sair é mais rápido que entrar
         if (target && V(target.rel).normalize().dot(dir) > 0.85) cap(clear(target) * 1.1);
         if (speed >= limit * 0.98) { this.limited = true; speed = Math.min(speed, limit); this.pace = Math.log10(speed); this.throttle = follow(this.throttle, this.pace, dt); }
