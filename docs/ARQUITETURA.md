@@ -17,7 +17,7 @@ Não há etapa de build: são módulos ES e Three.js 0.170 via CDN.
 | `js/nebula/` | Catálogo de nebulosas de cada galáxia, aparência e ficha |
 | `js/render/` | Campo de pontos, galáxias volumétricas, céu interno, estrelas de perto, buraco negro, shaders |
 | `js/flight/` | Nave, assistência, viagem automática, entrada |
-| `js/game/` | Saldo, propriedades, salvamento |
+| `js/game/` | Saldo, propriedades, salvamento, configurações |
 | `js/ui/` | HUD, ficha, contrato, Bússola Cósmica e catálogo |
 | `assets/maps/` | Mapas reais da Terra, da Lua, de Marte, de Júpiter e de três luas de Júpiter |
 | `tools/` | Geradores do banco do Grupo Local, do catálogo de estrelas, das formas das nebulosas, dos exoplanetas e das luas |
@@ -41,6 +41,19 @@ O jogo desenha por WebGL 2, ou seja, pela placa de vídeo. CUDA não é acessív
 - **Placa errada:** no Windows, o navegador pode ignorar o pedido pela placa dedicada. A abertura informa a placa em uso e, se for a integrada ou o processador, explica como trocar.
 - **Medidor:** a tecla `M` mostra quadros por segundo, pior quadro, tempo da placa e do processador e resolução.
 - **Módulo novo:** acrescente-o à lista de `modulepreload` do `index.html`; `npm test` acusa se faltar.
+
+## Configurações e pausa
+
+`js/game/settings.js` define as opções (`OPTIONS`), as predefinições (`PRESETS`) e o que cada nível significa (`DETAIL`), sem conhecer a interface nem o desenho. `Settings.on` avisa quem escuta quais chaves mudaram.
+
+- **Aplicação:** `Engine.tune` cuida do desenho; `main.js`, da interface. `js/ui/settings.js` monta as abas a partir de `OPTIONS`.
+- **Opção nova:** acrescente-a a `OPTIONS`, trate-a em `tune` ou em `main.js` e ponha o controle na aba. Gravações antigas recebem o padrão, e valores inválidos são recusados por `clean`.
+- **Predefinições:** "Alto" é o jogo original, e `npm test` confere isso. A predefinição ativa é deduzida dos valores (`presetOf`), não gravada.
+- **Ajuste automático:** o `Governor` parte do que o jogador escolheu. Só amplia a imagem se a resolução for de 100% ou mais, e considera o limite de quadros para não confundir 30 por escolha com lentidão.
+- **Onde ficam:** só no navegador, e não na nuvem, porque dependem do aparelho.
+- **Idioma:** `LANGUAGES` lista os idiomas; `ready: false` mostra "em breve". Os textos ainda estão no código, e extraí-los para um dicionário é o primeiro passo da tradução.
+- **Tamanho da interface:** `--ui` amplia os painéis com `zoom`. `fit`, em `main.js`, limita o valor ao que cabe e troca as classes `w1480`, `w1240` e `w940`, que substituem media queries: elas dependem da largura dividida pelo tamanho escolhido.
+- **Pausa:** `held` interrompe `ship.update`, o relógio dos planetas e o HUD, mas o desenho continua, para as configurações terem efeito visível. `toTitle` salva a posição e, no meio de uma viagem automática, salva o destino.
 
 ## Desvio para o vermelho
 

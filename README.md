@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Versão 0.18.2" src="https://img.shields.io/badge/vers%C3%A3o-0.18.2-a9e5c0?labelColor=0a1a14">
+  <img alt="Versão 0.19.0" src="https://img.shields.io/badge/vers%C3%A3o-0.19.0-a9e5c0?labelColor=0a1a14">
   <img alt="Three.js 0.170" src="https://img.shields.io/badge/three.js-0.170-a9e5c0?labelColor=0a1a14">
   <img alt="WebGL 2" src="https://img.shields.io/badge/WebGL-2-a9e5c0?labelColor=0a1a14">
   <img alt="Sem etapa de build" src="https://img.shields.io/badge/build-nenhum-a9e5c0?labelColor=0a1a14">
@@ -223,6 +223,7 @@ O saldo inicial é de US$ 10 tredecilhões (10⁴³). A Via Láctea custa cerca 
 | `O` `V` | modo órbita, assistência de aproximação |
 | `Espaço` | parar |
 | `H` `M` | esconder a interface, medidor de desempenho |
+| `Esc` | fechar o painel ou a ficha aberta e, depois, pausar |
 
 No celular, arraste para girar e segure **Avançar** para voar.
 
@@ -238,6 +239,25 @@ As velocidades vão de metros a bilhões de anos-luz por segundo. Para o ajuste 
 Em alta velocidade, as estrelas e galáxias próximas viram riscos ao passar pela nave. As distantes continuam paradas no fundo.
 
 ![Viagem em alta velocidade entre as estrelas da Via Láctea](docs/img/alta-velocidade.jpg)
+
+## Pausa e configurações
+
+O botão **Menu** ou a tecla `Esc` param a nave e os planetas. De lá se continua, se abre a ajuda, se mudam as configurações ou se volta ao menu inicial, com a posição salva.
+
+| Menu de pausa | Configurações, com efeito imediato |
+|:-:|:-:|
+| ![Menu de pausa com Saturno ao fundo](docs/img/tela-pausa.jpg) | ![Aba de gráficos das configurações](docs/img/tela-configuracoes.jpg) |
+
+Na primeira vez, o jogo escolhe a qualidade conforme a placa de vídeo. As predefinições mudam cinco opções, e cada uma também pode ser ajustada sozinha:
+
+| Predefinição | Resolução | Estrelas examinadas | Galáxias e nebulosas | Mapa dos planetas | Brilho |
+|---|---:|---:|---|---:|---|
+| Baixo | 60% | 26 mil | metade dos passos | até 1024 | desligado |
+| Médio | 80% | 45 mil | 75% dos passos | até 2048 | normal |
+| Alto | 100% | 68 mil | completo | até 2048 | normal |
+| Ultra | 140% | 120 mil | 60% mais passos | até 4096 | normal |
+
+Há ainda ajuste automático, limite de quadros, tela cheia, campo de visão, riscos em alta velocidade, tamanho e opacidade da interface, nomes sobre os objetos, letreiro de chegada e medidor de desempenho. As abas Idioma e Som já existem: por enquanto só há português, e o jogo ainda não tem som.
 
 ## Como rodar
 
