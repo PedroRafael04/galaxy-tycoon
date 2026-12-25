@@ -61,7 +61,11 @@ O jogo desenha por WebGL 2, ou seja, pela placa de vídeo. CUDA não é acessív
 
 ## Alta velocidade
 
-`js/render/warp.js` transforma os pontos do céu (estrelas, galáxias e nebulosas) em riscos ao longo do movimento real da nave, abre o campo de visão e estica a imagem nas bordas. A intensidade depende de quantos vizinhos a nave cruza por segundo, não do valor da velocidade: por isso funciona entre estrelas e entre galáxias. Os riscos reaproveitam os shaders dos pontos; ao mudar um deles, mantenha as linhas de `gl_Position` e `gl_PointSize` no mesmo formato. Quem ativa "reduzir movimento" no sistema não vê o efeito.
+`js/render/warp.js` transforma em riscos só os objetos próximos que estão passando pela nave e abre o campo de visão. A intensidade depende de quantos vizinhos a nave cruza por segundo, não do valor da velocidade: por isso funciona entre estrelas e entre galáxias. Quem ativa "reduzir movimento" no sistema não vê o efeito.
+
+- **Quem risca:** `closeBy` (`js/core/rank.js`) dá o alcance. Entra o que a nave alcança em 0,6 segundo (`PASSING`), até o limite de uma fração dos objetos à vista, para o fundo ficar parado em qualquer velocidade: 16% das estrelas, 2,5% das galáxias e 1% das nebulosas. Esses três números estão em `Warp.draw`.
+- **Galáxias e nebulosas grandes no céu:** o passe `STRETCH` estica só a área que cada uma cobre, até seis por vez, e apenas enquanto a nave passa por elas.
+- **Shaders:** os riscos reaproveitam os dos pontos; ao mudar um deles, mantenha as linhas de `gl_Position` e `gl_PointSize` no mesmo formato.
 
 ## O interior das galáxias
 

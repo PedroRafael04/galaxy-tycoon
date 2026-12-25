@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Versão 0.18.1" src="https://img.shields.io/badge/vers%C3%A3o-0.18.1-a9e5c0?labelColor=0a1a14">
+  <img alt="Versão 0.18.2" src="https://img.shields.io/badge/vers%C3%A3o-0.18.2-a9e5c0?labelColor=0a1a14">
   <img alt="Three.js 0.170" src="https://img.shields.io/badge/three.js-0.170-a9e5c0?labelColor=0a1a14">
   <img alt="WebGL 2" src="https://img.shields.io/badge/WebGL-2-a9e5c0?labelColor=0a1a14">
   <img alt="Sem etapa de build" src="https://img.shields.io/badge/build-nenhum-a9e5c0?labelColor=0a1a14">
@@ -235,7 +235,9 @@ As velocidades vão de metros a bilhões de anos-luz por segundo. Para o ajuste 
 - **Sem arremesso:** quando a assistência de aproximação segura a nave, o acelerador desce junto. Ao sair de perto do objeto, ela continua no ritmo em que estava.
 - **Distância na tela:** o objeto selecionado mostra ao lado quanto falta para chegar a ele. Fora da vista, a distância aparece junto da agulha. Em planetas e estrelas, conta até a superfície; em galáxias e nebulosas, até o centro.
 
-![Viagem em alta velocidade entre galáxias](docs/img/alta-velocidade.jpg)
+Em alta velocidade, as estrelas e galáxias próximas viram riscos ao passar pela nave. As distantes continuam paradas no fundo.
+
+![Viagem em alta velocidade entre as estrelas da Via Láctea](docs/img/alta-velocidade.jpg)
 
 ## Como rodar
 
