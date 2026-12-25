@@ -55,6 +55,8 @@ O jogo desenha por WebGL 2, ou seja, pela placa de vídeo. CUDA não é acessív
 
 `js/flight/throttle.js` guarda as regras, em log10 de anos-luz por segundo e sem Three.js, para os testes. `ship.throttle` é o que o jogador pede e `ship.pace` é o ritmo do momento: sobe no máximo `RAMP` ordens de grandeza por segundo e desce na hora. `follow` baixa o acelerador até o limite da assistência; sem isso, ele ficaria alto e escondido, e a nave seria arremessada ao sair do limite. **Qualquer limite novo de velocidade precisa passar por `cap`, em `ship.js`.** `js/ui/speed-bar.js` desenha a régua, com 6 ordens de grandeza à vista (`SPAN`), e nunca salta para o ponto clicado.
 
+`hold` (em `ship.js`) mantém a nave fora de horizontes e superfícies, seja qual for a âncora. `engine.star` é a estrela mais próxima e vale para o voo; `engine.sight` é a que domina a vista e serve só aos textos.
+
 `gapTo` (`js/ui/hud.js`) dá a distância que falta, usada ao lado do objeto, na agulha e na ficha.
 
 ## Alta velocidade
@@ -71,7 +73,7 @@ O número de estrelas declarado na ficha é exato: a Via Láctea tem 200.000.000
 2. A nave abre primeiro as caixas que podem conter as estrelas mais brilhantes vistas dali, examinando até 68 mil estrelas. As caixas em volta da nave abrem sempre, até a última: sem isso, uma anã vermelha sumiria com os planetas dela quando a nave estivesse ao lado. Galáxias pequenas, como Segue 1 (1.562 estrelas), aparecem inteiras.
 3. O identificador é `galáxia*número`, e `byNumber(n)` encontra qualquer estrela descendo a árvore. `npm test` confere a conservação da soma e enumera Segue 1 por completo.
 
-4. **Corte por brilho** (`js/render/stars.js`): cada estrela aparece conforme o próprio brilho visto da nave, comparado ao menor brilho que o censo garante ali (`faint`). Sem esse corte, as caixas abertas aparecem como cubos de estrelas em volta da nave.
+4. **Corte por brilho** (`js/render/stars.js`): cada estrela aparece conforme o próprio brilho visto da nave, comparado ao menor brilho que o censo garante ali (`faint`). Sem esse corte, as caixas abertas aparecem como cubos de estrelas em volta da nave. A referência de brilho vem de `ranked` (`js/core/rank.js`), que nunca devolve infinito: até a 0.18.0, um céu ainda vazio ao entrar em uma galáxia gerava um número inválido, e todas as estrelas sumiam.
 
 **Populações.** Disco jovem, disco velho e bojo somam o total da ficha. Depois do último número, para não mudar nenhuma estrela existente, vêm:
 
@@ -79,6 +81,8 @@ O número de estrelas declarado na ficha é exato: a Via Láctea tem 200.000.000
 - **Aglomerados das nebulosas** (`js/stellar/nursery.js`): até 440 estrelas nascidas com cada nebulosa, a anã branca de uma planetária, a Wolf-Rayet de uma bolha. As que acendem o gás no desenho são estrelas reais do censo. A designação leva `N/`, e cada nebulosa reserva 512 números.
 
 Elípticas são sorteadas em um cubo, que `round` (`density.js`) transforma em elipsoide de borda rala.
+
+**Composição** (`chemistry`, em `star.js`): o hidrogênio gasto sai da energia emitida até hoje (`burnt`). Abaixo de 0,35 sol a estrela se mistura por inteiro, e núcleo e atmosfera são iguais; nas outras, os elementos novos ficam no núcleo. `metalDrift` tira metais das estrelas velhas do disco, e `within` impede que uma estrela seja mais velha que a galáxia. Nada disso muda número, nome ou lugar. Licença: estrelas em pré-sequência principal (`settling`) já aparecem com o brilho e o tamanho finais, e a ficha avisa.
 
 Massa e idade seguem a função de massa de Kroupa. `evolution.js` transforma as duas em fase, luminosidade, raio e temperatura com receitas aproximadas. Buracos negros estelares e companheiras de estrelas duplas não entram na conta: veja a seção a seguir.
 
@@ -136,6 +140,9 @@ Pulsares e magnetares acrescentados depois levam `late: true` e ocupam os últim
 - **Sorteados** (`js/planet/system.js`): cerca de 90% das estrelas têm sistema. Entre as que mais se veem no céu, gigantes e massivas, são de 70% a 85%, por licença poética (`CHANCE`): é a chance delas que o jogador percebe ao voar, e `npm test` a confere. Tipo e metalicidade da estrela, linha do gelo, luz recebida e gravidade decidem o que se forma, quem segura atmosfera e que classe resulta (`physics.js`). O sorteio usa a semente da estrela e não toca no RNG do censo.
 - **Sistemas enormes** (`scale`): cerca de um em cada quatro, com 9 a 20 planetas pedidos, luas em maior número e até cinco cinturões. O sorteio é à parte. O passo entre as órbitas respeita o raio de Hill mútuo, e os vãos extras recebem os cinturões. O desenho aceita até 400 corpos (`DOTS`, em `js/render/planets.js`).
 - **Coesão** (`weather` em `physics.js`): estrela → idade do corpo → luz → ar → mar → pressão → temperatura → classe → vida, sempre nessa ordem. `AGES` guarda as idades mínimas (crosta 0,004 na zona amena, oceano de magma perto da estrela 0,1, ar 0,6, mar 1, micróbios 1,5 e florestas 3,8 bilhões de anos), `delay` diz quanto tempo depois da estrela cada tipo de corpo nasce, e `habitable` calcula a zona habitável de Kopparapu et al. (2014). Na zona, a pressão de gás carbônico é calculada para chegar à temperatura, como faz o ciclo do carbono. `tests/coherence.js` lista as contradições proibidas; ao criar uma classe, acrescente ali as regras dela.
+- **Órbitas** (`nearestStable`): um planeta nasce a pelo menos 4 raios de Hill mútuos do vizinho de dentro e fora do limite de Roche da estrela; se o sorteio o põe mais perto, a órbita é empurrada para fora antes de o clima ser calculado. Luas ficam entre o limite de Roche e o de fuga (Domingos et al., 2006), e nenhum gigante passa de 2% da massa da estrela.
+- **Raio e interior:** abaixo de 0,07 Terra a densidade dos sólidos é constante (`solidRadius`), porque a gravidade quase não os comprime. `balance` acerta a composição sorteada para fechar com a densidade; corpos de menos de cerca de 200 km podem ter vãos.
+- **Vida:** a chance cresce com a idade, de 1,5 a 5 bilhões de anos para micróbios e de 3,8 a 8,8 para vida complexa.
 - **Balanço de energia** (`physics.js`): `equilibrium` dá a temperatura sem ar, sempre com o mesmo albedo da ficha, e `innerHeat` soma o calor interno. `holdsAir` (linha costeira cósmica) decide quem segura gases: `molten` só existe com vapor primordial (Hamano et al., 2013), a exceção aos 0,6 bilhão de anos, e um mundo de água que perde o vapor vira rocha. `co2Frost` limita o gás carbônico, `rockVapor` dá a pressão do ar de um mundo de lava, `MELT` (1.350 K) é a fusão da rocha e `DUST` (1.300 K, em `system.js`) apaga cinturões e luas pequenas. Sorteios novos em `weather` usam um gerador à parte, para não mudar os outros planetas do sistema. Duas licenças: as frestas nas nuvens dos mundos derretidos, e gigantes gasosos jovens e distantes, que ficam frios embora na natureza ainda brilhassem com calor próprio.
 - **Cores e anéis** (`tones.js`, `rings.js`): cada tom exótico traz nome e causa, que a ficha mostra. Mundos reais só usam as cores clássicas. O tamanho dos anéis sai do limite de Roche, e a matéria, da luz: gelo longe da estrela, rocha perto dela.
 - **Nomes:** planeta `HZS KQ4827-M7B3 b`, lua `… b II`, asteroide `A/QX214`, planeta anão `D/QX214`.

@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Versão 0.18.0" src="https://img.shields.io/badge/vers%C3%A3o-0.18.0-a9e5c0?labelColor=0a1a14">
+  <img alt="Versão 0.18.1" src="https://img.shields.io/badge/vers%C3%A3o-0.18.1-a9e5c0?labelColor=0a1a14">
   <img alt="Three.js 0.170" src="https://img.shields.io/badge/three.js-0.170-a9e5c0?labelColor=0a1a14">
   <img alt="WebGL 2" src="https://img.shields.io/badge/WebGL-2-a9e5c0?labelColor=0a1a14">
   <img alt="Sem etapa de build" src="https://img.shields.io/badge/build-nenhum-a9e5c0?labelColor=0a1a14">
@@ -92,7 +92,9 @@ A Bússola Cósmica lista os mais próximos no filtro "Perto: buracos negros".
 
 ## Estrelas
 
-De anãs vermelhas a hipergigantes, passando por Wolf-Rayet, cefeidas, estrelas de carbono e anãs brancas. Massa e idade definem a fase da vida, o tamanho, a cor, a superfície e o destino de cada uma.
+De anãs vermelhas a hipergigantes, passando por Wolf-Rayet, cefeidas, estrelas de carbono e anãs brancas. Massa e idade definem a fase da vida, o tamanho, a cor, a superfície, a composição e o destino de cada uma.
+
+A ficha mostra quanto do hidrogênio original já foi gasto. Uma estrela nasce com cerca de 70% de hidrogênio em massa, o Sol de hoje já consumiu uns 5% do seu, uma gigante velha gastou boa parte, e uma anã branca é quase só carbono e oxigênio. As estrelas mais antigas do disco também nasceram com menos metais, porque o gás da galáxia ainda era pouco enriquecido.
 
 | | | |
 |:-:|:-:|:-:|
@@ -175,6 +177,8 @@ A temperatura também precisa fechar com a aparência. Os testes refazem a conta
 - Gás carbônico que passa do ponto de congelar cai como neve e deixa o ar.
 - Num mundo de lava, o ar é a própria rocha evaporada, e fica mais espesso quanto mais quente é o lado do dia.
 - Cinturões e luas pequenas não existem onde a poeira evaporaria.
+
+Outros testes conferem o resto da física: as órbitas vizinhas guardam a distância que a gravidade exige, nenhuma lua está dentro do limite de Roche nem longe a ponto de escapar, a matéria do interior fecha com a densidade, e a vida complexa só surge depois de 3,8 bilhões de anos, com mais chance quanto mais velho o mundo.
 
 ![Ficha de um gigante gasoso gerado](docs/img/tela-mundo-gerado.jpg)
 
