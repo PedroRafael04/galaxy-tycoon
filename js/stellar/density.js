@@ -71,22 +71,42 @@ export function round([x, y, z], q) {
 }
 
 /** Quanto o céu se enche conforme o lugar, em raios da galáxia: mais estrelas à vista no miolo e menos na periferia. Vale 1 na altura do Sol. */
-export const crowd = (r) => 1 + 0.6 * (1 - step(0.02, 0.42, r)) - 0.45 * step(0.55, 1, r);
+export const crowd = (r) => 1 + 1.6 * (1 - step(0.02, 0.42, r)) - 0.45 * step(0.55, 1, r);
+/** Quanto brilha o enxame de estrelas pequenas demais para se distinguir, de 0 a 1: nada na altura do Sol, tudo a poucos anos-luz do centro. */
+export const swarm = (r, total) => (1 - step(-2.6, -0.75, Math.log10(Math.max(r, 1e-9)))) * step(6.5, 9.3, Math.log10(Math.max(total, 1)));
 
 /** Parcela das estrelas que mora no esferoide central. Até uma irregular sem bojo visível guarda ali um terço delas. */
 export const coreShare = (v) => { const least = v.kind === 3 ? 0.35 : 0.2; return v.kind === 1 ? 1 : v.kind === 5 ? 0.985 : Math.min(0.9, least + (1 - least) * Math.max(0.02, v.bulge)); };
 
 /**
- * Onde moram as estrelas do bojo, ou de uma elíptica inteira: soma de gaussianas [parcela, tamanho], achatadas por q. São os tamanhos do shader
- * seguidos de uma escada de gaussianas cada vez menores. Cada degrau tem `STEP` do tamanho e `LESS` das estrelas do anterior, o que dá uma
- * densidade que sobe sem parar até o buraco negro, com expoente perto de -1,7, como a medida no centro da Via Láctea.
- * @param inner tamanho do menor degrau, em raios da galáxia
+ * Aglomerado nuclear: as estrelas que cercam o buraco negro central. A meta é a do centro da Via Láctea, 10 milhões de estrelas por parsec cúbico,
+ * medida como média em uma esfera de 1 parsec de diâmetro, e vale para toda galáxia que tenha estrelas para isso: ele nunca leva mais de uma em cada dez.
  */
-const STEP = 0.36, LESS = 0.27;
-export function spheroid(v, inner = 2e-5) {
-  const s = v.bulgeSize, list = v.kind !== 1 && v.kind !== 5 ? [[0.6, s * 1.7], [0.27, s * 0.75], [0.1, s * 0.28]] : v.plummer ? [[0.5, 0.5], [0.4, 0.26], [0.1, 0.1]] : [[0.5, 0.48], [0.32, 0.22], [0.13, 0.09], [0.05, 0.03]];
+export const PARSEC = 3.26156, PACKED = 1e7;
+export const nuclearCount = (total) => Math.min(PACKED * Math.PI / 6, total * 0.005);
+
+const erf = (x) => { const t = 1 / (1 + 0.3275911 * x); return 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); };
+/** Parcela de uma gaussiana de tamanho s que fica a menos de r do centro. */
+const inside = (r, s) => { const x = r / s; return x < 0.05 ? 0.752253 * x ** 3 : erf(x) - 1.128379 * x * Math.exp(-x * x); };
+/** Quantas estrelas da soma de gaussianas ficam a menos de r do centro. */
+export const within = (list, r, q) => list.reduce((sum, [a, s]) => sum + a * inside(r, s * Math.cbrt(q)), 0);
+
+/**
+ * Onde moram as estrelas do bojo, ou de uma elíptica inteira: soma de gaussianas [parcela, tamanho], achatadas por q. São os tamanhos do shader
+ * seguidos de uma escada de gaussianas cada vez menores, para que a densidade suba sem parar até o buraco negro. A essa escada soma-se a do
+ * aglomerado nuclear, em que ela cai com expoente -1,8. Cada degrau tem `STEP` do tamanho do anterior.
+ * @param n estrelas do esferoide; R raio da galáxia e rs do buraco negro, em anos-luz
+ */
+const STEP = 0.36, LESS = 0.27, RISE = 1.2; // dentro do aglomerado, as estrelas até o raio r crescem com r^RISE
+export function spheroid(v, { n, total, R, rs = 0 }) {
+  const s = v.bulgeSize, pc = PARSEC / R, inner = Math.max(0.005 * pc, rs / R * 100), q = v.bulgeQ;
+  const list = v.kind !== 1 && v.kind !== 5 ? [[0.6, s * 1.7], [0.27, s * 0.75], [0.1, s * 0.28]] : v.plummer ? [[0.5, 0.5], [0.4, 0.26], [0.1, 0.1]] : [[0.5, 0.48], [0.32, 0.22], [0.13, 0.09], [0.05, 0.03]];
   for (let [a, r] = list.at(-1); (r *= STEP) > inner;) list.push([a *= LESS, r]);
-  const sum = list.reduce((t, c) => t + c[0], 0); return list.map(([a, r]) => [a / sum, r]);
+  const sum = list.reduce((t, c) => t + c[0], 0), bulge = list.map(([a, r]) => [a / sum, r]), goal = nuclearCount(total) / n, half = pc / 2, lack = goal - within(bulge, half, q); if (!(lack > 0)) return bulge;
+  const edge = Math.max(inner * 3, half * Math.min(16, 0.05 * total / nuclearCount(total)) ** (1 / RISE)), nest = []; for (let r = edge, a = 1; r > inner; r *= STEP, a *= STEP ** RISE) nest.push([a, r]);
+  nest.push([0.5, edge / STEP], [0.25, edge / STEP ** 2]); // por fora ele rareia aos poucos, sem borda
+  const k = lack / within(nest, half, q), used = Math.min(0.5, nest.reduce((t, c) => t + c[0] * k, 0));
+  return [...bulge.map(([a, r]) => [a * (1 - used), r]), ...nest.map(([a, r]) => [a * k, r])];
 }
 
 /** Bojo em que as nebulosas são sorteadas: o gás não se amontoa junto do buraco negro. Não mude: moveria as nebulosas de lugar. */

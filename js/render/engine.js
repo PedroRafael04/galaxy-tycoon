@@ -107,7 +107,7 @@ export class Engine {
     // Interior da galáxia: o censo de estrelas e as que já aparecem como esferas
     if (ship.trip) censusOf(ship.trip.g.g ?? ship.trip.g).prepare(4); else if (first && first.d < first.g.R * Math.max(3, reachOf(first.g))) censusOf(first.g).prepare(2.5); // adianta o mapa da galáxia de destino
     const inside = this.inside = first ? insideness(first.d, first.g.R) : 0, outer = this.outer = first ? haloness(first.d, first.g) : 0, among = inside > 0 || outer > 0; // no disco, ou entre as estrelas do halo
-    this.stars.update(among ? first.g : null, first?.rel.map((x) => -x), { px, dpr: this.dpr, dt, fade: inside, light: this.light, outer, clouds: this.nebulae.near });
+    this.stars.update(among ? first.g : null, first?.rel.map((x) => -x), { px, dpr: this.dpr, dt, fade: inside, light: this.light, camera: cam, outer, clouds: this.nebulae.near });
     const see = (s) => { const rel = ship.vectorTo(s); return { s, rel, d: Math.hypot(rel[0], rel[1], rel[2]) }; };
     const wanted = new Set(among ? this.stars.largest() : []); if (chosen?.star === true) wanted.add(chosen);
     this.star = among && this.stars.near.length ? this.nearestStar(see) : null;

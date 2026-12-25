@@ -60,7 +60,7 @@ class Node {
     this.kids = null; this.stars = null; this.seen = 0; this.slip = null;
     this.k = n <= LEAF ? n : SHOW; this.qhi = n <= LEAF ? 1 : qlo + (1 - qlo) * SHOW / n;
     this.peak = tree.pop.brightest(qlo + (1 - qlo) / n * makeRng(seed)()); // o primeiro sorteio de `fill`: a mais brilhante da caixa, sem precisar abri-la
-    const s = 2 / (1 << depth); this.half = s / 2;
+    const s = 2 / 2 ** depth; this.half = s / 2;
     this.cx = -1 + (x + 0.5) * s; this.cy = -1 + (y + 0.5) * s; this.cz = -1 + (z + 0.5) * s;
     this.hx = this.hy = this.hz = this.half;
     if (tree.round || tree.size !== 1) this.bend(depth);
@@ -87,9 +87,10 @@ export class Census {
     this.last = this.total - (this.real.length - this.fixed);
     this.home = g.id === '0.0.0.0.0' ? relative(EARTH, g.pos) : null;
     const disc = v.kind !== 1, rng = makeRng(hash(g.seed, 0xce05)), left = this.total - this.fixed;
-    const bulge = coreShare(v), balls = spheroid(v, Math.max(2e-5, d.bh.none ? 0 : d.bh.rs / g.R * 2000)), wide = (list) => list.some((b) => b[1] > 0.3); // bojos pequenos nem chegam perto da borda da caixa
+    const bulge = coreShare(v), wide = (list) => list.some((b) => b[1] > 0.3); // bojos pequenos nem chegam perto da borda da caixa
     const young = Math.min(disc ? 0.6 : 0.01, d.sfr * YOUNG_AGE * 1e9 / 0.4 / Math.max(1, d.starCount));
     const nY = disc ? binomial(left, young, rng) : 0, nD = disc ? binomial(left - nY, 1 - bulge, rng) : 0, feh = Math.log10(Math.max(0.003, d.z));
+    const balls = spheroid(v, { n: Math.max(1, left - nY - nD), total: this.total, R: g.R, rs: d.bh.none ? 0 : d.bh.rs });
     this.feh = feh; this.trees = []; let base = this.fixed;
     const add = (key, n, disc, isYoung, h) => { if (n > 0) this.trees.push({ census: this, key, n, base, disc, young: isYoung, h, feh, size: 1, q: v.bulgeQ, round: false, pop: population(isYoung, d.age, feh), seed: hash(g.seed, 0x7ee, base % 1e9, this.trees.length), root: null }); base += n; };
     add('young', nY, true, true, v.height * 0.8); add('old', nD, true, false, v.height * 1.5); add('bulge', left - nY - nD, false, false, 0);
@@ -116,14 +117,14 @@ export class Census {
 
   /** Pesos das oito metades de uma caixa do esferoide: cada eixo é integrado uma vez só. */
   shares(tree, k, x, y, z) {
-    const s = 2 / (1 << k), q = tree.q, w = new Array(8).fill(0), two = (i, r, f) => { const a = -1 + i * s; return [bell(a / f, (a + s) / f, r), bell((a + s) / f, (a + 2 * s) / f, r)]; };
+    const s = 2 / 2 ** k, q = tree.q, w = new Array(8).fill(0), two = (i, r, f) => { const a = -1 + i * s; return [bell(a / f, (a + s) / f, r), bell((a + s) / f, (a + 2 * s) / f, r)]; };
     for (const [a, r] of tree.balls) { const X = two(x, r, 1), Y = two(y, r, 1), Z = two(z, r, q); for (let i = 0; i < 8; i++) w[i] += a * X[i & 1] * Y[i >> 1 & 1] * Z[i >> 2]; }
     return w;
   }
 
   /** Peso de uma caixa do disco. */
   weight(tree, k, x, y, z) {
-    const s = 2 / (1 << k), X = -1 + x * s, Y = -1 + y * s, Z = -1 + z * s;
+    const s = 2 / 2 ** k, X = -1 + x * s, Y = -1 + y * s, Z = -1 + z * s;
     const cx = X + s / 2, cy = Y + s / 2, m = tree.young ? this.maps.young : this.maps.old; let w;
     if (k <= DEPTH) w = m[k][y * (1 << k) + x];
     else { // mais fino que o mapa: interpolação bilinear
@@ -253,8 +254,11 @@ export class Census {
    * @param close verdadeiro para abrir as caixas pela distância, e não pelo brilho
    * @returns {{nodes: Node[], faint: number, done: boolean, all: boolean}} faint: menor fluxo garantido (luminosidade/ano-luz²)
    */
-  look(eye, maxStars, ms, outside = false, trees = this.all, close = false) {
-    const t0 = performance.now(), R = this.R, e = turn(this.inv, eye).map((x) => x / R), heap = [], out = []; let stars = 0, faint = 0, done = true; this.tick++;
+  look(eye, maxStars, ms, outside = false, trees = this.all, close = false) { const h = this.hunt(eye, maxStars, outside, trees, close); h.run(ms); return { nodes: h.nodes, faint: h.faint, done: h.done, all: !h.faint && h.done }; }
+
+  /** O mesmo, em fatias: `run(ms)` avança a busca, e `nodes` e `faint` valem a qualquer momento para o que já foi aberto. */
+  hunt(eye, maxStars, outside = false, trees = this.all, close = false) {
+    const R = this.R, e = turn(this.inv, eye).map((x) => x / R), heap = [], tick = ++this.tick, job = { nodes: [], faint: 0, done: false, run: null }; let stars = 0;
     const rate = (n) => { const h = n.half * n.tree.size, gap = Math.hypot(Math.max(0, Math.abs(e[0] - n.cx) - n.hx), Math.max(0, Math.abs(e[1] - n.cy) - n.hy), Math.max(0, Math.abs(e[2] - n.cz) - n.hz - n.slack)), d = Math.max(h * 0.12, gap) * R;
       if (close) return n.flux = 1 / Math.max(gap, h * 1e-6) ** 2;
       n.flux = n.peak / Math.max(d - this.slip(n), d * 0.3, 1e-4) ** 2;
@@ -262,13 +266,15 @@ export class Census {
     const push = (n) => { if (outside && (n.tree.disc || n.far < EDGE)) return; n.rate = rate(n); let i = heap.length; heap.push(n); while (i) { const p = (i - 1) >> 1; if (heap[p].rate >= n.rate) break; heap[i] = heap[p]; i = p; } heap[i] = n; };
     const pop = () => { const top = heap[0], n = heap.pop(), L = heap.length; if (L) { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= L) break; if (c + 1 < L && heap[c + 1].rate > heap[c].rate) c++; if (heap[c].rate <= n.rate) break; heap[i] = heap[c]; i = c; } heap[i] = n; } return top; };
     for (const t of trees) push(t.root);
-    while (heap.length) {
-      const n = heap[0]; if (stars >= maxStars) { faint = n.flux; break; }
-      if ((!n.stars || (!n.kids && n.n > n.k)) && performance.now() - t0 > ms) { faint = n.flux; done = false; break; }
-      pop(); this.fill(n); n.seen = this.tick; out.push(n); stars += n.k; for (const c of this.split(n)) push(c);
-    }
-    if (this.nodes > 45000) this.prune();
-    return { nodes: out, faint, done, all: !faint && done };
+    job.run = (ms) => {
+      if (job.done) return true; const t0 = performance.now();
+      while (heap.length && stars < maxStars) {
+        if (performance.now() - t0 > ms) { job.faint = heap[0].flux; return false; }
+        const n = pop(); this.fill(n); n.seen = tick; job.nodes.push(n); stars += n.k; for (const c of this.split(n)) push(c);
+      }
+      job.faint = heap.length ? heap[0].flux : 0; job.done = true; if (this.nodes > 120000) this.prune(); return true;
+    };
+    return job;
   }
 
   /** Esquece galhos que não foram vistos agora. Eles renascem idênticos quando a nave voltar. */

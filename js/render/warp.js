@@ -49,7 +49,7 @@ class Trails {
     const { points, mesh, mat } = this; mesh.visible = on && points.visible && reach > 0; mat.uniforms.uReach.value = reach; if (!mesh.visible) return;
     if (this.source !== points.geometry) this.bind();
     const g = points.geometry, count = Math.min(this.cap, g.drawRange.count, g.attributes.position?.count ?? 0); mesh.geometry.instanceCount = count; if (!count) { mesh.visible = false; return; }
-    for (const p of this.pairs) if (p[2] !== p[0].version) { p[2] = p[0].version; p[1].clearUpdateRanges(); p[1].addUpdateRange(0, count * p[1].itemSize); p[1].needsUpdate = true; }
+    for (const p of this.pairs) if (p[2] !== p[0].version) { p[2] = p[0].version; p[1].array = p[0].array; p[1].clearUpdateRanges(); p[1].addUpdateRange(0, count * p[1].itemSize); p[1].needsUpdate = true; }
     mat.uniforms.uTrail.value.set(dx, dy, dz); mat.uniforms.uScreen.value.set(w, h); mat.uniforms.uWarp.value = warp * this.gain;
   }
 }

@@ -9,7 +9,7 @@ vec4 safe(vec4 c){ return vec4(ok1(c.r),ok1(c.g),ok1(c.b),min(ok1(c.a),1.)); }
 float sq(float x){ return x*x; }                                       // sq(x) é indefinido para x negativo
 `;
 
-const NOISE = /* glsl */`${SAFE}float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+export const NOISE = /* glsl */`${SAFE}float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 vec3 h33(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }
 float n2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
@@ -226,17 +226,30 @@ export const ACCRETION = NOISE + GLOW + DISK;
 export const nucVert = /* glsl */`
 uniform mat3 uInv; uniform vec2 uTan; varying vec3 vD;
 void main(){ vD=uInv*vec3(position.xy*uTan,-1.); gl_Position=vec4(position.xy,0.,1.); }`;
+/** Enxame de estrelas do centro de uma galáxia: pontinhos sorteados por direção, em camadas cada vez mais finas. much: de 0 a 1, quanto o céu está cheio ali. */
+export const SWARM = /* glsl */`
+// fwd: para onde a câmera olha. Longe do meio da tela a perspectiva estica tudo, e a conta desfaz isso para cada grão continuar redondo.
+vec3 swarm(vec3 d,vec3 fwd,float much,float px,vec3 warm,float seed){
+  float z=max(dot(d,fwd),.2); mat3 M=mat3(.36,.48,-.8,-.8,.6,0.,.48,.64,.6);
+  vec3 c=vec3(0.);
+  for(int l=0;l<3;l++){ float k=float(l), s=52.*pow(2.15,k); vec3 p=M*d*s+seed+k*19., i=floor(p),h=h33(i), q=(fract(p)-.5-(h-.5)*.8)*M;   // v*M: de volta aos eixos de d
+    float on=step(h.x,much*(.42+.2*k)), deep=dot(q,d), r=length(vec2(deep,length(q/z-d*dot(q,fwd)/(z*z)))), w=max(.05,s/px*.8);
+    c+=on*mix(mix(warm,vec3(1.,.5,.25),h.y*.55),vec3(.8,.88,1.),step(.88,h.z))*exp(-r*r/(w*w))*(.25+1.9*pow(h.y,5.))*min(1.,.012/(w*w)+.2); }
+  return c;
+}`;
 export const nucFrag = /* glsl */`
 varying vec3 vD;
 uniform vec3 uCam,cCore,cDisk,cArm,cJet; uniform float uFade,uTime,uRin,uRout,uTemp,uDiskI,uJet,uGlow,uPx,uSeed,uHole;
 ${NOISE}
-${GLOW}// Céu visto do centro da galáxia: enxame de estrelas velhas, bojo e a faixa do próprio disco.
+${GLOW}${SWARM}
+// Céu visto do centro da galáxia: enxame de estrelas velhas, bojo e a faixa do próprio disco.
 vec3 sky(vec3 d){
   vec3 c=vec3(0.);
   for(int l=0;l<3;l++){ float s=26.*pow(2.1,float(l)); vec3 p=mat3(.36,.48,-.8,-.8,.6,0.,.48,.64,.6)*d*s+uSeed+float(l)*19.; if(l==1) p=p.yzx+p.zxy*.37; vec3 i=floor(p),f=fract(p)-.5;
     vec3 h=h33(i); float on=step(.45,h.x), r=length(f-(h-.5)*.84);
     float px=s/uPx, w=max(.028,px*.85);
     c+=on*mix(mix(cCore,vec3(1.,.5,.25),h.y*.6),cArm,step(.86,h.z))*exp(-r*r/(w*w))*(.35+3.2*pow(h.y,7.))*min(1.,.0016/(w*w)+.25); }
+  c+=swarm(d,d,.95,uPx,cCore,uSeed)+cCore*.02;
   float z=abs(d.z), n=fbm(normalize(d.xy+1e-5)*2.6+vec2(d.z*7.,-d.z*4.)+uSeed);
   c+=cCore*(.004+.022*exp(-z*3.))*(.3+1.2*n);
   c+=mix(cDisk,cArm,.3)*.10*exp(-z*13.)*(.2+1.6*n)*(1.-.75*exp(-z*46.)*smoothstep(.35,.6,n));

@@ -1,6 +1,6 @@
 // Shaders das estrelas: pontos no céu interno da galáxia e a superfície de uma estrela vista de perto.
 
-import { SAFE } from './glsl.js';
+import { NOISE, SAFE, SWARM } from './glsl.js';
 
 export const RSUN_LY = 7.3532e-8; // raio do Sol em anos-luz
 
@@ -24,6 +24,17 @@ varying vec3 vC; varying float vHalo;
 void main(){ vec2 q=gl_PointCoord*2.-1.; float r=dot(q,q); if(r>1.) discard; float w=1.-r;
   float core=exp(-r*mix(2.4,26.,vHalo)), halo=exp(-sqrt(r)*5.)*vHalo*.45;
   gl_FragColor=vec4((min(vC,vec3(60.))*(core+halo)+vec3(core*core*.5*vHalo))*w,1.); }`;
+
+/** Luz das estrelas que não se distinguem uma a uma. A densidade cai com r^-1,8, então a soma ao longo do raio depende só do ângulo até o centro. */
+export const swarmFrag = /* glsl */`
+varying vec3 vD; uniform vec3 uTo,cCore; uniform mat3 uInv; uniform float uMuch,uPx,uSeed;${NOISE}${SWARM}
+void main(){
+  vec3 d=normalize(vD); float c=dot(d,uTo), s=length(cross(d,uTo)), a=atan(s,c)/3.14159265;   // 0: rumo ao centro, 1: de costas para ele
+  float sum=(1.-a)*pow(s+.035,-.8);                                                         // de cerca de 14 no centro a zero nas costas
+  float much=uMuch*clamp(.3+.2*sum,0.,1.);
+  vec3 col=swarm(d,-uInv[2],much,uPx,cCore,uSeed)*(.45+.55*much)+cCore*uMuch*(.003+.012*sum+.0016*sum*sum);
+  gl_FragColor=safe(vec4(col*min(1.,uMuch*1.5),1.));
+}`;
 
 export const bodyVert = /* glsl */`
 uniform mat3 uCamRot; uniform vec2 uTan; varying vec3 vD;
