@@ -40,6 +40,7 @@
 <link rel="modulepreload" href="js/flight/ship.js">
 <link rel="modulepreload" href="js/flight/throttle.js">
 <link rel="modulepreload" href="js/ui/speed-bar.js">
+<link rel="modulepreload" href="js/game/settings.js">
 <link rel="modulepreload" href="js/game/state.js">
 <link rel="modulepreload" href="js/main.js">
 <link rel="modulepreload" href="js/nebula/catalog.js">
@@ -91,6 +92,7 @@
 <link rel="modulepreload" href="js/ui/nebula-sheet.js">
 <link rel="modulepreload" href="js/ui/perf.js">
 <link rel="modulepreload" href="js/ui/planet-sheet.js">
+<link rel="modulepreload" href="js/ui/settings.js">
 <link rel="modulepreload" href="js/ui/star-sheet.js">
 <link rel="modulepreload" href="js/universe/atlas.js">
 <link rel="modulepreload" href="js/universe/cells.js">
@@ -114,7 +116,7 @@
   <h1>Galaxy Tycoon</h1>
   <p>O universo observável está à venda. Voe até uma galáxia, avalie seus recursos, assine o contrato.</p>
   <div id="load"><div id="l-bar" role="progressbar" aria-label="Carregando o jogo" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div><div id="l-line"><span id="l-text">Baixando o jogo</span><b id="l-num">0%</b></div><small>A primeira vez é a mais demorada. Depois, o navegador costuma reaproveitar os shaders já compilados.</small></div>
-  <div id="t-actions"><button id="t-play" class="main" type="button">Começar a explorar</button><button id="t-reset" type="button">Redefinir Meu Progresso</button></div>
+  <div id="t-actions"><button id="t-play" class="main" type="button">Começar a explorar</button><button id="t-settings" type="button">Configurações</button><button id="t-reset" type="button">Redefinir Meu Progresso</button></div>
   <p id="t-msg" role="status"></p>
   <p id="t-note">93 bilhões de anos-luz de diâmetro, cerca de 2 trilhões de galáxias</p>
   <p id="t-gpu"></p><button id="t-fix" type="button" hidden>Como resolver</button>
@@ -126,6 +128,7 @@
     <button id="b-compass" type="button" aria-pressed="false">Bússola</button>
     <button id="b-catalog" type="button" aria-pressed="false">Propriedades <b id="count">0</b></button>
     <button id="b-help" type="button">Ajuda</button>
+    <button id="b-menu" type="button" title="Pausar o jogo (Esc)">Menu</button>
   </nav>
 </header>
 
@@ -186,6 +189,20 @@
   </form>
 </dialog>
 
+<dialog id="pause" aria-labelledby="p-head">
+  <h2 id="p-head">Pausa</h2>
+  <p id="p-where"></p>
+  <div id="p-actions"><button id="p-play" class="main" type="button">Continuar</button><button id="p-settings" type="button">Configurações</button><button id="p-help" type="button">Ajuda</button><button id="p-title" type="button">Voltar ao menu inicial</button></div>
+  <small>Seu progresso é salvo sozinho.</small>
+</dialog>
+
+<dialog id="settings" aria-labelledby="o-title">
+  <header><h2 id="o-title">Configurações</h2><button id="o-close" class="x" type="button" aria-label="Fechar configurações">×</button></header>
+  <div class="tabs" role="tablist" id="o-tabs"><button id="o-t1" data-page="lang" role="tab" aria-controls="o-body" type="button">Idioma</button><button id="o-t2" data-page="graphics" role="tab" aria-controls="o-body" type="button">Gráficos</button><button id="o-t3" data-page="sound" role="tab" aria-controls="o-body" type="button">Som</button></div>
+  <div id="o-body" role="tabpanel"></div>
+  <footer><button id="o-reset" type="button">Restaurar padrão</button><button id="o-done" class="main" type="button">Concluir</button></footer>
+</dialog>
+
 <dialog id="help" aria-labelledby="h-title">
   <button id="h-close" class="x" type="button" aria-label="Fechar ajuda">×</button>
   <h2 id="h-title">Como voar</h2>
@@ -195,7 +212,7 @@
     <div><dt>Roda do mouse</dt><dd>acelerador: dez cliques deixam a nave dez vezes mais rápida</dd></div><div><dt>+ −</dt><dd>acelerador, enquanto a tecla estiver pressionada</dd></div><div><dt>Shift</dt><dd>dez vezes mais rápido</dd></div>
     <div><dt>Botão direito</dt><dd>orbitar o planeta, a estrela, a nebulosa, a galáxia ou o buraco negro</dd></div><div><dt>Clique</dt><dd>selecionar uma galáxia ou, dentro dela, uma estrela, nebulosa, planeta, lua ou asteroide</dd></div>
     <div><dt>G</dt><dd>viajar até a selecionada</dd></div><div><dt>I, B</dt><dd>entrar na galáxia, mergulhar no buraco negro</dd></div><div><dt>N, L</dt><dd>entrar no sistema da estrela, mostrar ou esconder as órbitas</dd></div>
-    <div><dt>C</dt><dd>Bússola Cósmica: objetos reais e tudo o que está perto de você</dd></div><div><dt>P</dt><dd>propriedades</dd></div><div><dt>Espaço</dt><dd>parar</dd></div>
+    <div><dt>C</dt><dd>Bússola Cósmica: objetos reais e tudo o que está perto de você</dd></div><div><dt>P</dt><dd>propriedades</dd></div><div><dt>Espaço</dt><dd>parar</dd></div><div><dt>Esc</dt><dd>fechar o que estiver aberto e, depois, pausar</dd></div>
     <div><dt>O, V</dt><dd>modo órbita, assistência de aproximação</dd></div><div><dt>H, M</dt><dd>esconder a interface, medidor de desempenho</dd></div>
   </dl>
   <p>No celular: arraste para girar, segure Avançar para voar e use dois dedos ou a barra para acelerar.</p>

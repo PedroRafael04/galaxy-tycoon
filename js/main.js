@@ -4,6 +4,7 @@ import { Engine } from './render/engine.js';
 import { Ship } from './flight/ship.js';
 import { Input } from './flight/input.js';
 import { Game } from './game/state.js';
+import { Settings } from './game/settings.js';
 import { galaxyById } from './universe/cells.js';
 import { describe } from './universe/galaxy.js';
 import { censusOf, starById } from './stellar/census.js';
@@ -20,19 +21,21 @@ import { Hud } from './ui/hud.js';
 import { Arrival } from './ui/arrival.js';
 import { Loader } from './ui/loader.js';
 import { Perf } from './ui/perf.js';
+import { SettingsMenu } from './ui/settings.js';
 import { Warmup, breathe } from './render/warmup.js';
 import { START_BALANCE } from './config.js';
 import { money, num } from './core/format.js';
 
 const $ = (s) => document.querySelector(s);
 const narrow = () => innerWidth < 760;
-const tight = () => innerWidth < 960; // sem espaço útil entre dois painéis abertos: um substitui o outro
+let zoom = 1; // tamanho da interface
+const tight = () => innerWidth / zoom < 960; // sem espaço útil entre dois painéis abertos: um substitui o outro
 
 function start() {
   const canvas = $('#space'), game = new Game(), ship = new Ship();
   game.loadLocal();
-  const engine = new Engine(canvas);
-  let selected = null, hovered = null, playing = false, orbitMode = false, near = null, owned = [], title = 0, inside = null;
+  const engine = new Engine(canvas), settings = new Settings(engine.gpu.kind);
+  let selected = null, hovered = null, playing = false, held = false, orbitMode = false, near = null, owned = [], title = 0, inside = null;
   nameWith((s) => describeStar(s).name); const star$ = (id) => starById(id, galaxyById);
   const byId = (id) => (id.includes('/') ? bodyById(id, star$) : id.includes('~') ? nebulaById(id, galaxyById) : id.includes('*') ? starById(id, galaxyById) : galaxyById(id));
 
@@ -71,7 +74,7 @@ function start() {
     },
   };
   const closeSmall = () => { if (narrow()) { if (drawer.mode) drawer.open(drawer.mode); $('#dossier').hidden = true; } };
-  const dossier = new Dossier(game, act), contract = new Contract(game, act), drawer = new Drawer(game, act, byId), hud = new Hud(game, act), arrival = new Arrival(), perf = new Perf(engine);
+  const dossier = new Dossier(game, act), contract = new Contract(game, act), drawer = new Drawer(game, act, byId), hud = new Hud(game, act), arrival = new Arrival(), perf = new Perf(engine, (on) => settings.set({ perf: on }));
 
   // ---- Seleção: a galáxia visível mais próxima do cursor ----
   const v = new THREE.Vector3();
@@ -120,7 +123,7 @@ function start() {
     click(x, y) { if (playing) act.select(hud.hit(x, y) ?? pick(x, y, 16)); },
     hover(x, y) { if (playing && performance.now() - hoverAt > 90) { hoverAt = performance.now(); hovered = hud.hit(x, y) ?? pick(x, y, 12); canvas.style.cursor = hovered ? 'pointer' : ''; } },
     wheel(d) { ship.setThrottle(ship.throttle + d); },
-    key(code) {
+    key(code, e) {
       if (code === 'Space') ship.halt();
       if (code === 'KeyG' && selected) act.visit(selected);
       if (code === 'KeyB' && (selected || near)) act.dive(selected ? selected.g ?? selected : near.g);
@@ -131,9 +134,9 @@ function start() {
       if (code === 'KeyP') drawer.open('catalog');
       if (code === 'KeyV') toggleAssist();
       if (code === 'KeyO') toggleOrbit();
-      if (code === 'KeyM') perf.toggle();
+      if (code === 'KeyM') settings.set({ perf: !settings.data.perf });
       if (code === 'KeyH') document.body.classList.toggle('bare');
-      if (code === 'Escape') { if (document.body.classList.contains('bare')) document.body.classList.remove('bare'); else if (drawer.mode) drawer.open(drawer.mode); else act.select(null); }
+      if (code === 'Escape') { if (document.body.classList.contains('bare')) document.body.classList.remove('bare'); else if (drawer.mode) drawer.open(drawer.mode); else if (selected) act.select(null); else { e.preventDefault(); pause(); } } // sem o preventDefault, o mesmo Esc fecharia o menu recém-aberto
     },
   });
   for (const b of document.querySelectorAll('[data-hold]')) input.bind(b, b.dataset.hold);
@@ -159,7 +162,7 @@ function start() {
   $('#t-reset').onblur = () => $('#t-reset').classList.contains('sure') && setTimeout(() => askReset(false), 200);
   ship.reanchor(home.pos);
   const depart = () => {
-    playing = true; input.enabled = true; document.body.classList.remove('title');
+    playing = true; input.enable(true); document.body.classList.remove('title');
     if (!ship.load(game.data.ship, byId)) { ship.travel(home); act.select(home); if (narrow()) $('#dossier').hidden = true; }
   };
   $('#t-play').onclick = async () => {
@@ -168,6 +171,31 @@ function start() {
     depart();
   };
   const cloud = game.connectCloud().then((r) => { if (r === 'loaded') { canContinue(); if (playing) ship.load(game.data.ship, byId); } });
+
+  // ---- Configurações ----
+  function fit() { // o tamanho escolhido, até onde a tela comporta, e os pontos em que os instrumentos se reorganizam
+    const W = innerWidth, most = W >= 760 ? W / 760 : W / 330, c = document.body.classList; zoom = Hud.zoom = Math.max(0.8, Math.min(settings.data.ui / 100, most)); document.documentElement.style.setProperty('--ui', zoom.toFixed(3));
+    for (const w of [1480, 1240, 940]) c.toggle(`w${w}`, W >= 760 && W / zoom <= w);
+  }
+  addEventListener('resize', fit);
+  settings.on((s, keys) => {
+    engine.tune(s, keys); fit(); document.documentElement.lang = s.lang; document.documentElement.style.setProperty('--glass', `${s.glass}%`); document.body.dataset.names = s.names; document.body.classList.toggle('no-arrival', !s.arrival);
+    if (keys.includes('perf')) perf.toggle(s.perf);
+  });
+  const menu = new SettingsMenu(settings, engine); $('#t-settings').onclick = $('#p-settings').onclick = () => menu.open();
+
+  // ---- Pausa e volta ao menu inicial ----
+  function pause() {
+    if (!playing || held) return; persist(); held = true; input.enable(false); hovered = null; canvas.style.cursor = ''; document.body.classList.add('paused');
+    $('#p-where').textContent = ship.trip ? 'A viagem continua de onde parou.' : $('#where').textContent; $('#pause').showModal();
+  }
+  function resume() { if (!held) return; held = false; document.body.classList.remove('paused'); if (playing) { input.enable(true); engine.governor.rest(); } }
+  function toTitle() {
+    const trip = ship.trip; if (trip) { trip.t = 1; ship.stepTrip(0); game.data.ship = ship.save(trip.g.body ? trip.g : null); game.saveLocal(); } // no meio de uma viagem, vale o destino
+    playing = false; $('#pause').close(); resume(); input.enable(false); ship.halt(); ship.zoom = 1; ship.focus = null; act.select(null); if (drawer.mode) drawer.open(drawer.mode); inside = within = queued = hovered = near = null; $('#arrival').classList.remove('show');
+    document.body.classList.add('title', 'veil'); canContinue(); $('#t-msg').textContent = ''; requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('veil'))); $('#t-play').focus({ preventScroll: true });
+  }
+  $('#b-menu').onclick = pause; $('#pause').addEventListener('close', resume); $('#p-play').onclick = () => $('#pause').close(); $('#p-help').onclick = () => $('#help').showModal(); $('#p-title').onclick = toTitle;
 
   // ---- Carregamento: shaders, mapas, a Via Láctea e o lugar onde a partida parou ----
   const loader = new Loader(), warm = new Warmup(engine); let busy = true, prepared = '';
@@ -212,7 +240,7 @@ function start() {
   const persist = () => { if (playing && !ship.trip) { game.data.ship = ship.save(engine.planets.closest?.b); game.saveLocal(); } };
   setInterval(persist, 5000); addEventListener('pagehide', persist);
   document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); else engine.governor.rest(); });
-  let last = performance.now(), time = 0;
+  let last = performance.now(), time = 0, due = 0;
   function poseTitle(dt) { // a Via Láctea gira atrás do título
     title += dt * 0.05;
     const q = new THREE.Quaternion(...home.quat), n = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
@@ -223,14 +251,15 @@ function start() {
   }
   function frame(now) {
     if (busy) { last = now; if (!api.paused) requestAnimationFrame(frame); return; } // o carregamento está usando a nave e a placa
-    const began = performance.now(), gap = now - last, dt = Math.min(0.1, gap / 1000); engine.adapt(gap / 1000); last = now; time += dt;
-    if (!playing) poseTitle(dt); else {
+    if (settings.data.fps && !api.paused) { const every = 1000 / settings.data.fps; if (now < due - 1) { requestAnimationFrame(frame); return; } due = Math.max(due + every, now); } // limite de quadros do jogador
+    const began = performance.now(), gap = now - last, dt = Math.min(0.1, gap / 1000); engine.adapt(gap / 1000); last = now; if (!held) time += dt;
+    if (!playing) poseTitle(dt); else if (held) { ship.motion.set(0, 0, 0); ship.realSpeed = 0; } else { // em pausa, a nave e os mundos param, e a imagem segue viva para mostrar as configurações
       const rel = selected && ship.vectorTo(selected);
       ship.update(dt, input.read(), near, rel && { [selected.star || selected.neb || selected.body ? 's' : 'g']: selected, rel, d: len(rel) }, engine.star && { ...engine.star, reach: engine.planets.system && systemOf(engine.star.s) === engine.planets.system ? engine.planets.system.radius : 0 }, engine.planets.closest);
     }
     engine.goal = playing && selected && !selected.star && !selected.neb && !selected.body ? selected : null;
     near = engine.frame(ship, dt, time, playing && (selected?.star || selected?.neb || selected?.body) ? selected : null);
-    if (playing) {
+    if (playing && !held) {
       crossing(now); arriving(now);
       hud.frame({ ship, planets: engine.planets, cam: engine.camera, near, inside, halo: !inside && engine.outer > 0.3 && engine.star ? near?.g : null, star: engine.sight, cloud: engine.nebulae.closest, shown: engine.stars.shown, selected, hovered, ownedList: owned, w: engine.w, h: engine.h, now, dt });
       if (selected) dossier.live(act.distance(selected));
@@ -238,7 +267,7 @@ function start() {
     drawer.tick(); perf.frame(now, gap, performance.now() - began);
     if (!api.paused) requestAnimationFrame(frame);
   }
-  const api = window.__game = { engine, ship, game, act, galaxyById, byId, describe, describeStar, frame, paused: false, get inside() { return inside; }, get busy() { return busy; } };
+  const api = window.__game = { engine, ship, game, settings, act, galaxyById, byId, describe, describeStar, frame, paused: false, get inside() { return inside; }, get busy() { return busy; } };
   load(); requestAnimationFrame(frame);
 }
 

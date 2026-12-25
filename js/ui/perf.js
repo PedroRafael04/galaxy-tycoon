@@ -9,10 +9,11 @@ const SAY = {
 };
 
 export class Perf {
-  constructor(engine) {
+  /** @param show(ligado): liga ou desliga o medidor nas configurações */
+  constructor(engine, show) {
     this.engine = engine; this.el = $('#perf'); this.frames = []; this.cpu = 0; this.next = 0; const { name, kind } = engine.gpu, bad = kind === 'integrated' || kind === 'software';
     $('#t-gpu').textContent = $('#g-now').textContent = SAY[kind](name); $('#t-fix').hidden = !bad; $('#g-soft').hidden = kind !== 'software';
-    $('#t-fix').onclick = $('#h-gpu').onclick = () => { $('#help').close(); $('#gpu').showModal(); }; $('#g-close').onclick = () => $('#gpu').close(); $('#g-perf').onclick = () => { $('#gpu').close(); this.toggle(true); };
+    $('#t-fix').onclick = $('#h-gpu').onclick = () => { $('#help').close(); $('#gpu').showModal(); }; $('#g-close').onclick = () => $('#gpu').close(); $('#g-perf').onclick = () => { $('#gpu').close(); show(true); };
   }
   toggle(on = this.el.hidden) { this.el.hidden = !on; this.frames.length = 0; }
   /** @param dt milissegundos entre quadros @param cpu milissegundos de JavaScript neste quadro */

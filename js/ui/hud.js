@@ -25,11 +25,12 @@ const nameOf = (o) => (o.point ? o.name : o.body ? o.name : o.neb ? describeNebu
 export const gapTo = (o, d) => { const ly = o.body || o.star ? Math.max(0, d - radiusOf(o)) : d, m = ly * 9.4607e15; return m < 1000 ? `${num(m, 0)} metros` : dist(ly); };
 
 /** Borda direita da área livre: a ficha aberta ocupa o resto. */
-const edge = (w) => w - (w >= 760 && document.body.classList.contains('has-dossier') ? 402 : 0) - 12;
+const edge = (w) => w - (w >= 760 && document.body.classList.contains('has-dossier') ? 402 * Hud.zoom : 0) - 12;
 
 const off = (e) => (e.s.s.kind === 'bh' ? `a ${num(e.d / e.R, e.d < e.R * 30 ? 1 : 0)} raios de Schwarzschild do centro${e.d < e.R * 2.1 ? ', limite de segurança' : ''}` : `a ${num(e.d / e.R - 1, e.d < e.R * 20 ? 1 : 0)} raios estelares da superfície`);
 
 export class Hud {
+  static zoom = 1; // tamanho da interface escolhido pelo jogador
   constructor(game, act) {
     this.game = game; this.layer = $('#marks'); this.marks = new Map(); this.v = new THREE.Vector3(); this.next = 0;
     this.bar = new SpeedBar($('#speed'), act.throttle);
@@ -87,10 +88,10 @@ export class Hud {
   /** Nomes dos planetas do sistema e, perto de um deles, das luas. Some o rótulo que ficaria em cima de outro. */
   worlds(planets, ship, cam, w, h, seen) {
     const sys = planets.system, first = planets.closest; if (!sys || !planets.lines || ship.trip) return; this.couple(sys, planets.host, ship, cam, w, h, seen); const hub = first && first.d < first.b.R * 900 ? first.b.parent ?? first.b : null, spots = !sys.pair ? [] : [sys.pair.a, sys.pair.b, this.center].filter((s) => s && seen.has(s.id)).map((s) => { const m = this.marks.get(s.id); return [m.x, m.y, nameOf(s).length * 3.6]; }), pick = this.selected && seen.has(this.selected.id) && this.marks.get(this.selected.id); let face = null;
-    if (pick) { const wide = Math.max(nameOf(pick.g).length * 7.6, pick.wide ?? 0) / 2, x = pick.x + pick.r * 0.72 + 8 + wide, y = pick.y - pick.r * 0.72; spots.push([x, y - 26, wide], [x, y - 10, wide]); } // nome e distância do objeto selecionado
+    if (pick) { const wide = Math.max(nameOf(pick.g).length * 7.6 * Hud.zoom, pick.wide ?? 0) / 2, x = pick.x + pick.r * 0.72 + 8 + wide, y = pick.y - pick.r * 0.72; spots.push([x, y - 26, wide], [x, y - 10, wide]); } // nome e distância do objeto selecionado
     if (first) { const v = this.v.set(...first.rel).divideScalar(first.d).applyQuaternion(cam.quaternion.clone().invert()), t = Math.tan(cam.fov * Math.PI / 360); if (v.z < 0) face = { x: (v.x / -v.z / t / cam.aspect * 0.5 + 0.5) * w, y: (0.5 - v.y / -v.z / t * 0.5) * h, r: first.b.R / first.d * h / (2 * t) }; } // o disco do corpo mais próximo esconde os nomes atrás dele
     const list = planets.near.filter(({ b, d }) => (b.kind === 'planet' && !(hub && b !== hub && d < hub.R * 900)) || b.kind === 'dwarf' && b.moons.length && d < sys.radius || (hub && b.parent === hub && (b.cls !== 'captured' || hub.r < 0.6 || d < b.R * 4000) && d < b.orbit.a / 63241.1 * 25)).sort((a, b) => (b.b.kind === 'planet') - (a.b.kind === 'planet') || b.b.R - a.b.R).slice(0, 34);
-    for (const { b, d } of list) { if (seen.has(b.id) || (b.kind !== 'planet' && b.R / d < 2e-7)) continue; this.mark(b, 'world', ship, cam, w, h, seen); const m = this.marks.get(b.id), wide = nameOf(b).length * 3.6 + 3; /* metade da largura do nome, em pixels */ if (!m || !seen.has(b.id)) continue; const hide = m.r > 60 || (face && b !== hub && d > first.d && Math.hypot(m.x - face.x, m.y - face.y) < face.r) || spots.some((s) => Math.abs(s[0] - m.x) < s[2] + wide && Math.abs(s[1] - m.y) < 17); m.el.lastChild.style.display = hide ? 'none' : ''; if (!hide) spots.push([m.x, m.y, wide]); }
+    for (const { b, d } of list) { if (seen.has(b.id) || (b.kind !== 'planet' && b.R / d < 2e-7)) continue; this.mark(b, 'world', ship, cam, w, h, seen); const m = this.marks.get(b.id), wide = (nameOf(b).length * 3.6 + 3) * Hud.zoom; /* metade da largura do nome, em pixels */ if (!m || !seen.has(b.id)) continue; const hide = m.r > 60 || (face && b !== hub && d > first.d && Math.hypot(m.x - face.x, m.y - face.y) < face.r) || spots.some((s) => Math.abs(s[0] - m.x) < s[2] + wide && Math.abs(s[1] - m.y) < 17); m.el.lastChild.style.display = hide ? 'none' : ''; if (!hide) spots.push([m.x, m.y, wide]); }
   }
 
   /** Nomes das duas estrelas e o baricentro, enquanto as duas cabem na vista. */

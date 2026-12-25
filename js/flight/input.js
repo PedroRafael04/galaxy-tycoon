@@ -39,6 +39,9 @@ export class Input {
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); on.wheel(wheelStep(e.deltaY, e.deltaMode)); }, { passive: false });
   }
 
+  /** Liga ou desliga os comandos, soltando o que estiver pressionado. */
+  enable(on) { this.enabled = on; this.shift = false; this.down.clear(); this.touch.clear(); }
+
   /** Liga um botão da tela a um comando enquanto estiver pressionado. */
   bind(button, code) {
     button.addEventListener('pointerdown', (e) => { e.preventDefault(); button.setPointerCapture(e.pointerId); this.touch.add(code); });
