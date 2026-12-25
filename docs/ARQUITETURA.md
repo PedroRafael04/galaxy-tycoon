@@ -29,7 +29,7 @@ Não há etapa de build: são módulos ES e Three.js 0.170 via CDN.
 - **Posição em duas partes** (`position.js`): célula inteira + deslocamento em double. Permite ir de 46 bilhões de anos-luz a frações de UA sem tremor.
 - **Hierarquia de 6 malhas** (`cells.js`): cada nível é 4x maior e guarda galáxias mais raras. Todo ponto de luz é uma galáxia comprável, identificada por `nível.x.y.z.n`.
 - **Origem flutuante**: a câmera fica em (0,0,0) e o universo se move.
-- **Buraco negro central** (`js/universe/core.js`): `coreOf(g)` devolve um objeto selecionável, `{ core, id, g, pos, R }`, com o id da galáxia seguido de `!`. Os dados vêm de `describe(g).bh`. Clicável em toda a galáxia, ganha marca e nome a menos de `CORE_NEAR` raios do centro.
+- **Buraco negro central** (`js/universe/core.js`): `coreOf(g)` devolve um objeto selecionável, `{ central, id, g, pos, R }`, com o id da galáxia seguido de `!`. Os dados vêm de `describe(g).bh`. Clicável em toda a galáxia, ganha marca e nome a menos de `CORE_NEAR` raios do centro.
 - **Desenho dele** (`nucFrag`): integração de raios na métrica de Schwarzschild. O spin altera a borda interna do disco, mas não o arrasto do espaço-tempo (Kerr).
 
 ## Carregamento e placa de vídeo
@@ -66,6 +66,12 @@ O jogo desenha por WebGL 2, ou seja, pela placa de vídeo. CUDA não é acessív
 - **Destino:** a galáxia selecionada ganha um brilho próprio enquanto é pequena demais para se ver (`Galaxies.light`).
 
 ## Acelerador
+
+**Entrada em sistemas.** `ship.guest` guarda o id da estrela principal do sistema em que a nave entrou, e só ele aciona a assistência de estrelas e planetas. As regras estão em `js/flight/throttle.js`:
+
+- `zoneOf` é a região do sistema. Onde as estrelas se amontoam, ela vai só até a metade da distância até a vizinha (`StarField.beyond`).
+- `enters` exige que o acelerador peça menos de 60% dessa região por segundo, ou que a nave esteja parada junto de um planeta ou da estrela. `stays` dá folga na saída.
+- Em `engine.frame`, planetas e órbitas só são montados para quem vai devagar, já entrou ou escolheu aquele sistema.
 
 `js/flight/throttle.js` guarda as regras, em log10 de anos-luz por segundo e sem Three.js, para os testes. `ship.throttle` é o que o jogador pede e `ship.pace` é o ritmo do momento: sobe no máximo `RAMP` ordens de grandeza por segundo e desce na hora. `follow` baixa o acelerador até o limite da assistência; sem isso, ele ficaria alto e escondido, e a nave seria arremessada ao sair do limite. **Qualquer limite novo de velocidade precisa passar por `cap`, em `ship.js`.** `js/ui/speed-bar.js` desenha a régua, com 6 ordens de grandeza à vista (`SPAN`), e nunca salta para o ponto clicado.
 

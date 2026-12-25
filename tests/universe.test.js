@@ -52,7 +52,7 @@ import { PASSING, closeBy, ranked } from '../js/core/rank.js';
 import { burnt, settling } from '../js/stellar/evolution.js';
 import { solidRadius } from '../js/planet/physics.js';
 import { STAR_GROUPS } from '../js/stellar/famous.js';
-import { clampThrottle, follow, NOTCH, pace, TICKS, wheelStep } from '../js/flight/throttle.js';
+import { clampThrottle, enters, follow, NOTCH, pace, stays, TICKS, wheelStep, zoneOf } from '../js/flight/throttle.js';
 
 const real = (id) => galaxyById('@' + id);
 test('o Atlas é fixo: ids únicos, valores finitos e objetos presentes no mapa', () => {
@@ -173,6 +173,21 @@ test('no centro da Via Láctea o céu é cheio de estrelas de verdade, e não de
 test('a busca de estrelas em fatias acha as mesmas da busca direta', () => {
   const g = galaxyById('@m31'), c = new Census(g); c.prepare(); const e = turn(g.quat, [900, 200, 10]), h = c.hunt(e, 30000); let turns = 0; while (!h.run(0.2)) { turns++; assert.ok(h.faint > 0); }
   const r = c.look(e, 30000, Infinity); assert.ok(turns > 2); assert.equal(h.faint, r.faint); assert.deepEqual(h.nodes.map((n) => n.seed), r.nodes.map((n) => n.seed));
+});
+test('nenhum planeta, lua ou estrela se passa pelo buraco negro central', () => {
+  const marks = (o) => ['central', 'star', 'neb', 'body'].filter((k) => (k === 'star' && o.body ? false : o[k])); let bodies = 0; // `star`, em um corpo, é a estrela dele
+  assert.deepEqual(marks(coreOf(galaxyById('0.0.0.0.0'))), ['central']);
+  const made = ['S', 'SB', 'E', 'S0', 'Irr', 'R'].map((f) => sample.find((g) => g.family === f && !g.id.startsWith('@') && describe(g).starCount > 1e8)).filter(Boolean); assert.ok(made.length >= 5);
+  const stars = [starFor('0.0.0.0.0*sol')]; for (const g of [...['0.0.0.0.0', '@m31', '@m87'].map(galaxyById), ...made]) { const c = new Census(g); c.prepare(); for (let i = 1; i <= 25; i++) stars.push(c.byNumber(1 + Math.floor(c.total * i / 26))); }
+  for (const s of stars) { assert.deepEqual(marks(s), ['star']); for (const b of systemOf(s).bodies) { bodies++; assert.deepEqual(marks(b), ['body'], b.id); assert.equal(bodyById(b.id, () => s)?.id, b.id); assert.ok(!isCore(b.id)); } } assert.ok(bodies > 1000);
+});
+test('a nave só entra em um sistema estelar devagar, e no núcleo as estrelas não a seguram', () => {
+  const sun = { R: 7.35e-8, reach: 0.0017, next: 4.2 }, packed = { R: 7.35e-8, reach: 0.0017, next: 0.0006 }; // vizinhança do Sol e núcleo da galáxia
+  assert.ok(enters({ ...sun, d: 0.001 }, 0.0005, 0.0005)); assert.ok(!enters({ ...sun, d: 0.001 }, 1, 1)); assert.ok(!enters({ ...sun, d: 0.01 }, 1e-6, 1e-6));
+  assert.ok(!enters({ ...sun, d: 0.001 }, 1, 0)); // parada no espaço vazio do sistema, com o acelerador alto: parte livre
+  assert.ok(enters({ ...sun, d: 0.0001 }, 1, 0, true)); assert.ok(enters({ ...sun, d: 1e-5 }, 1, 0)); // junto de um planeta ou da estrela, sai com a assistência
+  assert.ok(zoneOf(packed) === 0.0003 && !enters({ ...packed, d: 0.0002 }, 0.01, 0.01) && enters({ ...packed, d: 0.0002 }, 1e-4, 1e-4));
+  assert.ok(stays({ ...sun, d: 0.002 }) && !stays({ ...sun, d: 0.003 }) && stays({ ...sun, d: 0.003 }, true) && !stays({ ...packed, d: 0.0005 }));
 });
 test('o buraco negro central é um objeto do jogo, com id próprio', () => {
   const g = galaxyById('@m87'), o = coreOf(g); assert.equal(o.name, 'M87*'); assert.equal(o.g, g); assert.equal(o.pos, g.pos); assert.equal(o.R, describe(g).bh.rs); assert.ok(isCore(o.id)); assert.equal(coreById(o.id, galaxyById), o);

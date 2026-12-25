@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Versão 0.21.0" src="https://img.shields.io/badge/vers%C3%A3o-0.21.0-a9e5c0?labelColor=0a1a14">
+  <img alt="Versão 0.21.1" src="https://img.shields.io/badge/vers%C3%A3o-0.21.1-a9e5c0?labelColor=0a1a14">
   <img alt="Three.js 0.170" src="https://img.shields.io/badge/three.js-0.170-a9e5c0?labelColor=0a1a14">
   <img alt="WebGL 2" src="https://img.shields.io/badge/WebGL-2-a9e5c0?labelColor=0a1a14">
   <img alt="Sem etapa de build" src="https://img.shields.io/badge/build-nenhum-a9e5c0?labelColor=0a1a14">
@@ -237,6 +237,7 @@ As velocidades vão de metros a bilhões de anos-luz por segundo. Para o ajuste 
 
 - **Régua:** a barra mostra só as velocidades próximas da atual, e a régua corre junto. Segurar o cursor na ponta leva a régua adiante.
 - **Aceleração gradual:** a nave leva quase um segundo para ficar dez vezes mais rápida, mesmo que o acelerador suba de uma vez. A freada é bem mais rápida.
+- **Passar não é entrar:** a nave só entra em um sistema estelar em baixa velocidade, ou quando ele é o destino escolhido. Depressa, ela passa direto, mesmo no núcleo, onde há uma estrela a cada instante.
 - **Sem arremesso:** quando a assistência de aproximação segura a nave, o acelerador desce junto. Ao sair de perto do objeto, ela continua no ritmo em que estava.
 - **Distância na tela:** o objeto selecionado mostra ao lado quanto falta para chegar a ele. Fora da vista, a distância aparece junto da agulha. Em planetas e estrelas, conta até a superfície; em galáxias e nebulosas, até o centro.
 
