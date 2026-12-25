@@ -93,6 +93,8 @@ test('redefinir progresso zera saldo e propriedades, preservando nome e posiçã
 import { Census, starById, censusOf, haloCount, reachOf } from '../js/stellar/census.js';
 import { starCompass, realStars } from '../js/stellar/famous.js';
 import { describeStar, starMag } from '../js/stellar/star.js';
+import { crowd } from '../js/stellar/density.js';
+import { coreById, coreOf, isCore } from '../js/universe/core.js';
 import { evolve } from '../js/stellar/evolution.js';
 
 const conta = (c, node) => c.split(node).reduce((s, k) => s + k.n, node.k);
@@ -141,6 +143,24 @@ test('elípticas rareiam para fora em vez de acabar em uma parede', () => {
   const c = new Census(galaxyById('@m87')); c.prepare(); const inv = [-c.quat[0], -c.quat[1], -c.quat[2], c.quat[3]], bins = new Array(12).fill(0);
   for (let i = 0; i < 6000; i++) { const s = c.byNumber(1 + Math.floor((c.total - 1) * ((i * 0.618034) % 1))), v = turn(inv, s.rel); bins[Math.min(11, Math.floor(Math.hypot(v[0], v[1], v[2] / c.visual.bulgeQ) / c.R / 0.2))]++; }
   const dens = bins.map((n, i) => n / ((i + 1) ** 3 - i ** 3)); for (let i = 2; i < 9; i++) assert.ok(dens[i] < dens[i - 1] * 1.05, dens.join(' ')); assert.ok(dens[8] < dens[2] * 0.02 && bins[5] > 0);
+});
+test('toda galáxia é muito mais densa no centro, sem platô e sem vazio em volta do buraco negro', () => {
+  const EDGES = [0.0005, 0.002, 0.008, 0.03, 0.1, 0.3, 0.6], made = ['S', 'SB', 'E', 'S0', 'Irr', 'R'].map((f) => sample.find((g) => g.family === f && describe(g).starCount > 1e9)).filter(Boolean); assert.ok(made.length >= 4);
+  for (const g of [...['0.0.0.0.0', '@m31', '@m87', '@lmc', '@m82'].map(galaxyById), ...made]) {
+    const c = new Census(g), t = c.trees.at(-1), sum = new Array(EDGES.length).fill(0); c.prepare(); // o esferoide, por descida na árvore: em cada nível, só o ramo do centro
+    const count = (n) => { if (Math.hypot(Math.abs(n.cx) + n.hx, Math.abs(n.cy) + n.hy, Math.abs(n.cz) + n.hz) <= EDGES[0] || n.depth > 13) { const r = Math.hypot(n.cx, n.cy, n.cz); EDGES.forEach((e, i) => { if (r < e) sum[i] += n.n; }); return; }
+      const far = Math.hypot(Math.max(0, Math.abs(n.cx) - n.hx), Math.max(0, Math.abs(n.cy) - n.hy), Math.max(0, Math.abs(n.cz) - n.hz)); if (far > 0.0005 && n.half < far * 0.6) { const r = Math.hypot(n.cx, n.cy, n.cz); EDGES.forEach((e, i) => { if (r < e) sum[i] += n.n; }); return; } for (const k of c.split(n)) count(k); }; count(t.root);
+    const dens = EDGES.map((e, i) => (i ? (sum[i] - sum[i - 1]) / (e ** 3 - EDGES[i - 1] ** 3) : sum[0] / e ** 3)); for (let i = 1; i < dens.length; i++) assert.ok(dens[i - 1] > dens[i] * 2, `${g.id} ${g.family}: ${dens.map((x) => x.toExponential(1))}`);
+  }
+});
+test('no centro da Via Láctea o céu é cheio de estrelas de verdade, e não de caixas inúteis', () => {
+  const g = galaxyById('0.0.0.0.0'), c = new Census(g); c.prepare();
+  for (const r of [260, 26, 1.3]) { const e = turn(g.quat, [r, 0, 0]), s = c.look(e, 40000, Infinity); let seen = 0; for (const n of s.nodes) for (let i = 0; i < n.k; i++) { const p = n.stars.pos; if (n.stars.look[i * 5 + 3] > s.faint * 0.16 * ((p[i * 3] - e[0]) ** 2 + (p[i * 3 + 1] - e[1]) ** 2 + (p[i * 3 + 2] - e[2]) ** 2)) seen++; } assert.ok(seen > 15000, `a ${r} anos-luz: ${seen}`); }
+  assert.ok(crowd(0.01) > 1.5 && crowd(0.513) === 1 && crowd(1) < 0.6);
+});
+test('o buraco negro central é um objeto do jogo, com id próprio', () => {
+  const g = galaxyById('@m87'), o = coreOf(g); assert.equal(o.name, 'M87*'); assert.equal(o.g, g); assert.equal(o.pos, g.pos); assert.equal(o.R, describe(g).bh.rs); assert.ok(isCore(o.id)); assert.equal(coreById(o.id, galaxyById), o);
+  assert.equal(coreOf(galaxyById('@m33')), null); for (const x of [...sample.slice(0, 40)]) assert.ok(!isCore(x.id));
 });
 test('o modelo reproduz o Sol', () => {
   const s = evolve(1, 4.57); assert.ok(Math.abs(s.L - 1) < 0.05 && Math.abs(s.R - 1) < 0.05 && Math.abs(s.T - 5772) < 60);
