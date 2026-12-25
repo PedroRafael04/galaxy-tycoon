@@ -53,7 +53,7 @@ const TABS = {
 };
 
 /** Foto do objeto no alto da primeira aba, feita com os mesmos shaders do voo. */
-const photo = (g) => { const k = Math.min(2, Math.max(1, devicePixelRatio || 1)); return `<canvas class="photo${g.core ? ' full' : ''}" width="${Math.round(368 * k)}" height="${Math.round(207 * k)}" data-thumb="${g.id}" role="img" aria-label="Foto do objeto"></canvas>`; };
+const photo = (g) => { const k = Math.min(2, Math.max(1, devicePixelRatio || 1)); return `<canvas class="photo${g.central ? ' full' : ''}" width="${Math.round(368 * k)}" height="${Math.round(207 * k)}" data-thumb="${g.id}" role="img" aria-label="Foto do objeto"></canvas>`; };
 const FRONT = ['core', 'galaxy', 'star', 'neb', 'body'];
 
 /** O buraco negro central tem ficha própria, com os mesmos dados da aba da galáxia. */
@@ -70,22 +70,22 @@ export class Dossier {
     });
     game.on(() => this.g && !this.small(this.g) && this.foot());
   }
-  small(g) { return !!(g.star || g.neb || g.body || g.core); }
+  small(g) { return !!(g.star || g.neb || g.body || g.central); }
   show(g) {
     this.g = g; this.el.hidden = !g; if (!g) return;
     const small = this.small(g); for (const id of ['#d-tabs', '#d-foot']) $(id).hidden = small; $('#s-foot').hidden = !small; $('#s-tabs').hidden = g.star !== true; $('#s-tabs').firstChild.textContent = g.s?.kind === 'bh' ? 'Dados' : 'Estrela'; $('#n-tabs').hidden = !g.neb; $('#p-tabs').hidden = !g.body;
     if (small) { // a estrela abre na aba do sistema quando é nele que a pessoa está interessada
-      $('#s-visit').textContent = (g.body && g.kind !== 'moon') || g.core || g.s?.kind === 'bh' ? 'Viajar até ele' : 'Viajar até ela'; $('#s-system').hidden = !(g.star && systemOf(g.body ? g.star : g).alive); $('#s-host').textContent = g.body ? (g.parent ? `Ver ${g.parent.name}` : g.star.s.kind === 'bh' ? 'Ver o buraco negro' : 'Ver a estrela') : 'Ver a galáxia'; $('#s-visit').style.gridColumn = $('#s-system').hidden ? 'auto' : '';
-      const h = g.core ? coreHead(g) : g.body ? bodyHead(g) : g.neb ? nebulaHead(g) : starHead(g); $('#d-name').textContent = h.name; $('#d-kind').textContent = h.kind; $('#d-code').textContent = h.code; return this.body(); }
+      $('#s-visit').textContent = (g.body && g.kind !== 'moon') || g.central || g.s?.kind === 'bh' ? 'Viajar até ele' : 'Viajar até ela'; $('#s-system').hidden = !(g.star && systemOf(g.body ? g.star : g).alive); $('#s-host').textContent = g.body ? (g.parent ? `Ver ${g.parent.name}` : g.star.s.kind === 'bh' ? 'Ver o buraco negro' : 'Ver a estrela') : 'Ver a galáxia'; $('#s-visit').style.gridColumn = $('#s-system').hidden ? 'auto' : '';
+      const h = g.central ? coreHead(g) : g.body ? bodyHead(g) : g.neb ? nebulaHead(g) : starHead(g); $('#d-name').textContent = h.name; $('#d-kind').textContent = h.kind; $('#d-code').textContent = h.code; return this.body(); }
     const d = describe(g);
     $('#d-name').textContent = d.name; $('#d-code').textContent = d.real ? `Objeto real, constelação: ${d.con}` : d.code; $('#d-kind').textContent = d.real ? d.family : `${d.family} ${d.hubble}`;
     $('#d-dive').disabled = d.bh.none; $('#d-dive').textContent = d.bh.none ? 'Sem buraco negro' : 'Ir ao buraco negro';
     this.body(); this.foot();
   }
   body() {
-    const { star, neb, body, core } = this.g, tab = core ? 'core' : body ? this.bodyTab : neb ? this.nebTab : star ? this.starTab : this.tab;
+    const { star, neb, body, central } = this.g, tab = central ? 'core' : body ? this.bodyTab : neb ? this.nebTab : star ? this.starTab : this.tab;
     for (const b of this.el.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === tab);
-    $('#d-body').innerHTML = (FRONT.includes(tab) ? photo(this.g) : '') + (core ? TABS.hole(describe(this.g.g)) : body ? BODY_TABS[tab](this.g) : star && tab === 'system' ? systemTab(this.g) : neb ? NEBULA_TABS[tab](this.g) : star ? STAR_TABS[tab](this.g) : TABS[tab](describe(this.g), this.g)); $('#d-body').scrollTop = 0; this.paint = [...$('#d-body').querySelectorAll('[data-thumb]')].filter((c) => !this.act.recall(c));
+    $('#d-body').innerHTML = (FRONT.includes(tab) ? photo(this.g) : '') + (central ? TABS.hole(describe(this.g.g)) : body ? BODY_TABS[tab](this.g) : star && tab === 'system' ? systemTab(this.g) : neb ? NEBULA_TABS[tab](this.g) : star ? STAR_TABS[tab](this.g) : TABS[tab](describe(this.g), this.g)); $('#d-body').scrollTop = 0; this.paint = [...$('#d-body').querySelectorAll('[data-thumb]')].filter((c) => !this.act.recall(c));
   }
   foot() {
     const d = describe(this.g), deed = this.game.deed(this.g.id), short = d.price - this.game.balance;

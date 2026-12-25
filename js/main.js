@@ -46,7 +46,7 @@ function start() {
   // ---- Ações compartilhadas pela interface ----
   const act = {
     select(g) { selected = g; dossier.show(g); if (g && tight()) drawer.mode && drawer.open(drawer.mode); document.body.classList.toggle('has-dossier', !!g); },
-    visit(g) { if (g.core) return act.dive(g.g); act.select(g); if (g.body) ship.travelBody(g); else if (g.neb) ship.travelNebula(g); else if (g.star) ship.travelStar(g); else ship.travel(g); closeSmall(); },
+    visit(g) { if (g.central) return act.dive(g.g); act.select(g); if (g.body) ship.travelBody(g); else if (g.neb) ship.travelNebula(g); else if (g.star) ship.travelStar(g); else ship.travel(g); closeSmall(); },
     enter(g) { act.select(null); ship.travel(g, 'inside'); closeSmall(); },
     host(s) { act.select(s.body ? s.parent ?? s.star : s.g); },
     system(s) { const star = s.star === true ? s : s.star, sys = star && systemOf(star); if (!sys?.alive) return; dossier.starTab = 'system'; act.select(star); ship.travelSystem(sys); closeSmall(); },
@@ -62,7 +62,7 @@ function start() {
     close() { act.select(null); },
     contract(g) { contract.open(g); },
     /** Pinta o retrato de um objeto. Falso: ainda falta algo, chame de novo no próximo quadro. */
-    thumb(g, c) { const { studio, planets, nebulae, galaxies } = engine; return !g || studio.portrait(g.id, c, (x) => (g.core ? studio.core(g.g, x) : g.body ? planets.thumbnail(g, x, studio) : g.neb ? nebulae.thumbnail(g, x, studio) : g.star ? studio.star(g, x) : studio.galaxy(g, x, galaxies))); },
+    thumb(g, c) { const { studio, planets, nebulae, galaxies } = engine; return !g || studio.portrait(g.id, c, (x) => (g.central ? studio.core(g.g, x) : g.body ? planets.thumbnail(g, x, studio) : g.neb ? nebulae.thumbnail(g, x, studio) : g.star ? studio.star(g, x) : studio.galaxy(g, x, galaxies))); },
     recall: (c) => engine.studio.recall(c.dataset.thumb, c),
     distance: (g) => len(ship.vectorTo(g)),
     throttle: (x) => ship.setThrottle(x),
@@ -259,9 +259,9 @@ function start() {
     const began = performance.now(), gap = now - last, dt = Math.min(0.1, gap / 1000); engine.adapt(gap / 1000); last = now; if (!held) time += dt;
     if (!playing) poseTitle(dt); else if (held) { ship.motion.set(0, 0, 0); ship.realSpeed = 0; } else { // em pausa, a nave e os mundos param, e a imagem segue viva para mostrar as configurações
       const rel = selected && ship.vectorTo(selected);
-      ship.update(dt, input.read(), near, rel && { [selected.star || selected.neb || selected.body ? 's' : 'g']: selected, rel, d: len(rel) }, engine.star && { ...engine.star, reach: engine.planets.system && systemOf(engine.star.s) === engine.planets.system ? engine.planets.system.radius : 0 }, engine.planets.closest);
+      ship.update(dt, input.read(), near, rel && { [selected.star || selected.neb || selected.body ? 's' : 'g']: selected, rel, d: len(rel) }, engine.star, engine.planets.closest);
     }
-    engine.goal = playing && selected && !selected.star && !selected.neb && !selected.body && !selected.core ? selected : null;
+    engine.goal = playing && selected && !selected.star && !selected.neb && !selected.body && !selected.central ? selected : null;
     near = engine.frame(ship, dt, time, playing && (selected?.star || selected?.neb || selected?.body) ? selected : null);
     if (playing && !held) {
       crossing(now); arriving(now);
