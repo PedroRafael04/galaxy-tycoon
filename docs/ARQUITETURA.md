@@ -203,6 +203,7 @@ Vale para todo corpo com superfície, com ou sem ar, redondo ou irregular (`land
 - **Sem salto nem emenda:** cada vértice guarda também a posição que teria no bloco maior (`low`), e o shader desliza entre as duas conforme a distância. A partir do nível `WIDE`, o relevo do mapa é interpolado de uma grade fixa, para ficar rápido.
 - **Sem travar** (`terrain-worker.js`): os blocos são calculados em processos paralelos. `terrain.js` pede os mais próximos primeiro e limita quantos entram por quadro.
 - **Desenho** (`terrain.js`, `glsl-terrain.js`): o chão é desenhado à parte, com profundidade logarítmica e suavização de bordas, e colocado no lugar da esfera. A troca acontece entre 0,85 e 0,5 raio de altitude, ou bem mais perto se houver anéis. A cor sai dos mesmos mapas da esfera.
+- **Grão do solo** (`grain`, em `glsl-terrain.js`): manchas menores que os triângulos, só na luz e na cor. Usam a posição local (`vL`), que se repete a cada 1.024 metros. Do alto, a repetição vira uma trama. Na Terra (`uReal`), as manchas de 32 metros ou mais usam a posição no planeta (`vB`), girada por `TURN`. Os outros mundos ainda usam só a posição local.
 - **Colisão:** `Terrain.probe` mede os mesmos triângulos que estão na tela, com a mesma transição. `Ship.touch` faz a nave deslizar sobre eles, com os olhos do piloto a `EYE` metros.
 - **Velocidade:** `groundCap` e `sinkRate`, em `throttle.js`, trabalham em metros por segundo.
 - **Rotação:** `Planets.turn` gira a nave junto com o mundo (`Ship.carry`), para o chão não correr embaixo dela.

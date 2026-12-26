@@ -42,18 +42,20 @@ centroid varying vec3 vB,vL,vV; centroid varying vec4 vN;
 float cellN(vec3 u,float per){ vec3 i=floor(u),f=u-i; f=f*f*(3.-2.*f);
 #define HC(a) h31(mod(i+a,per)+.5)
   return mix(mix(mix(HC(vec3(0,0,0)),HC(vec3(1,0,0)),f.x),mix(HC(vec3(0,1,0)),HC(vec3(1,1,0)),f.x),f.y),mix(mix(HC(vec3(0,0,1)),HC(vec3(1,0,1)),f.x),mix(HC(vec3(0,1,1)),HC(vec3(1,1,1)),f.x),f.y),f.z); }
-// Grão do solo, abaixo do tamanho dos triângulos
+// Grão do solo, abaixo do tamanho dos triângulos. As manchas de 32 metros ou mais, vistas do alto, não podem se repetir a cada 1.024 metros: isso desenha uma
+// trama no chão. Na Terra elas usam a posição no planeta, girada para não seguir os eixos dele, e só se repetem depois de 131 quilômetros
+const mat3 TURN=mat3(.36,.48,-.8,-.8,.6,0.,.48,.64,.6);
 void grain(float foot,inout vec3 N,inout vec3 c){ float graze=max(.12,dot(N,normalize(uToBody*-vV))), L=log2(max(foot/sqrt(graze)*5.,.05)), l0=floor(L), fr=L-l0;
-  for(int i=0;i<3;i++){ float s=exp2(l0+float(i)); if(s>256.) break; float g=i==0?1.-fr:i==2?fr:1., per=1024./s; vec3 u=vL/s; float n0=cellN(u,per), e=.3; vec3 gq=vec3(cellN(u+vec3(e,0,0),per),cellN(u+vec3(0,e,0),per),cellN(u+vec3(0,0,e),per))-n0; gq-=N*dot(gq,N); N=normalize(N-gq*.5*g*uTone*2.); c*=1.+(n0-.5)*.26*g*uGrain; } }
+  for(int i=0;i<3;i++){ float s=exp2(l0+float(i)); if(s>256.) break; float g=i==0?1.-fr:i==2?fr:1., per=1024./s; bool big=uReal>.5&&s>=32.; vec3 u=big?TURN*vB/s:vL/s; if(big) per=4096.; float n0=cellN(u,per), e=.3; vec3 gq=vec3(cellN(u+vec3(e,0,0),per),cellN(u+vec3(0,e,0),per),cellN(u+vec3(0,0,e),per))-n0; if(big) gq=gq*TURN; gq-=N*dot(gq,N); N=normalize(N-gq*.5*g*uTone*2.); c*=1.+(n0-.5)*.26*g*uGrain; } }
 // Farol de pouso, no escuro
 vec3 lamp(vec3 c,vec3 N,vec3 dir,float dist){ return mix(c,sqrt(max(c,0.))*.4,.5)*uLamp*max(0.,dot(N,normalize(dir)))/(1.+dist*dist/2e4); }
 `;
 
 export const terrainFrag = /* glsl */`${NOISE}${LIGHT}
-const float uGrain=1.;${SOIL}
+const float uGrain=1.; uniform float uReal;${SOIL}
 //@object
 uniform sampler2D uT0,uT1,uRing; uniform vec4 uRingR; uniform float uW,uFlat,uSpec,uGlow,uNight,uDay,uBump;${AIR}${DECK}
-uniform vec3 uGlowCol,uSeed,uSeaCol,uShelf,uP2,uP3; uniform float uSea,uTall,uFreq,uIce,uEye,uReal,uRough,uSoak,uClock,uFlash; uniform vec3 uFlashAt; centroid varying float vW;${WAVES}
+uniform vec3 uGlowCol,uSeed,uSeaCol,uShelf,uP2,uP3; uniform float uSea,uTall,uFreq,uIce,uEye,uRough,uSoak,uClock,uFlash; uniform vec3 uFlashAt; centroid varying float vW;${WAVES}
 precision highp sampler3D; uniform sampler3D uNoise;
 const float PI=3.14159265;
 vec3 bump(vec3 u,float e){ float a=textureLod(uNoise,u,0.).a; return (vec3(textureLod(uNoise,u+vec3(e,0,0),0.).a,textureLod(uNoise,u+vec3(0,e,0),0.).a,textureLod(uNoise,u+vec3(0,0,e),0.).a)-a)/e; }
@@ -126,6 +128,7 @@ void main(){
 // O chão dos corpos irregulares: sem mapa, a cor, a luz e a sombra são as contas de rockFrag, que desenha o corpo visto do espaço
 export const rockGroundFrag = /* glsl */`${NOISE}${LIGHT}${ROCK}
 #define uGrain min(1.,uTone*2.)
+#define uReal 0.
 ${SOIL}
 uniform vec3 uUp; centroid varying vec3 vS;
 //@object

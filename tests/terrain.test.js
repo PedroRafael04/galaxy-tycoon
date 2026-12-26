@@ -103,3 +103,9 @@ test('o brilho entra aos poucos, sem recortar o céu do poente', () => {
   const src = readFileSync(new URL('../js/render/engine.js', import.meta.url), 'utf8'), low = +src.match(/new UnrealBloomPass\(.*?, GLOW, [\d.]+, ([\d.]+)\)/)[1], wide = +src.match(/smoothWidth\.value = ([\d.]+)/)[1];
   assert.ok(wide >= 0.4, `transição de ${wide}`); assert.ok(Math.abs(low + wide / 2 - 0.7) < 0.03, 'o meio da transição fica em 0,7: o brilho das galáxias e das estrelas é o de sempre');
 });
+
+test('visto do alto, o grão do chão da Terra não se repete a cada 1.024 metros', async () => {
+  const { terrainFrag: f, rockGroundFrag: g } = await import('../js/render/glsl-terrain.js'), m = f.match(/TURN=mat3\(([^)]*)\)/)[1].split(',').map(Number), [, from, per] = f.match(/big=uReal>\.5&&s>=(\d+)\..*?if\(big\) per=(\d+)\./);
+  assert.ok(from * per > 1e5, 'só se repete além do horizonte'); assert.ok(g.includes('#define uReal 0.'));
+  for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) { const dot = m[a * 3] * m[b * 3] + m[a * 3 + 1] * m[b * 3 + 1] + m[a * 3 + 2] * m[b * 3 + 2]; assert.ok(Math.abs(dot - (a === b ? 1 : 0)) < 1e-9, 'TURN só gira, sem esticar'); }
+});
