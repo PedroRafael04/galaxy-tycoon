@@ -1,9 +1,9 @@
 /* Papel-moeda sobre o vácuo: tinta verde de cédula nos instrumentos, papel claro no contrato, lacre vermelho no que é seu. */
-:root{color-scheme:dark;--void:#020504;--panel:#0a1a14;--raise:#143026;--line:#2a5243;--ink:#e6f1e7;--dim:#9fbcac;--mint:#a9e5c0;--seal:#f0604a;--paper:#e4eddf;--green:#0f3b2e;--ui:1;--glass:100%}
+:root{color-scheme:dark;--void:#020504;--panel:#0a1a14;--raise:#143026;--line:#2a5243;--ink:#e6f1e7;--dim:#9fbcac;--mint:#a9e5c0;--seal:#f0604a;--paper:#e4eddf;--green:#0f3b2e;--ui:1;--glass:100%;--head:Oxanium,"Bahnschrift","Segoe UI",sans-serif;--deed:"Abril Fatface","Bodoni 72",Georgia,serif} /* --head: títulos e números. --deed: só o contrato, que é um documento de papel */
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;background:var(--void);color:var(--ink);font:15px/1.45 "IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow:hidden;overscroll-behavior:none}
-h1,h2,strong,#v-now{font-family:"Abril Fatface","Bodoni 72",Georgia,serif;font-weight:400;line-height:1.08;margin:0}
+h1,h2,h3,.sub,strong,#v-now{font-family:var(--head)}h1,h2,strong,#v-now{font-weight:500;line-height:1.08;margin:0}#contract :is(h2,strong){font-family:var(--deed);font-weight:400}
 p,dl,ul{margin:0;padding:0}ul{list-style:none}small{font-size:13px;color:var(--dim)}sub{font-size:.7em;line-height:0}
 button,input,select{font:inherit;color:inherit}
 button{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:4px;background:var(--panel);cursor:pointer;touch-action:manipulation}
@@ -56,7 +56,7 @@ body:not(.loading) #l-rosette{opacity:0;visibility:hidden}body:not(.loading) #lo
 
 /* Letreiro de chegada: nome da galáxia e número de estrelas */
 #arrival{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;text-align:center;pointer-events:none;opacity:0}
-#arrival b{font:400 44px/1.02 "Abril Fatface","Bodoni 72",Georgia,serif;text-shadow:0 0 40px #000,0 0 8px #000;text-wrap:balance}#arrival span{white-space:nowrap;color:var(--mint);text-shadow:0 0 14px #000,0 0 4px #000}
+#arrival b{font:500 44px/1.06 var(--head);text-shadow:0 0 40px #000,0 0 8px #000;text-wrap:balance}#arrival span{white-space:nowrap;color:var(--mint);text-shadow:0 0 14px #000,0 0 4px #000}
 #arrival.show{animation:arrive 5.6s ease-in-out both}@keyframes arrive{0%{opacity:0}22%,62%{opacity:1}100%{opacity:0}}
 .title #arrival,.bare #arrival,.paused #arrival,.no-arrival #arrival{display:none}
 
@@ -118,7 +118,7 @@ dialog{border:0;padding:0;color:var(--ink);background:var(--panel);max-width:non
 #c-tools{display:flex;gap:8px;margin-top:10px}#c-tools button{background:none;color:var(--green)}#c-tools button:hover{background:#d3e2d0}
 #c-pay{margin-top:14px}#contract dl div{border-color:#a9c0b1}#c-after{font-weight:600}#c-msg{min-height:22px;margin:12px 0;font-size:15px}
 #c-go{width:100%;min-height:52px;background:var(--green);border-color:var(--green);color:#eaf4e8;font-size:17px}#c-go:hover:enabled{background:#1a5644}
-.stamp{position:absolute;right:26px;bottom:150px;padding:4px 18px;border:4px solid #c93a26;border-radius:6px;color:#c93a26;font:400 40px/1.1 "Abril Fatface",Georgia,serif;transform:rotate(-13deg) scale(2.4);opacity:0;pointer-events:none}
+.stamp{position:absolute;right:26px;bottom:150px;padding:4px 18px;border:4px solid #c93a26;border-radius:6px;color:#c93a26;font:400 40px/1.1 var(--deed);transform:rotate(-13deg) scale(2.4);opacity:0;pointer-events:none}
 .stamped .stamp{opacity:.82;transform:rotate(-13deg);transition:transform .28s cubic-bezier(.3,1.6,.6,1),opacity .15s}
 
 /* Pausa: mesma composição da abertura, com o universo parado atrás */

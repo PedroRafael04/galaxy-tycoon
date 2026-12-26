@@ -24,6 +24,8 @@ Não há etapa de build: são módulos ES e Three.js 0.170 via CDN.
 | `assets/maps/` | Mapas reais da Terra, da Lua, de Marte, de Júpiter e de três luas de Júpiter |
 | `tools/` | Geradores do banco do Grupo Local, do catálogo de estrelas, das formas das nebulosas, dos exoplanetas e das luas |
 
+**Fontes:** Oxanium nos títulos e números (`--head`, em `css/style.css`) e IBM Plex Sans nos textos. Só o contrato usa a serifa Abril Fatface (`--deed`), porque imita um documento de papel.
+
 `universe`, `stellar`, `compass` e `game` não dependem de Three.js nem do DOM. Novas regras de economia entram em `js/game/`; preços por kg, em `js/universe/resources.js`.
 
 ## Decisões de arquitetura
