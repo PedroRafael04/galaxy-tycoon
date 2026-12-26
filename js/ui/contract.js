@@ -46,7 +46,7 @@ export class Contract {
       <li>A entrega é imediata, em qualquer referencial.</li></ol>`;
     $('#c-owner').value = deed?.by ?? this.game.data.owner; this.clearPad();
     this.el.classList.remove('stamped'); this.el.showModal(); this.el.scrollTop = 0;
-    guilloche($('#c-rosette'), g.seed, INK); this.act.thumb(g, $('#c-thumb'));
+    guilloche($('#c-rosette'), g.seed, INK); const photo = () => { if (this.g === g && this.el.open && this.act.thumb(g, $('#c-thumb')) === false) requestAnimationFrame(photo); }; $('#c-thumb').getContext('2d').clearRect(0, 0, 180, 180); photo(); // a foto chega alguns quadros depois
     if (deed) this.autoSign();
     this.sync();
   }

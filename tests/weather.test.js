@@ -7,7 +7,7 @@ import { ALL, MOST, swell, wavesAt } from '../js/planet/waves.js';
 import { airTemp, BROKEN, fallSpeed, FULL, GAS, hoverOf, layerOf, snowAt, THIN, weatherOf } from '../js/planet/weather.js';
 import { LY_M } from '../js/config.js';
 import { readFileSync } from 'node:fs';
-import { planetFrag, solidFrag } from '../js/render/glsl-planet.js';
+import { deckFrag, joinFrag, planetFrag } from '../js/render/glsl-planet.js';
 import * as clouds from '../js/render/glsl-clouds.js';
 import * as terrain from '../js/render/glsl-terrain.js';
 
@@ -44,7 +44,7 @@ test('tempo: cada mundo recebe o que o ar e a temperatura dele permitem', () => 
 });
 test('nuvens: três alturas só onde elas são separadas, e o mapa a mais chega a todos os shaders que o leem', () => {
   for (const [id, kind] of [['sol/terra', BROKEN], ['sol/marte', THIN], ['sol/venus', FULL], ['sol/jupiter', GAS]]) assert.equal(layerOf(body(id)).kind, kind, id);
-  assert.match(solidFrag, /layout\(location=2\) out vec4 o2/); assert.match(solidFrag, /o2=vec4\(tiers/); for (const [k, s] of Object.entries({ planetFrag, coverFrag: terrain.coverFrag, weatherFrag: clouds.weatherFrag, cloudFrag: clouds.cloudFrag })) assert.match(s, /uniform sampler2D [^;]*\buT2\b/, k);
+  assert.match(joinFrag, /layout\(location=2\) out vec4 o2/); assert.match(deckFrag, /raw=uvec4\(byte4\(vec4\(tiers,cl\)\)/); for (const [k, s] of Object.entries({ planetFrag, coverFrag: terrain.coverFrag, weatherFrag: clouds.weatherFrag, cloudFrag: clouds.cloudFrag })) assert.match(s, /uniform sampler2D [^;]*\buT2\b/, k);
   for (const f of ['clouds', 'terrain', 'planets']) for (const u of ['uDeckH', 'uHighH', 'uT2']) assert.ok(readFileSync(new URL(`../js/render/${f}.js`, import.meta.url), 'utf8').includes(u), `${f}.js sem ${u}`);
 });
 test('nuvens: o véu alto é calculado fora de qualquer if, que derruba o compilador da placa', () => {

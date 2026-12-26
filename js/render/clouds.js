@@ -1,6 +1,7 @@
 // Nuvens com volume e o tempo em volta da nave. A conta de cada ponto está em glsl-clouds.js; aqui ficam os alvos, a ordem dos passes e
 // o que o processador precisa saber: chuva, neblina e raios no lugar da nave.
 import * as THREE from 'three';
+import { readLater } from './gpu.js';
 import { FULL, GAS, layerOf, weatherOf } from '../planet/weather.js';
 import { cloudFrag, noiseFrag, passVert, probeFrag, resolveFrag, weatherFrag } from './glsl-clouds.js';
 
@@ -26,6 +27,8 @@ export class Clouds {
     for (let i = 0; i < SIDE; i++) { this.noiseMat.uniforms.uZ.value = (i + 0.5) / SIDE; this.run(this.noiseMat, t, i); } this.u.uNoise.value = t.texture;
     this.map = new THREE.WebGLRenderTarget(SKY, SKY, { depthBuffer: false }); this.eyes = new THREE.WebGLRenderTarget(EYES, EYES, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.buf = new Uint8Array(EYES * EYES * 4); this.u.uSky.value = this.map.texture;
   }
+  /** O WebGL caiu: ruído, mapa do tempo e nuvens do quadro anterior serão refeitos. */
+  revive() { for (const t of [this.noise, this.map, this.eyes, this.now, ...(this.past ?? [])]) t?.dispose(); this.noise = this.now = this.past = null; this.asked = false; this.fresh = true; this.turn = (this.turn ?? 0) + 1; }
   size(w, h) {
     const k = this.quality < 0.7 ? 0.35 : 0.5, W = Math.max(1, Math.ceil(w * k)), H = Math.max(1, Math.ceil(h * k)); if (this.now?.width === W && this.now.height === H) return;
     this.now?.dispose(); this.past?.forEach((t) => t.dispose()); const o = { type: THREE.HalfFloatType, depthBuffer: false }; this.now = new THREE.WebGLRenderTarget(W, H, { ...o, count: 2, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.past = [0, 1].map(() => new THREE.WebGLRenderTarget(W, H, o)); this.fresh = true;
@@ -46,7 +49,8 @@ export class Clouds {
   /** Lê o tempo do lugar sem parar a placa: o resultado chega alguns quadros depois. */
   read(dt) {
     if ((this.lag -= dt) > 0 || this.asked) return; this.lag = 0.3; this.asked = true; this.look.uniforms.uSky.value = this.map.texture; this.run(this.look, this.eyes); const { turn } = this;
-    this.renderer.readRenderTargetPixelsAsync(this.eyes, 0, 0, EYES, EYES, this.buf).then(() => { this.asked = false; if (turn !== this.turn) return; const at = (i) => ({ cloud: this.buf[i * 4] / 255, rain: this.buf[i * 4 + 1] / 255 }); this.here = at((EYES * EYES) >> 1);
+    const r = this.renderer, gl = r.getContext(), old = r.getRenderTarget(); r.setRenderTarget(this.eyes); const seen = readLater(gl, EYES, EYES, gl.UNSIGNED_BYTE, this.buf); r.setRenderTarget(old);
+    seen.then(() => { this.asked = false; if (turn !== this.turn) return; const at = (i) => ({ cloud: this.buf[i * 4] / 255, rain: this.buf[i * 4 + 1] / 255 }); this.here = at((EYES * EYES) >> 1);
       this.cells = Array.from({ length: EYES * EYES }, (_, i) => ({ ...at(i), x: (i % EYES - 8) / 8, y: (Math.floor(i / EYES) - 8) / 8 })).filter((q) => q.rain > 0.45 && Math.hypot(q.x, q.y) < 0.98); }, () => { this.asked = false; });
   }
   /** Ponto do corpo, em raios, de uma célula do mapa do tempo. */

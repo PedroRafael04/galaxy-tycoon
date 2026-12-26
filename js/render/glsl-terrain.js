@@ -165,7 +165,7 @@ vec4 volume(vec2 uv,float here){ ivec2 S=textureSize(uVolT,0); vec2 q=uv*vec2(S)
 /** Topo opaco de um gigante gasoso: o mapa, como em planetFrag, com faixas e redemoinhos menores que os pontos dele */
 vec3 gasFloor(vec3 p,vec3 V,float t){ float mu=max(dot(p,V),.02), foot=t/uPx/sqrt(mu), lod=log2(max(foot*uW/6.2831853,1e-4)); vec2 uv=vec2(fract(atan(p.y,p.x)/6.2831853+.5),asin(clamp(p.z,-1.,1.))/3.14159265+.5);
   float sp=(n3(vec3(p.z*uBands*.5+3.,1.,7.))-.5), ph=uTime*.012, f0=fract(ph), f1=fract(ph+.5), w=abs(f0*2.-1.); vec2 k=vec2(sp*uFlow,0.); vec4 a=mix(textureLod(uT0,uv+k*f0,lod),textureLod(uT0,uv+k*f1,lod),w), m=mix(textureLod(uT1,uv+k*f0,lod),textureLod(uT1,uv+k*f1,lod),w); vec3 c=a.rgb*a.rgb;
-  float f=uW*.08, amp=.5, n=0., near=smoothstep(.17,.05,uAlt); if(near>0.){ vec3 u=p*vec3(1.,1.,2.4); u+=(vec3(n3(p*f*.5),n3(p*f*.5+7.),n3(p*f*.5+19.))-.5)*1.6/f; for(int i=0;i<8;i++){ float g=amp*smoothstep(1.2,.3,foot*f); if(g<=0.) break; n+=g*(n3(u*f+float(i)*7.3)-.5); f*=2.05; amp*=.6; } } c*=1.+n*.9*near;
+  float f=uW*.08, amp=.5, n=0., near=smoothstep(.17,.05,uAlt); if(near>0.){ vec3 u=p*vec3(1.,1.,2.4); u+=(vec3(n3(p*f*.5),n3(p*f*.5+7.),n3(p*f*.5+19.))-.5)*1.6/f; for(int i=0;i<8+uNil;i++){ float g=amp*smoothstep(1.2,.3,foot*f); if(g<=0.) break; n+=g*(n3(u*f+float(i)*7.3)-.5); f*=2.05; amp*=.6; } } c*=1.+n*.9*near;
   float ndl=dot(p,uSun), lit=.86*pow(max(0.,ndl*.94+.06),.9)*(.66+.34*sqrt(mu)); vec3 r=c*(lit*uSunCol*eclipse(p)*sunTint(ndl)*mix(1.,.62,near*uVol)+uAmb);
   if(uGlow>0.){ float g=m.w, dark=mix(1.,smoothstep(.12,-.1,ndl),uNight), hot=mix(1.,.25+1.4*smoothstep(-.35,1.,ndl),uDay); r+=uGlowCol*uGlow*g*g*dark*hot; } return r; }
 void main(){
@@ -174,7 +174,7 @@ void main(){
   if(g.a<.999){
   float R2=1.+uTop, tc=-dot(o,d), b2=max(0.,dot(o,o)-tc*tc), q=R2*R2-b2, s=sqrt(max(0.,q)); vec3 pass=vec3(1.), c=vec3(0.);
   float rf=1.; if(uGas>.5&&uVol>0.&&tc>0.){ float r1=1.+min(uGasTop*.45/uR,uAlt*.85), q1=r1*r1-b2; if(q1>0.){   // longe, o piso sobe até a altura média das nuvens que ele representa; a busca acha onde o raio o encontra
-    float lo=tc-sqrt(q1), hi=tc-sqrt(max(0.,1.-b2)); for(int i=0;i<10;i++){ float t=.5*(lo+hi), e=tc-t; rf=1.+(r1-1.)*uVol*smoothstep(.3,.8,t*uR/uRng); if(b2+e*e<rf*rf) hi=t; else lo=t; } rf=1.+(r1-1.)*uVol*smoothstep(.3,.8,hi*uR/uRng); } }
+    float lo=tc-sqrt(q1), hi=tc-sqrt(max(0.,1.-b2)); for(int i=0;i<10+uNil;i++){ float t=.5*(lo+hi), e=tc-t; rf=1.+(r1-1.)*uVol*smoothstep(.3,.8,t*uR/uRng); if(b2+e*e<rf*rf) hi=t; else lo=t; } rf=1.+(r1-1.)*uVol*smoothstep(.3,.8,hi*uR/uRng); } }
   if(uGas>.5&&b2<rf*rf&&tc>0.){ float t1=tc-sqrt(rf*rf-b2); vec3 p=normalize(o+d*t1), back=gasFloor(p,-d,t1); c=veil(o,d,max(0.,tc-s),t1,12,back,pass); pass=vec3(0.);
     float rim=mix(1.,smoothstep(0.,.035,-dot(p,d)),uVol); if(rim<1.){ vec3 ps=vec3(1.), sk=veil(o,d,max(0.,tc-s),tc+s,20,vec3(0.),ps); c=mix(sk,c,rim); pass=ps*(1.-rim); } }   // a borda do piso se desfaz no céu, como nuvens ao longe
   else if(q>0.&&tc+s>0.){ float t1=tc+s, f=uFloor*uFloor-b2; if(f>0.&&tc>0.) t1=tc-sqrt(f); c=veil(o,d,max(0.,tc-s),t1,20,vec3(0.),pass); }

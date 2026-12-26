@@ -9,6 +9,14 @@ vec4 safe(vec4 c){ return vec4(ok1(c.r),ok1(c.g),ok1(c.b),min(ok1(c.a),1.)); }
 float sq(float x){ return x*x; }                                       // sq(x) é indefinido para x negativo
 `;
 
+/** Ruído suave em 3D, comum a planetas e estrelas */
+export const LATTICE = /* glsl */`float h31(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
+// Os oito cantos de uma célula, h31 em cada um, quatro por vez: a e b são os dois lados dela em cada eixo
+float lattice(vec3 a,vec3 b,vec3 f){ a=fract(a*.1031); b=fract(b*.1031); vec4 x=vec4(a.x,b.x,a.x,b.x), y=vec4(a.y,a.y,b.y,b.y), k=y*(y+31.32), u=x*(a.z+31.32)+k+a.z*(x+31.32), v=x*(b.z+31.32)+k+b.z*(x+31.32);
+  vec4 h=mix(fract((x+y+2.*u)*(a.z+u)),fract((x+y+2.*v)*(b.z+v)),f.z); vec2 r=mix(h.xz,h.yw,f.x); return mix(r.x,r.y,f.y); }
+float n3(vec3 p){ vec3 i=floor(p),f=p-i; return lattice(i,i+1.,f*f*(3.-2.*f)); }
+`;
+
 export const NOISE = /* glsl */`${SAFE}float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 vec3 h33(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }
 float n2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
@@ -115,14 +123,15 @@ export const volVert = /* glsl */`
 uniform vec3 uCam,uBox; uniform mat3 uRot; varying vec3 vP;
 void main(){ vP=position*uBox;
   gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*uRot*(vP-uCam),1.); gl_Position.z=0.; }`;
+/** Traz a galáxia calculada em meia resolução para a cena, com um desfoque de dois pixels: some a trama do sorteio dos passos. */
+export const mistFrag = /* glsl */`uniform sampler2D uTex; varying vec2 vUv;
+void main(){ vec2 e=1./vec2(textureSize(uTex,0)); vec4 c=vec4(0.); for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++) c+=texture2D(uTex,vUv+e*vec2(i,j)*1.2); gl_FragColor=c/9.; }`;
+
 export const volFrag = /* glsl */`
 varying vec3 vP;${SAFE}
 uniform vec3 uCam,cCore,cDisk,cJet; uniform sampler2D uMap;
 uniform float uH,uWarp,uDisc,uBulge,uQ,uShell,uFade,uJet,uTex,uPx,uSteps,uTime,uGain,uPuff,uBs,uCusp,uPlum,uGlare,uGlareR,uJetW,uJetG,uJetOne,uIn,uDustIn; uniform vec3 uLobe,uTint;   // uTint: desvio para o vermelho
-float hh(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
-float nn(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
-  return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z); }
-float erfA(float x){ return sign(x)*sqrt(1.-exp(-x*x*1.2732)); }
+${LATTICE}float erfA(float x){ return sign(x)*sqrt(1.-exp(-x*x*1.2732)); }
 // Integral de uma gaussiana 3D achatada ao longo do raio, entre t1 e t2.
 float gauss(vec3 o,vec3 d,float s,float q,float t1,float t2){
   o.z/=q; d.z/=q; float a=dot(d,d),b=dot(o,d)/a,m=dot(o,o)-b*b*a,k=sqrt(a)/s;
@@ -156,8 +165,8 @@ void main(){
           vec3 e=m.rgb*m.rgb*4.*exp(-z/h)/(2.*h);
           float k=m.a*7.5*exp(-z/(h*.4))/(.8*h)+dot(e,vec3(.2));
           if(uIn>0.){                                    // por dentro: a luz próxima já está nas estrelas do censo e a poeira forma nuvens
-            float c=nn(p*vec3(26.,26.,120.))*.6+nn(p*vec3(71.,71.,290.)+9.)*.4; c=smoothstep(.38,.72,c);
-            e*=mix(1.,smoothstep(.0,.16,t)*(.55+.9*nn(p*vec3(40.,40.,150.)+31.)),uIn);
+            float c=n3(p*vec3(26.,26.,120.))*.6+n3(p*vec3(71.,71.,290.)+9.)*.4; c=smoothstep(.38,.72,c);
+            e*=mix(1.,smoothstep(.0,.16,t)*(.55+.9*n3(p*vec3(40.,40.,150.)+31.)),uIn);
             k=mix(k,(c*c*15.*exp(-z/(h*.8))*exp(-r2*1.6)*smoothstep(.01,.06,t)+m.a*7.*exp(-z/(h*.6)))*uDustIn+dot(e,vec3(.06)),uIn); }
           if(uIn>0.){ float z1=1.-uIn*smoothstep(.55,1.,abs(p.z)/H); e*=z1; k*=z1; }          // sem borda visível no topo do disco
           col+=T*e*dt; T*=exp(-k*dt);

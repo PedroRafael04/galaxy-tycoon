@@ -4,7 +4,7 @@ import { Engine } from './render/engine.js';
 import { Ship } from './flight/ship.js';
 import { Input } from './flight/input.js';
 import { Game } from './game/state.js';
-import { Settings } from './game/settings.js';
+import { PRESETS, Settings, lighter } from './game/settings.js';
 import { galaxyById } from './universe/cells.js';
 import { describe } from './universe/galaxy.js';
 import { coreById, coreOf, isCore } from './universe/core.js';
@@ -24,6 +24,7 @@ import { Loader } from './ui/loader.js';
 import { Perf } from './ui/perf.js';
 import { SettingsMenu } from './ui/settings.js';
 import { Warmup, breathe } from './render/warmup.js';
+import { NATIVE } from './render/gpu.js';
 import { START_BALANCE } from './config.js';
 import { money, num } from './core/format.js';
 
@@ -35,7 +36,7 @@ const tight = () => innerWidth / zoom < 960; // sem espaço útil entre dois pai
 function start() {
   const canvas = $('#space'), game = new Game(), ship = new Ship();
   game.loadLocal();
-  const engine = new Engine(canvas), settings = new Settings(engine.gpu.kind);
+  const engine = new Engine(canvas), settings = new Settings(engine.tier);
   let selected = null, hovered = null, playing = false, held = false, orbitMode = false, near = null, owned = [], title = 0, inside = null;
   nameWith((s) => describeStar(s).name); const star$ = (id) => starById(id, galaxyById);
   const byId = (id) => (isCore(id) ? coreById(id, galaxyById) : id.includes('/') ? bodyById(id, star$) : id.includes('~') ? nebulaById(id, galaxyById) : id.includes('*') ? starById(id, galaxyById) : galaxyById(id));
@@ -63,6 +64,7 @@ function start() {
     contract(g) { contract.open(g); },
     /** Pinta o retrato de um objeto. Falso: ainda falta algo, chame de novo no próximo quadro. */
     thumb(g, c) { const { studio, planets, nebulae, galaxies } = engine; return !g || studio.portrait(g.id, c, (x) => (g.central ? studio.core(g.g, x) : g.body ? planets.thumbnail(g, x, studio) : g.neb ? nebulae.thumbnail(g, x, studio) : g.star ? studio.star(g, x) : studio.galaxy(g, x, galaxies))); },
+    thumbs: (list, find) => engine.studio.serve(list, (c) => act.thumb(find(c.dataset.thumb), c)),
     recall: (c) => engine.studio.recall(c.dataset.thumb, c),
     distance: (g) => len(ship.vectorTo(g)),
     throttle: (x) => ship.setThrottle(x),
@@ -177,7 +179,7 @@ function start() {
   };
   $('#t-play').onclick = async () => {
     if (busy) return;
-    if (game.data.ship && spot() !== prepared) { busy = true; loader.show(); try { await arrive(loader.stage(1)); } catch (e) { console.warn('Preparo do destino falhou.', e); } finally { busy = false; loader.hide(); engine.governor.rest(); } }
+    if (game.data.ship && spot() !== prepared) { busy = true; loader.show(); try { await arrive(loader.stage(1)); } catch (e) { console.warn('Preparo do destino falhou.', e); if (mending) return; } finally { if (!mending) { busy = false; loader.hide(); engine.governor.rest(); } } }
     depart();
   };
   const cloud = game.connectCloud().then((r) => { if (r === 'loaded') { canContinue(); if (playing) ship.load(game.data.ship, byId); } });
@@ -216,15 +218,40 @@ function start() {
     if (engine.inside > 0.001 && engine.first) await warm.galaxy(engine.first.g, describe(engine.first.g).name, (x, t) => report(x * 0.4, t));
     await warm.settle(ship, text, (x, t) => report(0.4 + x * 0.6, t));
   }
+  async function prepare() { // tudo o que vem depois dos shaders
+    const maps = loader.stage(0.1), milky = loader.stage(0.12), sky = loader.stage(0.1), last = loader.stage(0.18);
+    await warm.maps(maps); await warm.galaxy(home, 'a Via Láctea', milky);
+    sky(0, 'Procurando sua partida salva'); await Promise.race([cloud, new Promise((r) => setTimeout(r, 4000))]);
+    if (game.data.ship) await arrive(last);
+    poseTitle(0); await warm.settle(ship, 'Abrindo o universo observável', game.data.ship ? () => {} : sky);
+  }
   async function load() {
-    const shaders = loader.stage(0.5), maps = loader.stage(0.1), milky = loader.stage(0.12), sky = loader.stage(0.1), last = loader.stage(0.18);
-    try {
-      await warm.compile(shaders); await warm.maps(maps); await warm.galaxy(home, 'a Via Láctea', milky);
-      sky(0, 'Procurando sua partida salva'); await Promise.race([cloud, new Promise((r) => setTimeout(r, 4000))]);
-      if (game.data.ship) await arrive(last);
-      poseTitle(0); await warm.settle(ship, 'Abrindo o universo observável', game.data.ship ? () => {} : sky);
-    } catch (e) { console.error('Parte do carregamento falhou; o jogo segue e compila o que faltar durante o voo.', e); }
+    try { await warm.compile(loader.stage(0.5)); await prepare(); } catch (e) { if (engine.lost || mending) return; console.error('Parte do carregamento falhou; o jogo segue e compila o que faltar durante o voo.', e); }
+    if (mending) return; // a queda do WebGL assumiu: ver mend
     busy = false; canContinue(); loader.hide(); engine.governor.rest(2); document.body.classList.add('ready');
+  }
+
+  // ---- Queda do WebGL ----
+  // O navegador derruba o WebGL quando a placa demora demais, fica sem memória ou reinicia. A interface é HTML e continua viva, mas a imagem fica
+  // em branco. Aqui o jogo salva, avisa, espera a placa voltar, refaz o que ela perdeu e continua do mesmo ponto.
+  const LEVEL = { low: 'Baixo', mid: 'Médio', high: 'Alto' }; let falls = 0, mending = null, back = null, wake = null;
+  canvas.addEventListener('webglcontextlost', () => {
+    const tired = engine.governor.step < NATIVE || engine.timer.ms > 20 || busy || ++falls > 1; persist(); back = new Promise((r) => { wake = r; }); busy = true;
+    mending ??= mend(tired).catch((e) => { console.error('A imagem não pôde ser recuperada.', e); loader.fail('Não foi possível recuperar a imagem. Seu progresso está salvo.'); }).finally(() => { mending = null; });
+  });
+  canvas.addEventListener('webglcontextrestored', () => wake?.());
+  async function mend(tired) {
+    await loading; busy = true; const easier = tired ? lighter(settings.data) : null;
+    for (let tries = 0; ; tries++) {
+      loader.show('A placa de vídeo reiniciou. Recuperando a imagem', playing);
+      const ok = await Promise.race([back.then(() => true), new Promise((r) => setTimeout(r, 20000, false))]); if (!ok) return loader.fail('O navegador não devolveu a placa de vídeo. Seu progresso está salvo. Se recarregar não resolver, feche e abra o navegador.');
+      try {
+        if (easier && !tries) settings.set(PRESETS[easier]); engine.revive(); await warm.compile(loader.stage(playing ? 0.8 : 0.5));
+        if (!playing) { await prepare(); break; }
+        await warm.settle(ship, 'Recuperando o lugar onde você estava', loader.stage(0.2), 12000, time); break;
+      } catch (e) { if (!engine.lost || tries > 1) throw e; } // caiu de novo no meio do conserto
+    }
+    busy = false; loader.hide(); engine.governor.rest(2); document.body.classList.add('ready'); const say = `A placa de vídeo não deu conta, e a qualidade gráfica passou para ${LEVEL[easier]}. Mude em Configurações.`; if (easier) { if (playing) hud.say(say); else $('#t-msg').textContent = say; }
   }
 
   // ---- Entrada na galáxia ----
@@ -247,7 +274,7 @@ function start() {
   }
 
   // ---- Laço principal ----
-  const persist = () => { if (playing && !ship.trip) { game.data.ship = ship.save(engine.planets.closest?.b); game.saveLocal(); } };
+  function persist() {  if (playing && !ship.trip) { game.data.ship = ship.save(engine.planets.closest?.b); game.saveLocal(); } }
   setInterval(persist, 5000); addEventListener('pagehide', persist);
   document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); else engine.governor.rest(); });
   let last = performance.now(), time = 0, due = 0;
@@ -278,7 +305,7 @@ function start() {
     if (!api.paused) requestAnimationFrame(frame);
   }
   const api = window.__game = { engine, ship, game, settings, act, galaxyById, byId, describe, describeStar, frame, paused: false, get inside() { return inside; }, get busy() { return busy; } };
-  load(); requestAnimationFrame(frame);
+  const loading = load(); requestAnimationFrame(frame);
 }
 
 try { start(); } catch (e) {

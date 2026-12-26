@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Versão 0.26.2" src="https://img.shields.io/badge/vers%C3%A3o-0.26.2-a9e5c0?labelColor=0a1a14">
+  <img alt="Versão 0.27.0" src="https://img.shields.io/badge/vers%C3%A3o-0.27.0-a9e5c0?labelColor=0a1a14">
   <img alt="Three.js 0.170" src="https://img.shields.io/badge/three.js-0.170-a9e5c0?labelColor=0a1a14">
   <img alt="WebGL 2" src="https://img.shields.io/badge/WebGL-2-a9e5c0?labelColor=0a1a14">
   <img alt="Sem etapa de build" src="https://img.shields.io/badge/build-nenhum-a9e5c0?labelColor=0a1a14">
@@ -43,6 +43,7 @@ A volta também vale. Esta é uma descida só, no mesmo mundo e no mesmo lugar, 
 
 | Versão | O que chegou |
 |:-:|---|
+| **0.27** | [Notebooks](#como-rodar): o jogo não trava mais ao abrir a Bússola e os sistemas, e se recupera sozinho quando a placa de vídeo reinicia |
 | **0.26** | [Vida](#vida) mais abundante, com plantas em todo mundo de ar respirável, e [nuvens em três camadas](#céu-e-nuvens), distribuídas por igual |
 | **0.25** | [Exploração a pé e com veículo](#a-pé-e-de-veículo), com pedras e grama |
 | **0.24** | [Mar com ondas](#mar-e-tempo), nuvens com volume, chuva, neve, raios e poeira, e a nave flutuando sobre os gigantes gasosos |
@@ -368,7 +369,7 @@ O botão **Menu** ou a tecla `Esc` param a nave e os planetas. De lá se continu
 |:-:|:-:|
 | ![Menu de pausa com Saturno ao fundo](docs/img/tela-pausa.jpg) | ![Aba de gráficos das configurações](docs/img/tela-configuracoes.jpg) |
 
-Na primeira vez, o jogo escolhe a qualidade conforme a placa de vídeo. As predefinições mudam cinco opções, e cada uma também pode ser ajustada sozinha:
+Na primeira vez, o jogo escolhe a qualidade conforme a placa de vídeo: Alto nas placas de jogo, Médio nas dedicadas de entrada e Baixo nas integradas. As predefinições mudam cinco opções, e cada uma também pode ser ajustada sozinha:
 
 | Predefinição | Resolução | Estrelas examinadas | Galáxias e nebulosas | Mapa dos planetas | Brilho |
 |---|---:|---:|---|---:|---|
@@ -390,7 +391,14 @@ npm run dev     # http://localhost:5173
 npm test        # testes do universo, da economia e do desenho
 ```
 
-Uma placa de vídeo dedicada faz diferença. Em notebooks com duas placas, o navegador pode escolher a integrada: a tela inicial mostra qual está em uso e explica como trocar.
+| | Placa de vídeo | Predefinição |
+|---|---|---|
+| Mínimo | NVIDIA GeForce MX450 ou equivalente, com 2 GB | Baixo ou Médio |
+| Recomendado | NVIDIA GeForce RTX 4060 Ti, AMD Radeon RX 7600 ou equivalente | Alto ou Ultra |
+
+Em placas integradas o voo no espaço é fluido, mas o chão dos mundos fica abaixo de 60 quadros por segundo. Se a placa de vídeo reiniciar no meio do voo, o jogo salva, avisa, baixa a qualidade um nível e continua do mesmo ponto. A primeira abertura demora mais, porque os shaders são compilados; as seguintes usam o que o navegador guardou.
+
+Em notebooks com duas placas, o navegador pode escolher a integrada: a tela inicial mostra qual está em uso e explica como trocar.
 
 ## Situação do projeto
 

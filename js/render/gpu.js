@@ -13,6 +13,12 @@ export function classifyGpu(raw = '') {
   return { name: name || 'não informada', kind };
 }
 
+/**
+ * Placas dedicadas de entrada: as MX dos notebooks finos, as GT, as GTX mais simples e as Radeon de mesma força. Pouca memória e um décimo do fôlego
+ * de uma placa de jogo. @returns o tipo de `classifyGpu`, ou 'entry'
+ */
+export const tierOf = ({ name, kind }) => (kind === 'dedicated' && /\bMX ?\d{3}|\bGT ?\d{3,4}|\bGTX ?(7[45]0|8[4-6]0|9[2-6]0M|950|1050)|RX ?(4[56]0|5[0-5]0|6[34]00)\b|Quadro [KMP]\d{3}\b|\bT[45]\d\d\b|\bA3\d0M/i.test(name) ? 'entry' : kind);
+
 export function readGpu(gl) {
   const ext = gl.getExtension('WEBGL_debug_renderer_info');
   return classifyGpu(String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? ''));
@@ -32,6 +38,20 @@ export class GpuTimer {
     this.waiting.shift(); const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6, broken = gl.getParameter(ext.GPU_DISJOINT_EXT); gl.deleteQuery(q);
     if (!broken && ms > 0 && ms < 2000) this.ms = this.ms == null ? ms : this.ms + (ms - this.ms) * 0.12;
   }
+}
+
+/**
+ * Lê pixels do alvo ligado agora, sem parar o jogo: o pedido entra na fila e a resposta chega alguns quadros depois. O equivalente do Three.js consulta
+ * antes o formato aceito, e essa consulta espera a placa. Mesmo aqui a cópia final custa perto de um quadro quando a placa está cheia: leia pouco, e de uma vez.
+ * @param type gl.FLOAT ou gl.UNSIGNED_BYTE, conforme o alvo @param out Float32Array ou Uint8Array com lugar para w × h × 4
+ */
+export function readLater(gl, w, h, type, out) {
+  const b = gl.createBuffer(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, b); gl.bufferData(gl.PIXEL_PACK_BUFFER, out.byteLength, gl.STREAM_READ); gl.readPixels(0, 0, w, h, gl.RGBA, type, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+  const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), end = performance.now() + 15000; gl.flush();
+  return new Promise((done, fail) => { const look = () => {
+    const s = f && !gl.isContextLost() ? gl.clientWaitSync(f, 0, 0) : gl.WAIT_FAILED; if (s === gl.TIMEOUT_EXPIRED && performance.now() < end) return setTimeout(look, 8);
+    gl.deleteSync(f); if (s === gl.WAIT_FAILED || s === gl.TIMEOUT_EXPIRED) { gl.deleteBuffer(b); return fail(new Error('a placa não respondeu')); }
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, b); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, out); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.deleteBuffer(b); done(out); }; setTimeout(look, 8); });
 }
 
 /** Degraus de qualidade: [resolução em relação à da tela, detalhe]. Acima de NATIVE sobra placa, e a imagem é calculada maior e reduzida. */
@@ -57,7 +77,7 @@ export class Governor {
     const slack = this.limit && this.limit < 50 ? 1 / (this.limit * 0.8) : 0, lagging = dt > (slack || 1 / 38), /* com limite de 30, um quadro de 33 ms é o esperado */ busy = gpu == null || gpu > 13;
     this.slow = lagging && busy ? this.slow + dt : Math.max(0, this.slow - dt * 2); this.late = lagging && !busy ? this.late + dt : Math.max(0, this.late - dt * 2);
     this.calm = lagging ? 0 : this.calm + (dt < (slack || 1 / 50) ? dt : 0);
-    if (this.slow > 0.9 && this.step > 0) { const b = this.barred.get(this.step); this.barred.set(this.step, { until: this.clock + (b ? b.wait * 2 : 20), wait: b ? b.wait * 2 : 20 }); this.step--; this.rest(0.5); return true; }
+    if (this.slow > 0.9 && this.step > 0) { const b = this.barred.get(this.step); this.barred.set(this.step, { until: this.clock + (b ? b.wait * 2 : 20), wait: b ? b.wait * 2 : 20 }); this.step = Math.max(0, this.step - (gpu > 34 ? 2 : 1)); this.rest(0.5); return true; } // placa muito acima do tempo: desce dois de uma vez
     if (this.late > 1.2 && this.cpu > 0.4) { this.cpu = Math.max(0.4, this.cpu * 0.75); this.rest(0.5); return true; }
     if (this.calm < 5) return false;
     if (this.cpu < 1) { this.cpu = Math.min(1, this.cpu / 0.75); this.calm = 0; return true; }

@@ -20,7 +20,8 @@ input:not([type=range]),select{height:44px;padding:0 10px;border:1px solid var(-
 #t-play{min-height:52px;padding:0 26px;font-size:17px}
 #t-actions{display:flex;flex-wrap:wrap;gap:10px}#t-reset,#t-settings{min-height:52px;background:#0a1a14cc}#t-reset.sure{background:var(--seal);border-color:var(--seal);color:#2a0803;font-weight:600}#opening #t-msg{font-size:15px;min-height:22px;margin-top:-8px}
 @media(max-height:680px){#opening{gap:12px}#opening #t-msg:empty{display:none}#opening #t-gpu{margin-top:0}}
-body:not(.title) #opening{opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}
+body:not(.title):not(.mending) #opening{opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}
+.mending #opening h1,.mending #opening>p,.mending #load small,.mending #bar,.mending #helm,.mending #drawer,.mending #dossier,.mending #marks,.mending #needle,.mending #arrival{display:none!important}#l-again{margin-bottom:10px}
 .title #bar,.title #helm,.title #marks,.title #needle,.paused #bar,.paused #helm,.paused #drawer,.paused #dossier,.paused #marks,.paused #needle,.bare #needle,.bare #bar,.bare #helm,.bare #drawer,.bare #dossier,.bare #marks{display:none!important}
 
 /* Carregamento: a rosácea se completa junto com a barra */

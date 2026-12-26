@@ -3,9 +3,10 @@ import * as THREE from 'three';
 import { describe } from '../universe/galaxy.js';
 import { tintAt } from '../universe/reddening.js';
 import { makeRng } from '../core/rng.js';
-import { bakeVert, bakeFrag, volVert, volFrag, starVert, beaconVert, fieldFrag } from './glsl.js';
+import { readLater } from './gpu.js';
+import { bakeVert, bakeFrag, volVert, volFrag, starVert, beaconVert, fieldFrag, mistFrag } from './glsl.js';
 
-const POOL = 44, HI = 1024, LO = 256;
+const POOL = 44, HI = 1024, LO = 256, SOFT = 0.5; // SOFT: resolução da galáxia vista de dentro nas placas de entrada, em relação à da cena
 const v3 = (a) => new THREE.Vector3(...a);
 export const JET_COLOR = [0.42, 0.62, 1];
 
@@ -27,6 +28,11 @@ export class Galaxies {
       uniforms: Object.fromEntries(['uSeed', 'uKind', 'uArms', 'uPitch', 'uBar', 'uSharp', 'uFloc', 'uWind', 'uDust', 'uHii', 'uRing', 'uSpot', 'uHub', 'cCore', 'cDisk', 'cArm', 'cHii'].map((n) => [n, { value: 0 }])) });
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.bakeMat); quad.frustumCulled = false;
     this.bakeScene.add(quad);
+    // Por dentro, a galáxia cobre a tela inteira e é de longe o que mais pesa em uma placa de entrada. Lá, ela é só névoa: calculada à parte, com
+    // metade da resolução, custa um quarto e quase não muda. `soft` liga isso; as estrelas e o resto da cena continuam nítidos.
+    this.soft = false; this.mist = new THREE.Scene(); this.haze = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.over = new THREE.Mesh(quad.geometry, new THREE.ShaderMaterial({ vertexShader: bakeVert, fragmentShader: mistFrag, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uTex: { value: this.haze.texture } } }));
+    this.over.frustumCulled = false; this.over.visible = false; scene.add(this.over);
     this.stars = null;
     const dot = new THREE.BufferGeometry(); dot.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3));
     this.beacon = new THREE.Points(dot, new THREE.ShaderMaterial({ vertexShader: beaconVert, fragmentShader: fieldFrag, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
@@ -54,11 +60,9 @@ export class Galaxies {
     this.renderer.setRenderTarget(rt); this.renderer.render(this.bakeScene, this.bakeCam); this.renderer.setRenderTarget(null);
   }
 
-  /** Pixels do mapa (usados para semear estrelas e desenhar miniaturas). */
-  pixels(g, size) {
-    const rt = this.target(size, false), buf = new Uint8Array(size * size * 4);
-    this.bake(g, rt); this.renderer.readRenderTargetPixels(rt, 0, 0, size, size, buf); rt.dispose();
-    return buf;
+  /** Pixels do mapa, usados para semear estrelas. */
+  pixels(g, size) { // pedidos sem esperar: chegam alguns quadros depois
+    const rt = this.target(size, false), r = this.renderer, gl = r.getContext(), old = r.getRenderTarget(); this.bake(g, rt); r.setRenderTarget(rt); const out = readLater(gl, size, size, gl.UNSIGNED_BYTE, new Uint8Array(size * size * 4)); r.setRenderTarget(old); rt.dispose(); return out;
   }
 
   /** @param size lado do mapa do disco, em pixels */
@@ -87,15 +91,24 @@ export class Galaxies {
     return { g, rt, mesh, glare: v.glare, box: new THREE.Vector3(xy, xy, z), mat, rot, inv: rot.clone().transpose(), tex: size, fade: 0 };
   }
 
+  /** Desenha à parte a galáxia que envolve a nave. */
+  veil(e, cam, w, h) {
+    const W = Math.max(2, Math.round(w * SOFT)), H = Math.max(2, Math.round(h * SOFT)), r = this.renderer, col = r.getClearColor(new THREE.Color()), al = r.getClearAlpha(); if (this.haze.width !== W || this.haze.height !== H) this.haze.setSize(W, H);
+    this.over.renderOrder = e.mesh.renderOrder; this.over.visible = true; e.mat.uniforms.uPx.value *= SOFT; this.mist.add(e.mesh);
+    r.setClearColor(0, 0); r.setRenderTarget(this.haze); r.clear(); r.render(this.mist, cam); r.setRenderTarget(null); r.setClearColor(col, al); this.scene.add(e.mesh); e.mesh.visible = false;
+  }
+
   drop(id, e) { this.scene.remove(e.mesh); e.mat.dispose(); e.rt?.dispose(); this.live.delete(id); if (this.stars?.id === id) this.dropStars(); }
-  dropStars() { const p = this.stars.points; if (p) { this.scene.remove(p); p.geometry.dispose(); p.material.dispose(); } this.stars = null; }
+  revive() { for (const [id, e] of this.live) this.drop(id, e); this.dropStars(); } // os mapas foram embora com o WebGL
+  dropStars() { const p = this.stars?.points; if (p) { this.scene.remove(p); p.geometry.dispose(); p.material.dispose(); } this.stars = null; }
   grains(few) {
     return new THREE.ShaderMaterial({ vertexShader: starVert, fragmentShader: fieldFrag, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
       uniforms: { uCam: { value: new THREE.Vector3() }, uRot: { value: new THREE.Matrix3() }, uFade: { value: 0 }, uDpr: { value: 1 }, uBig: { value: few ? 2 : 1 } } });
   }
 
   /** @param list [{ g, rel, d }] vizinhas, com vetor câmera->galáxia */
-  update(list, { px, dpr, dt, time, nucleus, inside = 0, light = 1, goal = null }) {
+  update(list, { px, dpr, dt, time, nucleus, inside = 0, light = 1, goal = null, cam = null, wide = 0, high = 0 }) {
+    this.over.visible = false;
     const want = list.filter((e) => reach(e) * px > 3 * dpr).sort((a, b) => reach(b) - reach(a)).slice(0, this.pool ?? POOL);
     const ids = new Set(want.map((e) => e.g.id));
     for (const [id, e] of this.live) if (!ids.has(id)) this.drop(id, e);
@@ -120,6 +133,7 @@ export class Galaxies {
       const host = w.g.id === top0 ? inside : 0; u.uIn.value = host; u.uGain.value *= 1 - 0.72 * host; // de dentro o céu é escuro e as estrelas se destacam
       u.uSteps.value = Math.max(6, Math.round((host > 0.5 ? 40 : ang < 30 ? 8 : ang < 160 ? 16 : 30) * (this.steps ?? 1)));
       e.mesh.renderOrder = 20 + order; e.mesh.visible = n < 0.999 && seen > 0.002;
+      if (this.soft && cam && host > 0.5 && !e.glare && e.mesh.visible) this.veil(e, cam, wide, high); // um clarão tem tamanho em pixels, e esse fica na cena
     });
 
     // Estrelas individuais só na galáxia que ocupa mais tela
@@ -127,7 +141,7 @@ export class Galaxies {
     if (this.stars && this.stars.id !== (big ? top.g.id : null)) this.dropStars();
     if (big) {
       if (!this.stars) this.stars = { id: top.g.id, job: this.makeStars(top.g), points: null };
-      if (!this.stars.points) { const t = performance.now(); for (;;) { const r = this.stars.job.next(); if (r.done) { this.stars.points = r.value; break; } if (performance.now() - t > 3) return; } }
+      if (!this.stars.points) { const t = performance.now(); for (;;) { const r = this.stars.job.next(); if (r.done) { this.stars.points = r.value; break; } if (r.value === 'wait' || performance.now() - t > 3) return; } }
       const e = this.live.get(top.g.id), u = this.stars.points.material.uniforms, ang = top.g.R / top.d * px / dpr;
       u.uCam.value = e.mat.uniforms.uCam.value; u.uRot.value = e.rot; u.uDpr.value = dpr;
       u.uFade.value = e.mat.uniforms.uFade.value * Math.min(1, (ang - 130) / 500) * (describe(top.g).visual.grains < 6000 ? 3 : 1.1) * (1 - inside); // dentro da galáxia, as estrelas do censo assumem
@@ -140,7 +154,8 @@ export class Galaxies {
     const G = () => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(6.2832 * random());
     let cdf, px;
     if (v.kind !== 1) {
-      px = this.pixels(g, S); cdf = new Float64Array(S * S); let s = 0;
+      let failed = false; this.pixels(g, S).then((x) => { px = x; }, () => { failed = true; }); while (!px) { if (failed) { failed = false; this.pixels(g, S).then((x) => { px = x; }, () => { failed = true; }); } yield 'wait'; }
+      cdf = new Float64Array(S * S); let s = 0;
       for (let i = 0; i < S * S; i++) cdf[i] = s += (px[i * 4] ** 2 + px[i * 4 + 1] ** 2 + px[i * 4 + 2] ** 2) ** 0.8;
     }
     const share = v.kind === 1 || v.kind === 5 ? 1 : 0.18 + v.bulge * 0.4;
@@ -171,19 +186,19 @@ export class Galaxies {
   }
 
   /** Miniatura em um <canvas>, vista de cima. */
-  thumbnail(g, canvas) {
-    const S = canvas.width, ctx = canvas.getContext('2d'), img = ctx.createImageData(S, S), v = describe(g).visual;
-    const px = v.kind === 1 ? null : this.pixels(g, S), { core, disk } = g.colors, sb = v.bulgeSize;
+  thumbnail(g, canvas, studio) { const S = canvas.width; studio.expose(canvas, (describe(g).visual.kind === 1 ? Promise.resolve(null) : studio.cell(S, S, (rt) => this.bake(g, rt)).then((px) => px.map((x) => 255 * Math.min(1, Math.max(0, x))))).then((px) => this.sketch(g, S, px))); }
+  sketch(g, S, px) {
+    const data = new Uint8ClampedArray(S * S * 4), v = describe(g).visual, { core, disk } = g.colors, sb = v.bulgeSize;
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
       const i = (y * S + x) * 4, X = x / S * 2 - 1, Y = (y / S * 2 - 1);
       const r2 = v.kind === 1 ? X * X + (Y / v.bulgeQ) ** 2 : X * X + Y * Y;
       const b = v.plummer ? (0.25 + v.glow) * Math.exp(-r2 / 0.09) : v.kind === 1 ? 1.5 * Math.exp(-r2 / 0.012) + 0.7 * Math.exp(-r2 / 0.07) + 0.2 * Math.exp(-r2 / 0.3) : (1.2 * Math.exp(-r2 / (sb * sb)) + 0.3 * Math.exp(-r2 / (sb * sb * 4))) * (0.35 + v.bulge * 1.3);
       for (let k = 0; k < 3; k++) {
         const e = (px ? (px[i + k] / 255) ** 2 * 4 * (1 - px[i + 3] / 255 * 0.8) : 0) + b * (v.kind === 1 ? core[k] * 0.6 + disk[k] * 0.4 : core[k]);
-        img.data[i + k] = 255 * (1 - Math.exp(-e * 1.7)) ** 0.8;
+        data[i + k] = 255 * (1 - Math.exp(-e * 1.7)) ** 0.8;
       }
-      img.data[i + 3] = 255;
+      data[i + 3] = 255;
     }
-    ctx.putImageData(img, 0, 0);
+    return data;
   }
 }

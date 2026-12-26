@@ -22,6 +22,8 @@ async function drained(gl) {
 
 export class Warmup {
   constructor(engine) { this.engine = engine; this.kit = []; }
+  /** Interrompe o preparo se o WebGL caiu: seguir em frente só recompilaria tudo à toa. */
+  check() { if (this.engine.lost) throw new Error('WebGL perdido durante o preparo'); }
 
   /** Um exemplar de cada material que o jogo cria: [material, geometria, alvo]. */
   collect() {
@@ -29,9 +31,9 @@ export class Warmup {
     const seen = new Set(), add = (material, geometry = quad, target = 'scene') => { const key = material.vertexShader + material.fragmentShader + material.side; if (seen.has(key)) return; seen.add(key); out.push({ material, geometry, target }); };
     // geometria mínima, com todos os atributos que os pontos, riscos e linhas leem
     const bits = new THREE.BufferGeometry(); for (const [n, k] of Object.entries({ position: 3, iPos: 3, aColor: 3, aData: 3, aForm: 1, aNear: 1, aT: 1 })) bits.setAttribute(n, new THREE.BufferAttribute(new Float32Array(3 * k).fill(0.5), k));
-    const volume = galaxies.create(home), cloud = nebulae.create(realNebulae(home)[0]); E.scene.remove(volume.mesh); this.kept = [volume, cloud];
+    this.kept?.forEach((e) => { e.rt?.dispose(); e.mesh.material.dispose(); }); const volume = galaxies.create(home), cloud = nebulae.create(realNebulae(home)[0]); E.scene.remove(volume.mesh); this.kept = [volume, cloud];
     add(volume.mat, volume.mesh.geometry); add(cloud.mesh.material, cloud.mesh.geometry); add(galaxies.grains(false), bits);
-    for (const m of [planets.terrain.ball, planets.terrain.rock]) add(m, planets.terrain.sample()); const { clouds, storm } = planets.terrain; clouds.prepare(); for (const m of [clouds.sky, clouds.mix, clouds.look]) add(m); add(clouds.march, quad, 'maps'); add(storm.bolt.material, storm.bolt.geometry); add(storm.drops.material, storm.drops.geometry); for (const [m, g] of planets.terrain.scatter.samples()) add(m, g); add(planets.solid, quad, 'maps'); add(planets.gas, quad, 'maps'); add(planets.lineMaterial([0, 0, 0]), bits); add(planets.beltMaterial([0, 0, 0], 1), bits);
+    for (const m of [planets.terrain.ball, planets.terrain.rock]) add(m, planets.terrain.sample()); const { clouds, storm } = planets.terrain; clouds.prepare(); for (const m of [clouds.sky, clouds.mix, clouds.look]) add(m); add(clouds.march, quad, 'maps'); add(storm.bolt.material, storm.bolt.geometry); add(storm.drops.material, storm.drops.geometry); for (const [m, g] of planets.terrain.scatter.samples()) add(m, g); for (const m of [planets.solid, planets.deck, planets.gas]) add(m, quad, 'raw'); add(planets.join, quad, 'maps'); add(planets.lineMaterial([0, 0, 0]), bits); add(planets.beltMaterial([0, 0, 0], 1), bits);
     E.scene.traverse((o) => { if (o.material) add(o.material, o.isPoints || o.geometry.isInstancedBufferGeometry || !o.geometry.attributes.position ? bits : o.geometry); });
     for (const pass of composer.passes) for (const m of [pass === E.lens && pass.material, pass === E.pass && pass.material, pass.materialHighPassFilter, ...(pass.separableBlurMaterials ?? []), pass.compositeMaterial, pass.blendMaterial]) if (m) add(m);
     return out;
@@ -40,16 +42,16 @@ export class Warmup {
   /** @param report (fração de 0 a 1, texto) */
   async compile(report) {
     const { engine: E } = this, r = E.renderer, gl = r.getContext(), old = r.getRenderTarget(), cam = E.camera, room = new THREE.Scene();
-    const targets = { scene: new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, depthBuffer: false }), maps: E.planets.target(16, false) };
+    const targets = { scene: new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, depthBuffer: false }), maps: E.planets.target(16, false), raw: E.planets.raws[0] };
     const kit = this.kit = this.collect(), of = (k) => (k.mesh ??= Object.assign(k.geometry.attributes.iPos ? new THREE.Points(k.geometry, k.material) : new THREE.Mesh(k.geometry, k.material), { frustumCulled: false }));
     for (const k of kit) { r.setRenderTarget(targets[k.target]); r.compile(of(k), cam, room); r.setRenderTarget(old); await breathe(); }
     const all = [...r.info.programs], end = performance.now() + 90000, N = all.length + kit.length; gl.flush();
-    for (;;) { const n = all.filter((p) => p.isReady()).length; report(n / N, `Compilando shaders na placa de vídeo: ${n} de ${all.length}`); if (n === all.length || performance.now() > end || gl.isContextLost()) break; await breathe(); }
+    for (;;) { const n = all.filter((p) => p.isReady()).length; report(n / N, `Compilando shaders na placa de vídeo: ${n} de ${all.length}`); if (n === all.length || performance.now() > end) break; await breathe(); this.check(); }
     for (let i = 0; i < kit.length; i++) { // primeiro uso de cada um
-      room.clear(); room.add(of(kit[i])); r.setRenderTarget(targets[kit[i].target]); r.render(room, cam); r.setRenderTarget(old); await drained(gl);
+      this.check(); room.clear(); room.add(of(kit[i])); r.setRenderTarget(targets[kit[i].target]); r.render(room, cam); r.setRenderTarget(old); await drained(gl);
       report((all.length + i + 1) / N, `Testando shaders na placa de vídeo: ${i + 1} de ${kit.length}`); await breathe();
     }
-    room.clear(); for (const t of Object.values(targets)) t.dispose(); E.planets.terrain.scatter.rehearse(); await drained(gl);
+    room.clear(); targets.scene.dispose(); targets.maps.dispose(); E.planets.terrain.scatter.rehearse(); await drained(gl);
   }
 
   /** Mapas reais de planetas e luas: baixados, decodificados e enviados à placa. */
@@ -69,10 +71,10 @@ export class Warmup {
   }
 
   /** Desenha a cena com a nave já no destino até nada mais estar chegando. */
-  async settle(ship, text, report, limit = 12000) {
+  async settle(ship, text, report, limit = 12000, time = 0) {
     const E = this.engine, end = performance.now() + limit; let calm = 0, most = 1;
     for (let i = 0; calm < 3 && performance.now() < end; i++) {
-      E.frame(ship, 0.05, i * 0.05); const left = E.pending(); most = Math.max(most, left); calm = left ? 0 : calm + 1; report(1 - left / most, text); await drained(E.renderer.getContext()); await breathe();
+      this.check(); E.frame(ship, 0.05, time + i * 0.05); const left = E.pending(); most = Math.max(most, left); calm = left ? 0 : calm + 1; report(1 - left / most, text); await drained(E.renderer.getContext()); await breathe();
     }
   }
 }

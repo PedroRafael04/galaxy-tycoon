@@ -1,6 +1,6 @@
 // Shaders das estrelas: pontos no céu interno da galáxia e a superfície de uma estrela vista de perto.
 
-import { NOISE, SAFE, SWARM } from './glsl.js';
+import { LATTICE, NOISE, SAFE, SWARM } from './glsl.js';
 
 export const RSUN_LY = 7.3532e-8; // raio do Sol em anos-luz
 
@@ -45,11 +45,8 @@ export const bodyFrag = /* glsl */`
 varying vec3 vD;${SAFE}
 uniform vec3 uCam,uCol,uCool,uAir; uniform float uPx,uFade,uTime,uSeed,uKind,uGran,uContrast,uSpots,uLimb,uLight,uCorona,uProm,uSoft,uWind,uOblate,uSpin,uBeam,uField,uSpotSize;
 vec3 h33(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }
-float h31(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
-float n3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
-  return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),
-             mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z); }
-float fbm(vec3 p){ float s=0.,a=.5; for(int i=0;i<4;i++){ s+=a*n3(p); p=p.yzx*2.03+vec3(1.7,9.2,3.1); a*=.5; } return s/.9375; }
+${LATTICE}uniform int uNil; // vale sempre 0: ver NOISE em glsl-planet.js
+float fbm(vec3 p){ float s=0.,a=.5; for(int i=0;i<4+uNil;i++){ s+=a*n3(p); p=p.yzx*2.03+vec3(1.7,9.2,3.1); a*=.5; } return s/.9375; }
 // Células de convecção: claras no centro, escuras nas bordas.
 float cells(vec3 p,float t){ vec3 i=floor(p),f=p-i; float a=8.,b=8.;
   for(int x=-1;x<2;x++)for(int y=-1;y<2;y++)for(int z=-1;z<2;z++){ vec3 g=vec3(x,y,z),h=h33(i+g),o=g+.5+.38*sin(t+6.283*h)-f; float d=dot(o,o); if(d<a){ b=a; a=d; } else if(d<b) b=d; }

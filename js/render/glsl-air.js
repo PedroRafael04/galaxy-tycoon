@@ -11,7 +11,7 @@ vec3 airTo(vec3 o,vec3 d,float t0,float t1,float tq,float deep,int N,out vec3 T,
   vec3 sum=vec3(0.),tau=vec3(0.),ext=uRay+uMie*1.1; float mu=dot(d,uSun), pr=.75*(1.+mu*mu), g=.72, pm=.36*(1.-g*g)/pow(max(1.+g*g-2.*g*mu,1e-3),1.5)+.35;
   vec3 haze=uMie*mix(uHaze,vec3(.42,.57,.7),uDust*smoothstep(.75,1.,mu)); // a poeira fina de Marte espalha para a frente mais azul que vermelho: o poente lá é azulado
   float tm=clamp(-dot(o,d),t0,t1), A=tm-t0, B=t1-tm; int n=A<=1e-6?0:B<=1e-6?N:N/2; Sq=vec3(0.); Tq=vec3(1.); // passos mais curtos perto do ponto mais baixo do raio
-  for(int i=0;i<N;i++){ bool up=i>=n; float m=up?float(N-n):float(n), j=up?float(i-n):float(n-1-i), a=(j+.5)/m, b0=j/m, b1=(j+1.)/m, k=up?B:-A, x=tm+k*a*a, ds=abs(k)*(b1*b1-b0*b0);
+  for(int i=0;i<N+uNil;i++){ bool up=i>=n; float m=up?float(N-n):float(n), j=up?float(i-n):float(n-1-i), a=(j+.5)/m, b0=j/m, b1=(j+1.)/m, k=up?B:-A, x=tm+k*a*a, ds=abs(k)*(b1*b1-b0*b0);
     vec3 p=o+d*x; float r=length(p), den=exp(-max(0.,r-1.)/uH)*ds/uH, c=dot(p,uSun)/r, lit=c<0.?smoothstep(1.-uH*3.,1.,r*sqrt(1.-c*c)):1.; vec3 dt=ext*den;
     float way=exp(-max(0.,r-1.)/uH)*chap(r/uH,c); vec3 od=(ext+uRay.b*vec3(.07,.13,0.))*way, s=exp(-tau-dt*.5), q=s*den*(r<deep?exp(-od*.9)*lit*(uRay+uMie)*uHaze*uHaze*.6:exp(-od*.9)*lit*(uRay*pr+haze*pm)+exp(-ext*log(1.+way)*1.1)*smoothstep(-.21,.05,c)*mix(uRay*vec3(.3,.55,1.25)+uMie*uHaze*.15,(uRay+uMie*uHaze*.3)*.12,smoothstep(-.05,.35,c))); // od inclui o ozônio, que tira o verde do poente. A última parcela é a luz que já se espalhou mais de uma vez: ela mantém o céu azul depois que o Sol se põe
     float lo=up?tm+B*b0*b0:tm-A*b1*b1, w=clamp((tq-lo)/max(ds,1e-9),0.,1.); Sq+=q*w; Tq*=exp(-dt*w); sum+=q; tau+=dt; }
@@ -50,14 +50,14 @@ float shadeOf(vec4 w){ return max(max(.86*smoothstep(.2,.62,w.r),.95*w.g),.42*sm
 /** O mapa tem um ponto a cada dezenas de quilômetros; daí para baixo, a forma vem do ruído, até o tamanho de um ponto da tela */
 float frayed(float k,vec3 p,float foot){
   if(k<.004) return 0.; float c=cos(uCloudSpin),s=sin(uCloudSpin); vec3 q=vec3(c*p.x+s*p.y,c*p.y-s*p.x,p.z);
-  float f=uW*.13, a=.5, n=0., t=0.; for(int i=0;i<7;i++){ float g=a*smoothstep(1.2,.3,foot*f); if(g<=0.) break; n+=g*(n3(q*f+float(i)*7.3)-.5); t+=g; f*=2.07; a*=.56; }
+  float f=uW*.13, a=.5, n=0., t=0.; for(int i=0;i<7+uNil;i++){ float g=a*smoothstep(1.2,.3,foot*f); if(g<=0.) break; n+=g*(n3(q*f+float(i)*7.3)-.5); t+=g; f*=2.07; a*=.56; }
   float w=1.-.85*smoothstep(.02,.4,uAlt);   // do alto, o próprio mapa, como em planetFrag
   return uCloudFull>.5?clamp(k+n*.5*w,0.,1.):clamp(mix(k,(k-.06)*1.15,w)+n*1.7*w*smoothstep(0.,.3,k)*(1.-.35*k),0.,1.); }
 float deckAt(vec3 p,float foot){ return frayed(deckMap(p,foot),p,foot); }
 /** Nuvens altas: véus de gelo, puxados em fios pelo vento */
 float cirrusAt(vec3 p,float foot){
   float k=textureLod(uT2,cloudUv(p),cloudLod(foot)).b; if(k<.004) return 0.; float c=cos(uCloudSpin),s=sin(uCloudSpin); vec3 q=vec3(c*p.x+s*p.y,c*p.y-s*p.x,p.z);
-  float f=uW*.1, a=.5, n=0.; vec3 u=q*f; u+=(vec3(n3(u*.23),n3(u*.23+7.),n3(u*.23+19.))-.5)*1.5; for(int i=0;i<6;i++){ float g=a*smoothstep(1.2,.3,foot*f*2.); if(g<=0.) break; n+=g*(n3(vec3(u.xy*.45,u.z*1.8)+float(i)*5.1)-.5); u*=2.03; f*=2.03; a*=.62; }
+  float f=uW*.1, a=.5, n=0.; vec3 u=q*f; u+=(vec3(n3(u*.23),n3(u*.23+7.),n3(u*.23+19.))-.5)*1.5; for(int i=0;i<6+uNil;i++){ float g=a*smoothstep(1.2,.3,foot*f*2.); if(g<=0.) break; n+=g*(n3(vec3(u.xy*.45,u.z*1.8)+float(i)*5.1)-.5); u*=2.03; f*=2.03; a*=.62; }
   return clamp(k+n*1.15*(1.-.85*smoothstep(.02,.4,uAlt))*smoothstep(0.,.3,k),0.,1.); }
 /** Distância até a casca de altura h, ou -1 */
 float shellAt(vec3 o,vec3 d,float h,float t1){ float D=1.+uAlt, C=1.+h, b=dot(o,d), c0=(uAlt-h)*(D+C), q=b*b-c0, t; if(q<0.) return -1.; q=sqrt(q); if(c0<0.) t=b>0.?-c0/(b+q):q-b; else { if(b>=0.) return -1.; t=c0/(q-b); } return t>t1?-1.:t; }

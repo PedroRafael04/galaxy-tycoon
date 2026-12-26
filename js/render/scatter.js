@@ -50,6 +50,7 @@ export class Scatter {
     }
     if (F) { const t = n.field = new THREE.DataTexture(F, V, V, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; n.cover = [0, 0]; for (let i = 3; i < F.length; i += 4) { n.cover[0] = Math.max(n.cover[0], Math.floor(F[i])); n.cover[1] = Math.max(n.cover[1], F[i] % 1); } }
   }
+  revive() { this.renderer.initRenderTarget(this.shadow); }
   drop(n) { n.stones?.geo.forEach((g) => g.dispose()); n.field?.dispose(); n.stones = n.field = null; }
 
   // ---- Quadro ----
@@ -83,11 +84,11 @@ export class Scatter {
   }
   /** Grama e cascalho: o bloco se divide em pedaços, e cada um pede à placa só o que a distância dele deixa ver. */
   parts(n, at, d, { base, place, sight, mats, out, shade, px, q, reach }) {
-    const F = n.c.field, side = n.side, N = 4, s = side / N, r = s * 0.95, far = Math.min(120, reach * side * 1.3), salt = (n.x * 73 + n.y * 151 + n.f * 37) & 0xffff;
+    const stony = STONY * clamp(q, 0.45, 1), /* abaixo do Alto o cascalho vai menos longe: cada pedaço custa ao processador */ F = n.c.field, side = n.side, N = 4, s = side / N, r = s * 0.95, far = Math.min(120, reach * side * 1.3), salt = (n.x * 73 + n.y * 151 + n.f * 37) & 0xffff;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const o = (((j + 0.5) * GRID / N) * V + (i + 0.5) * GRID / N) * 4, p = [at[0] + F[o], at[1] + F[o + 1], at[2] + F[o + 2]], e = Math.max(0, Math.hypot(...p) - r), seen = e < far && sight(...p, r + 1); if (!seen && e > STONY) continue;
+      const o = (((j + 0.5) * GRID / N) * V + (i + 0.5) * GRID / N) * 4, p = [at[0] + F[o], at[1] + F[o + 1], at[2] + F[o + 2]], e = Math.max(0, Math.hypot(...p) - r), seen = e < far && sight(...p, r + 1); if (!seen && e > stony) continue;
       const sub = (u, full, range) => { base(u); u.uField.value = n.field; u.uSub.value.set(i / N, j / N, 1 / N, full); u.uSalt.value = (salt * 16 + j * 4 + i) & 0x7fffffff; u.uRange.value = range; };
-      if (n.cover[1] > 0.02 && e < STONY) { const full = s * s * PEBBLES * 0.46 * 3, k = Math.max(1, Math.round(full * Math.min(1, (0.07 * px / Math.max(0.5, e) / LEAST[this.kind]) ** 2.3))), set = (u, g) => { sub(u, full, STONY); g.instanceCount = k; }; if (seen) { const m = place(this.mesh(this.gravel[e < 6 ? 0 : 1], mats.pebble, set), at); m.rank = e; out.push(m); } if (e < NEAR * 0.6) shade.push({ at: p, r, big: 0, make: () => this.mesh(this.gravel[1], this.casts.pebble, set) }); }
+      if (n.cover[1] > 0.02 && e < stony) { const full = s * s * PEBBLES * 0.46 * 3, k = Math.max(1, Math.round(full * Math.min(1, (0.07 * px / Math.max(0.5, e) / LEAST[this.kind]) ** 2.3))), set = (u, g) => { sub(u, full, stony); g.instanceCount = k; }; if (seen) { const m = place(this.mesh(this.gravel[e < 6 ? 0 : 1], mats.pebble, set), at); m.rank = e; out.push(m); } if (e < NEAR * 0.6 * clamp(q, 0.45, 1)) shade.push({ at: p, r, big: 0, make: () => this.mesh(this.gravel[1], this.casts.pebble, set) }); }
       if (n.cover[0] > 4 && seen) { const near = e < 16, dens = GRASS * clamp(q, 0.4, 1.4), full = s * s * dens, k = Math.round(full * Math.min(1, LUSH / Math.max(e, 0.1))), m = place(this.mesh(this.tufts[near ? 0 : 1], this.grass, (u, g) => { sub(u, full, far); u.uWide.value = (near ? 1 : 1.7) / Math.sqrt(clamp(q, 0.4, 1.4)); g.instanceCount = k; }), at); m.rank = e; if (k) out.push(m); }
     }
   }

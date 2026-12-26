@@ -38,10 +38,25 @@ O jogo desenha por WebGL 2, ou seja, pela placa de vídeo. CUDA não é acessív
 
 - **Aquecimento** (`js/render/warmup.js`): antes do título, a tela de carregamento compila todos os shaders em paralelo, faz cada um desenhar poucos pixels, envia os mapas dos planetas à placa, gera a Via Láctea e abre o lugar onde a partida parou.
 - **Programas vivos:** o Three.js apaga um programa quando o último material que o usa é descartado. O `kit` do aquecimento guarda um exemplar de cada tipo, para nada recompilar durante o voo. **Todo material novo criado durante o jogo precisa entrar em `Warmup.collect()`.**
-- **Qualidade** (`Governor`, em `js/render/gpu.js`): mede o tempo real da placa e só reduz a resolução quando ela é o gargalo. Se o atraso é do processador, reduz o número de estrelas. Com folga, recupera o detalhe e calcula a imagem em até 1,41 vez a resolução da tela.
+- **Qualidade** (`Governor`, em `js/render/gpu.js`): mede o tempo real da placa e só reduz a resolução quando ela é o gargalo. Se o atraso é do processador, reduz o número de estrelas. Com folga, recupera o detalhe e calcula a imagem em até 1,41 vez a resolução da tela, menos nas placas de entrada e integradas. Se a placa passa de 34 ms, desce dois degraus de uma vez.
+- **Tipo da placa** (`tierOf`): `entry` são as dedicadas de entrada (MX, GT, GTX mais simples). Elas começam no Médio, e as integradas, no Baixo (`advised`).
+- **Galáxia por dentro** (`Galaxies.veil`): com a nave dentro da galáxia, o volume cobre a tela inteira e era quase todo o custo do quadro (43 ms na MX450). No Baixo e no Médio, ou depois que o `Governor` precisou reduzir a resolução uma vez, ele é calculado à parte, em meia resolução, e composto na mesma ordem (10 ms). No Alto, com folga, nada muda.
+- **Blocos do terreno** (`resend`, em `terrain.js`): entre dois blocos, só os três números que mudam vão para a placa. Marcar `uniformsNeedUpdate` reenviaria todos, centenas de vezes por quadro.
 - **Placa errada:** no Windows, o navegador pode ignorar o pedido pela placa dedicada. A abertura informa a placa em uso e, se for a integrada ou o processador, explica como trocar.
 - **Medidor:** a tecla `M` mostra quadros por segundo, pior quadro, tempo da placa e do processador e resolução.
 - **Módulo novo:** acrescente-o à lista de `modulepreload` do `index.html`; `npm test` acusa se faltar.
+
+### O compilador do Windows
+
+No Windows, o navegador traduz os shaders para Direct3D, e esse compilador tem duas armadilhas. Elas travavam o jogo por minutos em notebooks, até o navegador derrubar o WebGL: a imagem ficava em branco, com a interface viva.
+
+- **Laço de tamanho conhecido é desenrolado**, e cada função é copiada em cada chamada. O shader dos mundos sólidos levava mais de 90 segundos. Nos shaders pesados, o limite dos laços soma `uNil`, um `uniform int` que ninguém define e vale sempre 0: o compilador não sabe disso e mantém o laço.
+- **Shader com mais de uma saída é compilado de novo no primeiro uso**, e aí a placa inteira espera. Por isso `solidFrag`, `deckFrag` (nuvens) e `gasFrag` escrevem em uma imagem só, com os números empacotados, e `joinFrag`, que não calcula nada, os separa nos três mapas.
+- **Toda textura que o shader declara precisa existir na placa**, mesmo sem uso: do contrário o desenho é recusado em silêncio. Era o que deixava Mercúrio preto.
+
+### Quando o WebGL cai
+
+`mend`, em `js/main.js`, trata `webglcontextlost`: salva, mostra a tela de carregamento, espera a placa voltar e baixa a predefinição um nível se ela estava sobrecarregada. `Engine.revive` refaz o que a própria placa tinha desenhado, porque o Three.js só reenvia o que veio do processador. **Todo alvo de desenho que dura mais de um quadro precisa ser refeito em um `revive`.** Sem resposta em 20 segundos, o jogo oferece recarregar a página. Para testar, no console: `x = __game.engine.renderer.getContext().getExtension('WEBGL_lose_context'); x.loseContext()` e, depois, `x.restoreContext()`.
 
 ## Configurações e pausa
 
@@ -146,6 +161,8 @@ Nada disto muda o número, o nome ou o lugar de uma estrela que já existia.
 
 `js/render/studio.js` fotografa os objetos para a ficha, a Bússola Cósmica e o contrato, com os shaders do voo.
 
+- **Sem esperar a placa:** `readLater` (`gpu.js`) pede os pixels e os entrega alguns quadros depois. Uma leitura direta obrigaria a placa a terminar antes tudo o que estava na fila, e cada miniatura congelava o jogo. A versão assíncrona do Three.js também espera, por causa de uma consulta que faz antes; `npm test` recusa as duas.
+- **Folha:** até 16 miniaturas do mesmo tamanho dividem um alvo e são lidas de uma vez (`Studio.cell`). `thumb` devolve falso enquanto a foto não chega: quem pede chama de novo em outro quadro.
 - **Tamanho do alvo:** `Studio.target` cria um alvo do tamanho exato do canvas. Ler além dos limites de um alvo devolve pixels pretos sem acusar erro: era o que apagava as miniaturas da Bússola depois que uma ficha era aberta.
 - **Foto ou miniatura:** acima de 200 pixels de largura (`isPhoto`) o desenho ganha detalhe. A foto de um planeta sai primeiro com o mapa de 256 pontos e fica nítida quando o de 1024 termina, em fatias.
 - **Álbum:** as imagens prontas ficam guardadas (12 fotos e 400 miniaturas), e uma lista refeita as recupera na hora. Uma imagem toda preta é tratada como falha: o jogo tenta de novo e não a guarda.

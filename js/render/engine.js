@@ -13,7 +13,7 @@ import { censusOf, reachOf } from '../stellar/census.js';
 import { StarBodies, starRadius } from './star-body.js';
 import { Nebulae } from './nebulae.js';
 import { Planets } from './planets.js';
-import { GpuTimer, Governor, NATIVE, STEPS, readGpu } from './gpu.js';
+import { GpuTimer, Governor, NATIVE, STEPS, readGpu, tierOf } from './gpu.js';
 import { Studio } from './studio.js';
 import { dressHole, LENS, lensed } from './hole.js';
 import { leadOf, pairOf } from '../stellar/binary.js';
@@ -48,7 +48,7 @@ export class Engine {
     const output = new OutputPass(); // granulado de meio tom: evita degraus visíveis nos halos quase pretos
     output.material.fragmentShader = output.material.fragmentShader.replace(/\}\s*$/, '  gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;\n}');
     this.composer.addPass(output);
-    this.look = null; this.fov = 60; this.scale = 1; this.governor = new Governor(); const gl = this.renderer.getContext(); this.side = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE); this.gpu = readGpu(gl); this.timer = new GpuTimer(gl);
+    this.look = null; this.fov = 60; this.scale = 1; this.governor = new Governor(); const gl = this.renderer.getContext(); this.side = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE); this.gpu = readGpu(gl); this.tier = tierOf(this.gpu); this.timer = new GpuTimer(gl);
     this.resize(); addEventListener('resize', () => this.resize());
   }
 
@@ -60,13 +60,14 @@ export class Engine {
   tune(s, keys) {
     const has = (...k) => k.some((x) => keys.includes(x)); this.look = s; this.fov = s.fov; this.warp.off = !s.warp; this.glow.enabled = s.glow !== 'off'; this.glow.strength = GLOW * DETAIL.glow[s.glow];
     const v = DETAIL.volumes[s.volumes]; this.galaxies.steps = v.steps; this.galaxies.pool = v.pool; this.nebulae.size = v.size; this.planets.rocky = { low: 0.5, ultra: 2 }[s.planets] ?? 1;
-    if (has('scale', 'auto', 'fps', 'stars', 'volumes', 'planets')) { this.scale = s.scale / 100; this.governor.restart(s.scale >= 100 ? STEPS.length - 1 : NATIVE, s.fps); }
+    if (has('scale', 'auto', 'fps', 'stars', 'volumes', 'planets')) { this.scale = s.scale / 100; this.governor.restart(s.scale >= 100 && !['entry', 'integrated', 'software'].includes(this.tier) ? STEPS.length - 1 : NATIVE, s.fps); /* imagem maior que a tela, só com placa de sobra */ this.tight = false; }
     if (has('stars') && this.stars.state) this.stars.state.done = false; // refaz o céu com a nova cota
     if (has('planets')) this.planets.system = null; // e os cinturões do sistema em volta
     this.share(); if (has('scale', 'auto', 'fps', 'stars', 'volumes', 'planets', 'fov')) this.resize();
   }
   /** Detalhe de cada parte: a opção do jogador vezes o que o ajuste automático permite. */
   share() {
+    this.tight ||= this.governor.step < NATIVE; this.galaxies.soft = this.tight || ['low', 'mid'].includes(this.look?.volumes); // quem já ficou sem folga uma vez não volta atrás: seria um vaivém
     const { governor: q, look: s } = this, base = DETAIL.stars[s?.stars ?? 'high']; this.nebulae.quality = q.detail * DETAIL.volumes[s?.volumes ?? 'high'].steps; this.planets.quality = this.planets.terrain.quality = q.detail * DETAIL.planets[s?.planets ?? 'high']; const clouds = this.planets.terrain.clouds; clouds.quality = clouds.steps = q.detail * DETAIL.volumes[s?.volumes ?? 'high'].steps;
     this.stars.budget = Math.max(Math.min(26000, base), base * q.detail * q.cpu);
   }
@@ -86,6 +87,13 @@ export class Engine {
     if (this.look?.auto === false || !q.tick(dt, timer.ms)) return;
     this.share(); this.resize();
   }
+
+  /**
+   * O navegador derrubou o WebGL e o devolveu. O Three.js reenvia sozinho shaders, malhas e texturas que vieram de arquivos ou do processador;
+   * o que a própria placa desenhou (mapas de galáxias e planetas, ruído das nuvens, sombras) voltou vazio e é refeito aqui.
+   */
+  revive() { this.timer = new GpuTimer(this.renderer.getContext()); this.galaxies.revive(); this.planets.revive(); this.studio.revive(); this.governor.restart(); this.share(); this.resize(); }
+  get lost() { return this.renderer.getContext().isContextLost(); }
 
   /** Quanto falta chegar à cena: níveis de galáxias, estrelas, nebulosas e mapas de planetas. */
   pending() {
@@ -129,7 +137,7 @@ export class Engine {
     this.nebulae.update(inside ? first.g : null, first?.rel.map((x) => -x), (n) => ship.vectorTo(n), chosen?.neb ? chosen : null, cam, { px, dpr: this.dpr, dt, time, fade: inside, light: this.light, ref: this.stars.mat.uniforms.uRef.value, w: this.w, h: this.h });
     const nucleus = this.nucleus.update(first, cam, { px, time });
     const goal = this.goal ?? (ship.trip && !ship.trip.g.star && !ship.trip.g.neb && !ship.trip.g.body ? ship.trip.g : null);
-    this.galaxies.update(near, { px, dpr: this.dpr, dt, time, nucleus, inside, light: this.light, goal }); this.galaxies.light(goal, goal && ship.vectorTo(goal), { px, dpr: this.dpr, light: this.light });
+    this.galaxies.update(near, { px, dpr: this.dpr, dt, time, nucleus, inside, light: this.light, goal, cam, wide: this.w * this.dpr, high: this.h * this.dpr }); this.galaxies.light(goal, goal && ship.vectorTo(goal), { px, dpr: this.dpr, light: this.light });
     this.warp.draw(ship.motion, cam, this.w, this.h, near, inside ? this.nebulae.near : []);
     this.composer.render(dt);
     this.timer.end();

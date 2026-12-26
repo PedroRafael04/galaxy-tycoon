@@ -3,22 +3,23 @@
 // 1. solidFrag e gasFrag "assam" a superfície em dois mapas equirretangulares: cor + nuvens, relevo + água + luz própria.
 // 2. planetFrag desenha a esfera com esses mapas, a atmosfera, as nuvens, os anéis e as sombras.
 // 3. rockFrag desenha corpos irregulares marchando raios contra uma forma deformada, sem mapa.
-import { SAFE } from './glsl.js';
+import { LATTICE, SAFE } from './glsl.js';
 import { AIR } from './glsl-air.js';
 
+// Regras para o compilador do Direct3D (FXC), que no Windows traduz todo shader:
+// - ele desenrola todo laço de tamanho conhecido e copia toda função no lugar de cada chamada. Um laço com `+uNil`, que vale sempre 0, continua
+//   sendo laço. Sem isso, o shader do solo levava mais de um minuto para compilar em um notebook, e o navegador derrubava o WebGL;
+// - um shader com mais de uma saída é compilado de novo no primeiro uso, com tudo parado. Os pesados têm uma saída só (ver RAW).
 export const NOISE = /* glsl */`${SAFE}
-float h31(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
-vec3 h33(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }
-float n3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
-  return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),
-             mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z); }
-float fbm(vec3 p,int n){ float s=0.,a=.5,t=0.; for(int i=0;i<n;i++){ s+=a*n3(p); t+=a; p=p.yzx*2.03+vec3(1.7,9.2,3.1); a*=.5; } return s/t; }
-float ridge(vec3 p,int n){ float s=0.,a=.5,t=0.,w=1.; for(int i=0;i<n;i++){ float r=1.-abs(n3(p)*2.-1.); r*=r; s+=a*r*w; w=clamp(r*1.6,0.,1.); t+=a; p=p.yzx*2.07+vec3(5.1,2.7,8.3); a*=.5; } return s/t; }
+uniform int uNil;
+${LATTICE}vec3 h33(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }
+float fbm(vec3 p,int n){ float s=0.,a=.5,t=0.; for(int i=0;i<n+uNil;i++){ s+=a*n3(p); t+=a; p=p.yzx*2.03+vec3(1.7,9.2,3.1); a*=.5; } return s/t; }
+float ridge(vec3 p,int n){ float s=0.,a=.5,t=0.,w=1.; for(int i=0;i<n+uNil;i++){ float r=1.-abs(n3(p)*2.-1.); r*=r; s+=a*r*w; w=clamp(r*1.6,0.,1.); t+=a; p=p.yzx*2.07+vec3(5.1,2.7,8.3); a*=.5; } return s/t; }
 vec3 warp3(vec3 p){ return vec3(n3(p),n3(p+17.3),n3(p+41.7))-.5; }
 // Crateras: cada célula do espaço pode ter uma. ray: raios claros das mais novas.
 float craters(vec3 p,float dens,inout float ray){
   vec3 i=floor(p),f=p-i,s=step(.5,f)*2.-1.; float h=0.;
-  for(int k=0;k<8;k++){ vec3 g=i+vec3(k&1,(k>>1)&1,k>>2)*s, r=h33(g+3.7); if(r.z>dens) continue;
+  for(int k=0;k<8+uNil;k++){ vec3 g=i+vec3(k&1,(k>>1)&1,k>>2)*s, r=h33(g+3.7); if(r.z>dens) continue;
     vec3 c=g+.27+.46*h33(g+11.1); float R=.09+.27*r.x*r.x, d=length(p-c)/R; if(d>2.6) continue;
     float bowl=d<1.?(d*d-1.)*min(1.,.6+.4*r.y):0.; if(R>.2) bowl=max(bowl,-.62+.35*exp(-d*d*40.));        // fundo chato e pico central nas grandes
     float rim=exp(-sq((d-1.)*(d<1.?6.:3.2)))*.42; h+=(bowl+rim)*R;
@@ -28,15 +29,16 @@ float craters(vec3 p,float dens,inout float ray){
 
 export const quadVert = /* glsl */`varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`;
 
-const BAKE = /* glsl */`
-varying vec2 vUv; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
-uniform vec3 uSeed,uP0,uP1,uP2,uP3,uP4; uniform float uW; uniform vec4 uMark[8]; uniform vec4 uMarkC[8]; uniform float uMarkK[8]; uniform int uMarks;
+/** Uma saída só, com até dois pontos de mapa de 8 bits por canal. joinFrag os separa */
+const RAW = /* glsl */`layout(location=0) out uvec4 raw; uint byte4(vec4 v){ uvec4 b=uvec4(clamp(v,0.,1.)*255.+.5); return b.x|b.y<<8|b.z<<16|b.w<<24; }`;
+const BAKE = /* glsl */`${RAW}
+varying vec2 vUv; uniform vec3 uSeed,uP0,uP1,uP2,uP3,uP4; uniform float uW; uniform vec4 uMark[8]; uniform vec4 uMarkC[8]; uniform float uMarkK[8]; uniform int uMarks;
 vec3 dirOf(vec2 uv){ float lon=(uv.x-.5)*6.2831853,lat=(uv.y-.5)*3.14159265,c=cos(lat); return vec3(c*cos(lon),c*sin(lon),sin(lat)); }
 vec3 pal(float t){ t=clamp(t,0.,1.)*4.; return t<1.?mix(uP0,uP1,t):t<2.?mix(uP1,uP2,t-1.):t<3.?mix(uP2,uP3,t-2.):mix(uP3,uP4,t-3.); }
 `;
 
 export const solidFrag = /* glsl */`${NOISE}${BAKE}
-uniform float uCrater,uRay,uCrack,uRidge,uDune,uVolc,uLava,uFreq,uRelief,uSea,uVeg,uIce,uTwo,uBelt,uMare,uEye,uHot,uSoft,uGain,uMapOn,uExtraOn,uCover,uStyle,uBloom,uLayers; uniform int uOct; layout(location=2) out vec4 o2; /* nuvens em separado: baixas, médias e altas */
+uniform float uCrater,uRay,uCrack,uRidge,uDune,uVolc,uLava,uFreq,uRelief,uSea,uVeg,uIce,uTwo,uBelt,uMare,uEye,uHot,uSoft,uGain,uMapOn,uExtraOn,uBloom; uniform int uOct;
 uniform vec3 uSeaCol,uShelf,uVegCol,uTwoCol,uCrackCol,uTint; uniform sampler2D uMap,uExtra;
 float rays;
 float lum(vec3 c){ return dot(c,vec3(.3,.55,.15)); }
@@ -46,7 +48,7 @@ float marksH(vec3 p){ float h=0.; for(int i=0;i<uMarks;i++){ float ty=uMarkC[i].
     else if(ty==3.) h+=sin(a*26.)*.35*smoothstep(1.,.75,a)*uMarkK[i];
     else if(ty==2.) h-=.3*smoothstep(1.,.5,a)*smoothstep(.35,0.,abs(fract(p.x*7.+n3(p*6.)*.5)-.5)); }
   return h; }
-float cracks(vec3 p){ float c=0.; vec3 q=p*1.7+warp3(p*2.3)*.9; for(int i=0;i<4;i++){ float w=.012+.012*float(i&1), a=abs(fbm(q,3)-.5); c=max(c,smoothstep(w*1.7,w*.2,a)*(.55+.45*n3(p*4.+float(i)*9.))); q=q.zxy*1.55+3.3; } return c; }
+float cracks(vec3 p){ float c=0.; vec3 q=p*1.7+warp3(p*2.3)*.9; for(int i=0;i<4+uNil;i++){ float w=.012+.012*float(i&1), a=abs(fbm(q,3)-.5); c=max(c,smoothstep(w*1.7,w*.2,a)*(.55+.45*n3(p*4.+float(i)*9.))); q=q.zxy*1.55+3.3; } return c; }
 float height(vec3 p){
   rays=0.; vec3 q=p*uFreq+uSeed; float h;
   if(uMapOn>.5){ vec2 uv=vec2(atan(p.y,p.x)/6.2831853+.5,asin(clamp(p.z,-1.,1.))/3.14159265+.5);
@@ -63,26 +65,9 @@ float height(vec3 p){
   if(uBelt>0.) h+=1.1*uBelt*exp(-sq(p.z*28.))*(.6+.8*n3(p*30.));
   return h+marksH(p);
 }
-vec3 tiers=vec3(0.);
-/** De ruído a fração: o ruído somado se acumula perto de 0,5, e aqui cada valor de 0 a 1 passa a cobrir a mesma área */
-float even(float x,float w){ return smoothstep(.5-w,.5+w,x); }
-/**
- * Nuvens separadas, em três alturas. Os grandes sistemas (sys) só aumentam ou diminuem a chance de haver nuvem: quem decide onde cada uma está é um
- * ruído bem menor que um continente. Por isso nenhuma região inteira fica sem nada nem fechada por completo. photo: nuvens da foto da Terra
- */
-float skies(vec3 p,float lat,float photo){
-  float wet=.5+.5*cos(lat*6.); vec3 z=p*2.2+uSeed.zxy; z+=warp3(z*1.1)*1.5; z+=warp3(z*2.7+7.)*.55;   // chuvosas no equador e a 60 graus, secas a 30
-  float sys=even(fbm(z*vec3(1.,1.,1.5),6),.24), g=fbm(p*vec3(8.,8.,11.)+uSeed+warp3(p*3.)*1.5+warp3(p*9.+3.)*.7,6), s=fbm(p*46.+uSeed.yzx+warp3(p*17.)*1.8,5);
-  float want=clamp(uCover*(.5+.42*wet)+(sys-.5)*.62*min(1.,uCover*2.),uCover*.38,.9), u=even(g*.66+s*.34,.2);
-  float low=smoothstep(.88-want,1.42-want*.8,u)*mix(.72,1.,smoothstep(.45,.9,sys))*mix(.7,1.12,smoothstep(.35,.62,s)); low=min(1.,low); if(uLayers<.5) return low*.8;
-  float mid=0., high=0.; { vec3 m=p*3.4+uSeed.yzx*1.3; m+=warp3(m*1.4)*1.3; float v=even(fbm(m*vec3(1.,1.,1.7),5)*.55+fbm(p*24.+warp3(p*9.)*2.2,4)*.45,.19), w=.1+uCover*(.3+.35*sys); mid=smoothstep(1.-w,1.3-w,v)*.9; }
-  { vec3 m=vec3(p.xy,p.z*2.6)*2.4+uSeed.zxy; m+=warp3(p*2.6+uSeed)*1.8; vec3 r=p+warp3(p*2.2+uSeed.yzx)*.16+warp3(p*9.)*.035; float v=even(fbm(m,5)*.75+fbm(p*17.+uSeed,4)*.25,.2), f=even(fbm(vec3(r.xy*9.,r.z*50.)+uSeed,6),.26), w=.3+uCover*.5; high=smoothstep(1.-w,1.6-w,v*.72+f*.28)*(.6+.4*f); }
-  if(uExtraOn>.5){ low=max(photo,low*.55*smoothstep(.35,.05,photo)); mid*=.55; high*=.8; }
-  tiers=vec3(low,mid,high); return 1.-(1.-low)*(1.-.62*mid); }
 void main(){
-  vec3 p=dirOf(vUv), q=p*uFreq+uSeed; float lat=(vUv.y-.5)*3.14159265, h=height(p), ray=rays, e=3.14159265*2./uW;
-  vec3 pe=dirOf(vUv+vec2(e/max(cos(lat),.02)/6.2831853,0.)), pn=dirOf(vUv+vec2(0.,e/3.14159265));
-  float bump=.02*uRelief; vec2 sl=vec2(height(pe)-h,height(pn)-h)/e*bump;
+  vec3 p=dirOf(vUv), q=p*uFreq+uSeed; float lat=(vUv.y-.5)*3.14159265, h, ray, e=3.14159265*2./uW, bump=.02*uRelief; vec2 sl;
+  for(int k=2+uNil;k>=0;k--){ h=height(dirOf(vUv+(k==1?vec2(e/max(cos(lat),.02)/6.2831853,0.):k==2?vec2(0.,e/3.14159265):vec2(0.)))); if(k==1) sl.x=h; else if(k==2) sl.y=h; } ray=rays; sl=(sl-h)/e*bump; // ao norte, ao leste e, por último, no ponto: em um laço, o compilador copia a conta da altura uma vez, e não três
   float fine=fbm(q*7.,4), patches=fbm(q*1.3+31.,4), sea=0., glow=0.;
   vec3 c;
   if(uMapOn>.5){ c=texture(uMap,vUv).rgb; c*=c; float l=lum(c); if(uSoft>0.) c=mix(c,mix(vec3(l),pal(l*1.6),.7),uSoft); c*=uTint*uGain*(.86+.28*fine); }
@@ -100,7 +85,7 @@ void main(){
     else if(ty==3.) c*=mix(1.,.72+.4*sin(a*26.),.6*k*smoothstep(1.05,.8,a));
     else { vec3 z=normalize(p-uMark[i].xyz*dot(p,uMark[i].xyz)); float s=pow(max(0.,n3(z*8.+float(i))),2.5)*2.2; c=mix(c,uMarkC[i].rgb,k*clamp(smoothstep(1.2,.6,d)+s*smoothstep(9.,1.,d)*.55,0.,1.)); } }
   if(uVolc>0.){ // Io: caldeiras escuras com halos de enxofre
-    float f=3.; for(int k=0;k<3;k++){ vec3 u=p*f+uSeed, i=floor(u), s=step(.5,u-i)*2.-1.; for(int j=0;j<8;j++){ vec3 g=i+vec3(j&1,(j>>1)&1,j>>2)*s, r=h33(g+2.2); if(r.z>.5*uVolc) continue; vec3 o=g+.3+.4*h33(g+8.); float d=length(u-o)/(.08+.2*r.x)+(n3(u*6.)-.5)*.5;
+    float f=3.; for(int k=0;k<3+uNil;k++){ vec3 u=p*f+uSeed, i=floor(u), s=step(.5,u-i)*2.-1.; for(int j=0;j<8+uNil;j++){ vec3 g=i+vec3(j&1,(j>>1)&1,j>>2)*s, r=h33(g+2.2); if(r.z>.5*uVolc) continue; vec3 o=g+.3+.4*h33(g+8.); float d=length(u-o)/(.08+.2*r.x)+(n3(u*6.)-.5)*.5;
       c=mix(c,r.y>.6?uP4:r.y>.3?uP3*1.1:uP0,.75*smoothstep(1.3,.7,d)); float pit=smoothstep(.36,.22,d); c=mix(c,vec3(.02,.015,.012),pit); if(r.y>.45) glow=max(glow,pit*smoothstep(.3,.05,d+n3(u*22.)*.25)); } f*=1.9; } }
   float cold=abs(p.z)+(fbm(q*4.,4)-.5)*.16;
   if(uVeg>0.){ float wet=smoothstep(.3,.5,fbm(q*1.7+71.,4)+.07*cos(lat*6.)), warm=smoothstep(uIce+.02,uIce-.14,cold)*smoothstep(1.1,.5,h-uSea); c=mix(c,uVegCol*(.6+.8*fine),uVeg*wet*warm); }
@@ -113,15 +98,44 @@ void main(){
     float a=abs(fbm(q*2.6,5)-.5), b=abs(fbm(q*6.3+4.,4)-.5), n=max(smoothstep(.07*uLava+.01,0.,a),.75*smoothstep(.045*uLava,0.,b)), pool=uHot*smoothstep(1.05-.75*uLava,1.25-.75*uLava,p.x+(fbm(q*2.4,4)-.5)*.6);
     pool=max(pool,smoothstep(.62,.72,patches)*uLava*.8*(1.-uHot)); glow=max(n*(.45+.55*uLava),pool*(.65+.45*fine-.5*smoothstep(.04,0.,b))); sl*=1.-pool; }
   if(sea>0.) sl*=1.-sea;
-  // Nuvens
+  raw=uvec4(byte4(vec4(sqrt(clamp(c,0.,1.)),0.)),byte4(vec4(clamp(sl,-1.,1.)*.5+.5,sea,clamp(glow,0.,1.))),0u,0u);
+}`;
+
+/** As nuvens do mapa, em um shader próprio: dois médios compilam bem mais rápido que um enorme, e ao mesmo tempo */
+export const deckFrag = /* glsl */`${NOISE}${BAKE}
+uniform float uFreq,uExtraOn,uCover,uStyle,uLayers; uniform sampler2D uExtra;
+vec3 tiers=vec3(0.);
+/** De ruído a fração: o ruído somado se acumula perto de 0,5, e aqui cada valor de 0 a 1 passa a cobrir a mesma área */
+float even(float x,float w){ return smoothstep(.5-w,.5+w,x); }
+/**
+ * Nuvens separadas, em três alturas. Os grandes sistemas (sys) só aumentam ou diminuem a chance de haver nuvem: quem decide onde cada uma está é um
+ * ruído bem menor que um continente. Por isso nenhuma região inteira fica sem nada nem fechada por completo. photo: nuvens da foto da Terra
+ */
+float skies(vec3 p,float lat,float photo){
+  float wet=.5+.5*cos(lat*6.); vec3 z=p*2.2+uSeed.zxy; z+=warp3(z*1.1)*1.5; z+=warp3(z*2.7+7.)*.55;   // chuvosas no equador e a 60 graus, secas a 30
+  float sys=even(fbm(z*vec3(1.,1.,1.5),6),.24), g=fbm(p*vec3(8.,8.,11.)+uSeed+warp3(p*3.)*1.5+warp3(p*9.+3.)*.7,6), s=fbm(p*46.+uSeed.yzx+warp3(p*17.)*1.8,5);
+  float want=clamp(uCover*(.5+.42*wet)+(sys-.5)*.62*min(1.,uCover*2.),uCover*.38,.9), u=even(g*.66+s*.34,.2);
+  float low=smoothstep(.88-want,1.42-want*.8,u)*mix(.72,1.,smoothstep(.45,.9,sys))*mix(.7,1.12,smoothstep(.35,.62,s)); low=min(1.,low); if(uLayers<.5) return low*.8;
+  float mid=0., high=0.; { vec3 m=p*3.4+uSeed.yzx*1.3; m+=warp3(m*1.4)*1.3; float v=even(fbm(m*vec3(1.,1.,1.7),5)*.55+fbm(p*24.+warp3(p*9.)*2.2,4)*.45,.19), w=.1+uCover*(.3+.35*sys); mid=smoothstep(1.-w,1.3-w,v)*.9; }
+  { vec3 m=vec3(p.xy,p.z*2.6)*2.4+uSeed.zxy; m+=warp3(p*2.6+uSeed)*1.8; vec3 r=p+warp3(p*2.2+uSeed.yzx)*.16+warp3(p*9.)*.035; float v=even(fbm(m,5)*.75+fbm(p*17.+uSeed,4)*.25,.2), f=even(fbm(vec3(r.xy*9.,r.z*50.)+uSeed,6),.26), w=.3+uCover*.5; high=smoothstep(1.-w,1.6-w,v*.72+f*.28)*(.6+.4*f); }
+  if(uExtraOn>.5){ low=max(photo,low*.55*smoothstep(.35,.05,photo)); mid*=.55; high*=.8; }
+  tiers=vec3(low,mid,high); return 1.-(1.-low)*(1.-.62*mid); }
+void main(){
+  vec3 p=dirOf(vUv), q=p*uFreq+uSeed; float lat=(vUv.y-.5)*3.14159265;
   float cl=0.;
   if(uCover>0.){
     if(uExtraOn>.5) cl=texture(uExtra,vUv).r;
     else if(uStyle>.5){ vec3 z=vec3(p.xy*mat2(cos(lat*lat*2.),-sin(lat*lat*2.),sin(lat*lat*2.),cos(lat*lat*2.)),p.z*(uStyle>1.5?2.5:4.)); z+=warp3(z*1.6+uSeed)*.9; cl=.55+.45*smoothstep(.3,.72,fbm(z*vec3(1.3,1.3,2.2)+uSeed,5)); if(uStyle>1.5) cl=mix(.85,cl,.35); if(uCover<.99) cl*=smoothstep(uCover,uCover-.35,fbm(q*1.4+5.,4)); }
     if(uStyle<.5) cl=skies(p,lat,cl);
   }
-  o0=vec4(sqrt(clamp(c,0.,1.)),cl); o1=vec4(clamp(sl,-1.,1.)*.5+.5,sea,clamp(glow,0.,1.)); o2=vec4(tiers,1.);
+  raw=uvec4(byte4(vec4(tiers,cl)),0u,0u,0u);
 }`;
+
+/** Separa o que solidFrag, deckFrag e gasFrag calcularam nos mapas do corpo: cor + nuvens, relevo + água + luz própria e, com um terceiro mapa, as três alturas de nuvens */
+export const joinFrag = /* glsl */`precision highp usampler2D; uniform usampler2D uSurf,uSkies; uniform float uDeck; uniform int uFrom;
+layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;
+vec4 part(uint b){ return vec4(b&255u,b>>8&255u,b>>16&255u,b>>24)/255.; }
+void main(){ ivec2 at=ivec2(gl_FragCoord.xy)-ivec2(0,uFrom); uvec4 s=texelFetch(uSurf,at,0); vec4 k=uDeck>.5?part(texelFetch(uSkies,at,0).x):vec4(0.); o0=part(s.x); if(uDeck>=0.) o0.a=k.a; o1=part(s.y); o2=vec4(k.rgb,1.); }`;
 
 export const gasFrag = /* glsl */`${NOISE}${BAKE}
 uniform float uBands,uTurb,uContrast,uWisps,uHex,uPolar,uMapOn,uWash,uSwirl,uGrad,uAurora; uniform vec3 uTint; uniform sampler2D uMap; uniform int uStorms; uniform vec4 uStorm[8]; uniform vec4 uStormC[8];
@@ -133,7 +147,7 @@ void main(){
     float a=uStormC[i].w*4.2*exp(-r*r*1.5)*(c.z>0.?-1.:1.), s=sin(a),k=cos(a); q=normalize(q+ex*((x*k-y*s)-x)/.58+ey*((x*s+y*k)-y));
     float w=smoothstep(1.05,.72,r+(fbm(p*vec3(14.)/(uStorm[i].w*6.)+a*.4,3)-.5)*.35); storm=max(storm,w); stain=mix(stain,uStormC[i].rgb*(.8+.45*smoothstep(.2,.9,r)*n3(vec3(r*9.,a*2.,1.))),w); }
   vec3 u=q; if(uSwirl>0.){ vec3 s=q*vec3(1.5,1.5,2.4)+uSeed; vec3 a=warp3(s); u+=(a*1.1+warp3(s*2.2+a*3.)*.6)*vec3(1.,1.,.75)*uSwirl; }
-  for(int i=0;i<4;i++){ float f=3.5*exp2(float(i)*1.05); vec3 w=warp3(u*vec3(f*.55,f*.55,f*1.5)+uSeed); float edge=.35+.65*smoothstep(.02,.25,abs(band(q.z+.02)-band(q.z-.02))*uBands*.4); u+=vec3(w.x,w.y,w.z*.42)*uTurb*.42/f*edge*3.2; }
+  for(int i=0;i<4+uNil;i++){ float f=3.5*exp2(float(i)*1.05); vec3 w=warp3(u*vec3(f*.55,f*.55,f*1.5)+uSeed); float edge=.35+.65*smoothstep(.02,.25,abs(band(q.z+.02)-band(q.z-.02))*uBands*.4); u+=vec3(w.x,w.y,w.z*.42)*uTurb*.42/f*edge*3.2; }
   float y=u.z, b=band(y), fineband=n3(vec3(y*uBands*2.6+7.,uSeed.z,1.)), thread=fbm(vec3(u.xy*3.,y*uBands*5.)+uSeed,5), wisp=fbm(vec3(u.xy*5.,u.z*26.)+uSeed.yzx,5);
   float t=.5+((b-.5)*1.5+(fineband-.5)*.42)*uContrast+(thread-.5)*.5*uContrast*(.35+.65*uTurb);
   if(uHex>0.&&p.z>.9){ float an=atan(p.y,p.x), hx=length(p.xy)*cos(mod(an,1.0471976)-.5235988); t+=.28*(smoothstep(.235,.228,hx)-smoothstep(.21,.2,hx)); }
@@ -142,9 +156,9 @@ void main(){
   if(uMapOn>.5){ vec2 v=vec2(atan(u.y,u.x)/6.2831853+.5,asin(clamp(q.z+(u.z-q.z)*.5,-1.,1.))/3.14159265+.5); vec3 m=textureLod(uMap,v,0.).rgb; m*=m; float l=dot(m,vec3(.3,.55,.15)); m=mix(m,vec3(l),uWash)*1.35; m*=.82+.36*thread; c=mix(m*uTint,c,.12); }
   if(uGrad>0.) c=mix(c,mix(uP4,uP0,.35)*(.75+.5*thread),uGrad*smoothstep(.25,.95,abs(p.z)+(wisp-.5)*.2));
   c=mix(c,stain,storm*.88); c=mix(c,vec3(.93,.95,.98),uWisps*smoothstep(.62,.8,wisp)*.6*smoothstep(.85,.3,abs(p.z)));
-  float h=t+wisp*.3; o0=vec4(sqrt(clamp(c,0.,1.)),clamp(t,0.,1.)); float lum=clamp(.25+.75*smoothstep(.75,.15,t)+(wisp-.5)*.4,0.,1.);
+  float lum=clamp(.25+.75*smoothstep(.75,.15,t)+(wisp-.5)*.4,0.,1.);
   if(uAurora>.5){ float la=abs(p.z)+(n3(p*5.+uSeed)-.5)*.045; lum=exp(-sq((la-.925)*34.))*(.35+.65*smoothstep(.25,.7,fbm(vec3(normalize(p.xy+1e-5)*9.,p.z*6.)+uSeed,4))); } // auroras
-  o1=vec4(.5,.5,0.,lum);
+  raw=uvec4(byte4(vec4(sqrt(clamp(c,0.,1.)),clamp(t,0.,1.))),byte4(vec4(.5,.5,0.,lum)),0u,0u);
 }`;
 
 export const bodyVert = /* glsl */`uniform vec4 uRect; uniform mat3 uCamRot; uniform vec2 uTan; varying vec3 vD;

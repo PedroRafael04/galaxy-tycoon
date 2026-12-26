@@ -176,14 +176,13 @@ export class Drawer {
   /** Prepara as imagens da lista: as já feitas voltam na hora, e as outras esperam aparecer na tela. */
   frames() { this.queue.clear(); this.watch.disconnect(); for (const c of $('#w-list').querySelectorAll('[data-thumb]')) if (!this.act.recall(c)) this.watch.observe(c); }
 
-  /** Pinta uma miniatura por quadro para não travar a cena. */
+  /** Miniaturas aos poucos, para não travar a cena. */
   tick() {
     if (!this.mode) return;
     if (this.mode === 'compass' && this.local && this.moved && !$('#w-list').matches(':hover')) { this.found = null; this.render(); } // com o cursor na lista, ela não muda de lugar sob o clique
     if (this.mode === 'stars' && this.act.current() && this.act.current() !== this.host) this.render(); // entrou em outra galáxia: a busca por número passa a valer nela
     if (this.mode === 'planets' && this.act.systemHere() !== this.where) this.render();
     if (this.mode === 'nebulae' && (this.waiting || (this.act.current() && this.act.current() !== this.host))) this.render();
-    const c = this.queue.values().next().value; if (!c) return;
-    this.queue.delete(c); const g = this.byId(c.dataset.thumb); if (g && c.isConnected && this.act.thumb(g, c) === false) this.queue.add(c); // mapa real ainda a caminho
+    this.act.thumbs(this.queue, this.byId);
   }
 }

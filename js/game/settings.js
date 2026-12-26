@@ -40,7 +40,9 @@ export function clean(key, value) {
 /** Predefinição que corresponde às opções atuais, ou null se o jogador montou a dele. */
 export const presetOf = (data) => Object.keys(PRESETS).find((k) => Object.entries(PRESETS[k]).every(([o, v]) => data[o] === v)) ?? null;
 /** Ponto de partida conforme a placa que o navegador entregou. */
-export const advised = (gpu) => ({ software: 'low', integrated: 'mid' }[gpu] ?? 'high');
+export const advised = (gpu) => ({ software: 'low', integrated: 'low', entry: 'mid' }[gpu] ?? 'high');
+/** Predefinição logo abaixo da atual, para quando a placa não dá conta. Opções montadas à mão vão direto para o Baixo. @returns null se já está no Baixo */
+export const lighter = (data) => { const all = Object.keys(PRESETS), at = all.indexOf(presetOf(data)); return at === 0 ? null : all[Math.max(0, at - 1)]; };
 export const defaults = (gpu) => ({ ...Object.fromEntries(Object.entries(OPTIONS).map(([k, o]) => [k, o.def])), ...PRESETS[advised(gpu)] });
 
 export class Settings {

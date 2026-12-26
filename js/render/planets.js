@@ -3,7 +3,7 @@
 // Cada corpo tem um retângulo que cobre só a sua área na tela. A superfície é assada na placa de vídeo em mapas de 256 a 4096
 // pontos, em fatias ao longo de vários quadros, e o mapa cresce conforme a nave se aproxima.
 import * as THREE from 'three';
-import { aim, isPhoto } from './studio.js';
+import { TONES, aim, isPhoto } from './studio.js';
 import { makeRng, hash } from '../core/rng.js';
 import { starColor } from '../stellar/evolution.js';
 import { airOf, lookOf } from '../planet/looks.js';
@@ -14,7 +14,7 @@ import { Terrain } from './terrain.js';
 import { angleOf, setAngle, turnOf } from '../planet/spin.js';
 import { LY_M } from '../config.js';
 import { BROKEN, layerOf } from '../planet/weather.js';
-import { beltFrag, beltVert, bodyVert, gasFrag, lineFrag, lineVert, planetFrag, quadVert, rockFrag, solidFrag } from './glsl-planet.js';
+import { beltFrag, beltVert, bodyVert, deckFrag, gasFrag, joinFrag, lineFrag, lineVert, planetFrag, quadVert, rockFrag, solidFrag } from './glsl-planet.js';
 
 const val = (value) => ({ value }), clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), RAD = Math.PI / 180;
 const lin = (h) => { const c = new THREE.Color(h); return new THREE.Vector3(c.r, c.g, c.b); };
@@ -52,7 +52,11 @@ export class Planets {
     this.renderer = renderer; this.scene = scene; this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), null); this.quad.frustumCulled = false; this.bakeScene = new THREE.Scene(); this.bakeScene.add(this.quad); this.flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); blank.needsUpdate = true; this.blank = blank; this.images = new Map(); this.maps = new Map(); this.winds = new Map(); /* giro das nuvens de cada corpo */ this.glare = 0; this.rings = new Map(); this.quality = 1; this.pace = 1; /* fatias maiores quando a placa tem folga */ this.lines = true; this.near = []; this.shown = []; this.system = null; this.size = 0; this.closest = null;
     this.solid = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: quadVert, fragmentShader: solidFrag, ...FULL, uniforms: { ...vecs(['uSeed', 'uP0', 'uP1', 'uP2', 'uP3', 'uP4', 'uSeaCol', 'uShelf', 'uVegCol', 'uTwoCol', 'uCrackCol', 'uTint']), ...floats(['uW', 'uCrater', 'uRay', 'uCrack', 'uRidge', 'uDune', 'uVolc', 'uLava', 'uFreq', 'uRelief', 'uSea', 'uVeg', 'uIce', 'uTwo', 'uBelt', 'uMare', 'uEye', 'uHot', 'uSoft', 'uGain', 'uMapOn', 'uExtraOn', 'uCover', 'uStyle', 'uBloom', 'uLayers']), uOct: val(6), uMap: val(blank), uExtra: val(blank), uMark: four(8), uMarkC: four(8), uMarkK: val(new Array(8).fill(1)), uMarks: val(0) } });
+    this.deck = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: quadVert, fragmentShader: deckFrag, ...FULL, uniforms: Object.fromEntries(['uSeed', 'uFreq', 'uExtraOn', 'uExtra', 'uCover', 'uStyle', 'uLayers'].map((k) => [k, this.solid.uniforms[k]])) }); // os mesmos números do solo
     this.gas = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: quadVert, fragmentShader: gasFrag, ...FULL, uniforms: { ...vecs(['uSeed', 'uP0', 'uP1', 'uP2', 'uP3', 'uP4', 'uTint']), ...floats(['uW', 'uBands', 'uTurb', 'uContrast', 'uWisps', 'uHex', 'uPolar', 'uMapOn', 'uWash', 'uSwirl', 'uGrad', 'uAurora']), uMap: val(blank), uStorms: val(0), uStorm: four(8), uStormC: four(8), uMark: four(8), uMarkC: four(8), uMarkK: val(new Array(8).fill(1)), uMarks: val(0) } });
+    const raw = (format, internalFormat) => new THREE.WebGLRenderTarget(256, 128, { format, internalFormat, type: THREE.UnsignedIntType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false }); this.raws = [raw(THREE.RGIntegerFormat, 'RG32UI'), raw(THREE.RedIntegerFormat, 'R32UI')]; // a faixa que acabou de ser calculada, antes de ir para os mapas
+    this.raws.forEach((t) => renderer.initRenderTarget(t)); // existem desde o começo: um mundo sem nuvens também lê o segundo, e a placa recusa o desenho se ele não for de verdade
+    this.join = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: quadVert, fragmentShader: joinFrag, ...FULL, uniforms: { uSurf: val(this.raws[0].texture), uSkies: val(this.raws[1].texture), uDeck: val(0), uFrom: val(0) } });
     const mesh = (mat) => { const m = new THREE.Mesh(this.quad.geometry, mat); m.frustumCulled = false; m.visible = false; scene.add(m); return m; };
     this.makeBall = () => new THREE.ShaderMaterial({ vertexShader: bodyVert, fragmentShader: planetFrag, ...OVER, uniforms: { ...LIGHTS(), uT0: val(blank), uT1: val(blank), uT2: val(blank), uRing: val(blank), uRingR: val(new THREE.Vector4(0, 0, 0, 0)), ...vecs(['uGlowCol', 'uCloudCol', 'uCloudDark', 'uRay', 'uHaze', 'uRingTint']), ...floats(['uW', 'uFlat', 'uSpin', 'uCloudSpin', 'uCloudH', 'uDeckH', 'uHighH', 'uCloudFull', 'uGas', 'uSpec', 'uGlow', 'uNight', 'uDay', 'uFlow', 'uDetail', 'uBands', 'uGrow', 'uGone', 'uMie', 'uH', 'uTop', 'uDust']) } });
     this.makeRock = () => new THREE.ShaderMaterial({ vertexShader: bodyVert, fragmentShader: rockFrag, ...OVER, uniforms: { ...LIGHTS(), ...vecs(['uSeed', 'uAx', 'uP0', 'uP1', 'uP2', 'uP3', 'uP4']), ...floats(['uSpin', 'uRough', 'uCrater', 'uBoulder', 'uBilobe', 'uRavioli', 'uTopShape', 'uBend', 'uSpec']), uMark: four(4), uMarkC: four(4), uMarks: val(0) } });
@@ -81,9 +85,13 @@ export class Planets {
     const l = o.marks.slice(0, 8); u.uMarks.value = l.length; l.forEach((k, i) => { const d = dirAt(k.lat, k.lon), c = lin(k.col ?? o.pal[1]); u.uMark.value[i].set(d.x, d.y, d.z, k.r); u.uMarkC.value[i].set(c.x, c.y, c.z, k.type); u.uMarkK.value[i] = k.k; }); return m;
   }
   target(W, mip = true, b = null) { const t = new THREE.WebGLRenderTarget(W, W / 2, { count: b && layered(b) ? 3 : 2, depthBuffer: false, generateMipmaps: false, magFilter: THREE.LinearFilter, minFilter: mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, wrapS: THREE.RepeatWrapping }); t.textures.forEach((x) => { x.wrapS = THREE.RepeatWrapping; x.generateMipmaps = false; }); return t; }
+  /** Esquece os mapas, que foram embora com o WebGL. Os corpos na tela pedem outros. */
+  revive() { for (const e of this.maps.values()) { e.rt?.dispose(); e.job?.rt?.dispose(); e.big?.rt.dispose(); } this.maps.clear(); this.raws.forEach((t) => this.renderer.initRenderTarget(t)); this.terrain.revive(); }
   strip(rt, mat, y0, h, last) {
-    const r = this.renderer, old = r.getRenderTarget(), auto = r.autoClear; this.quad.material = mat; rt.scissorTest = true; rt.scissor.set(0, y0, rt.width, h); if (last) rt.textures.forEach((x) => { x.generateMipmaps = true; });
-    r.autoClear = false; r.setRenderTarget(rt); r.render(this.bakeScene, this.flat); r.setRenderTarget(old); r.autoClear = auto;
+    const r = this.renderer, old = r.getRenderTarget(), auto = r.autoClear, W = rt.width, cloudy = mat === this.solid && mat.uniforms.uCover.value > 0; r.autoClear = false;
+    const run = (m, t) => { this.quad.material = m; r.setRenderTarget(t); r.render(this.bakeScene, this.flat); }, raw = (m, t) => { if (t.width < W || t.height < h) t.setSize(Math.max(t.width, W), Math.max(t.height, h)); t.viewport.set(0, -y0, W, rt.height); t.scissorTest = true; t.scissor.set(0, 0, W, h); run(m, t); };
+    raw(mat, this.raws[0]); if (cloudy) raw(this.deck, this.raws[1]); this.join.uniforms.uDeck.value = mat === this.gas ? -1 : cloudy ? 1 : 0; this.join.uniforms.uFrom.value = y0;
+    rt.scissorTest = true; rt.scissor.set(0, y0, W, h); if (last) rt.textures.forEach((x) => { x.generateMipmaps = true; }); run(this.join, rt); r.setRenderTarget(old); r.autoClear = auto;
   }
   /** Mapa pronto do corpo; pede um maior se o corpo ocupa mais pixels do que o mapa tem. */
   mapFor(b, radius) {
@@ -247,6 +255,6 @@ export class Planets {
     const right = V3().set(1, 0, 0).applyQuaternion(cam.quaternion), sun = face.clone().multiplyScalar(0.75).addScaledVector(right, -0.55).addScaledVector(V3().set(0, 1, 0).applyQuaternion(cam.quaternion), 0.35).toArray();
     const mesh = this.portrait ??= {}, m = (mesh[rock] ??= new THREE.Mesh(this.quad.geometry, rock ? this.makeRock() : this.makeBall())); m.frustumCulled = false; const keep = [this.camRot, this.camInv]; this.camRot = new THREE.Matrix3().setFromMatrix4(cam.matrixWorld); this.camInv = cam.quaternion.clone().invert();
     const seen = this.draw(m, { b, rel, d: D * b.R }, cam, { color: V3().set(1.32, 1.32, 1.32), size: 0 }, { px: H / 2 / Math.tan(15 * RAD), time: 0, sun }); [this.camRot, this.camInv] = keep; if (!seen) return done;
-    const scene = this.stage ??= new THREE.Scene(); scene.clear(); scene.add(m); studio.shoot(scene, cam, canvas, (x) => (1 - Math.exp(-x * 1.55)) ** 0.48, big ? b.seed : null); m.material.owner = null; return done;
+    const scene = this.stage ??= new THREE.Scene(); scene.clear(); scene.add(m); studio.shoot(scene, cam, canvas, TONES.world, big ? b.seed : null); m.material.owner = null; return done;
   }
 }

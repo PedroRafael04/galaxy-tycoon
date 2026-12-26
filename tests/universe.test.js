@@ -541,12 +541,12 @@ test('alta velocidade: só riscam os objetos próximos, que estão passando pela
 });
 
 // ---- Configurações ----
-import { DETAIL, OPTIONS, PRESETS, SETTINGS_KEY, Settings, advised, clean, defaults, presetOf } from '../js/game/settings.js';
+import { DETAIL, OPTIONS, PRESETS, SETTINGS_KEY, Settings, advised, clean, defaults, lighter, presetOf } from '../js/game/settings.js';
 const BUDGET = +/BUDGET = (\d+)/.exec(readFileSync('js/render/stars.js', 'utf8'))[1];
 const shelf = (text = null) => ({ text, getItem() { return this.text; }, setItem(k, v) { assert.equal(k, SETTINGS_KEY); this.text = v; } });
 test('configurações: predefinições válidas, com "Alto" igual ao jogo original', () => {
   for (const [name, p] of Object.entries(PRESETS)) { for (const [k, v] of Object.entries(p)) assert.equal(clean(k, v), v, `${name}.${k}`); assert.equal(presetOf({ ...defaults('unknown'), ...p }), name); assert.deepEqual(Object.keys(p), Object.keys(PRESETS.high)); }
-  assert.equal(presetOf(defaults('dedicated')), 'high'); assert.equal(advised('integrated'), 'mid'); assert.equal(advised('software'), 'low'); assert.equal(defaults('x').scale, 100);
+  assert.equal(presetOf(defaults('dedicated')), 'high'); assert.equal(advised('entry'), 'mid'); assert.equal(advised('integrated'), 'low'); assert.equal(advised('software'), 'low'); assert.equal(defaults('x').scale, 100);
   assert.equal(DETAIL.stars.high, BUDGET); assert.equal(DETAIL.volumes.high.steps, 1); assert.equal(DETAIL.planets.high, 1); assert.equal(DETAIL.glow.normal, 1);
   for (const k of ['stars', 'volumes', 'planets', 'glow']) assert.deepEqual(Object.keys(DETAIL[k]).sort(), [...OPTIONS[k].of].sort());
 });
@@ -554,7 +554,7 @@ test('configurações: gravam, voltam, recusam lixo e só avisam do que mudou', 
   const s = shelf(), a = new Settings('dedicated', s), seen = []; a.on((d, keys) => seen.push(keys)); a.set({ stars: 'low' }); a.set({ stars: 'low' }); a.set({ scale: 1e9, nada: 1 }); assert.deepEqual(seen.slice(1), [['stars'], ['scale']]); assert.equal(a.data.scale, 200); assert.equal(a.preset, null);
   assert.deepEqual(new Settings('dedicated', s).data, a.data); a.use('ultra'); assert.equal(a.preset, 'ultra'); a.set({ fov: 80 }); assert.equal(a.preset, 'ultra', 'preferências não desfazem a predefinição'); a.reset(); assert.deepEqual(a.data, defaults('dedicated'));
   for (const bad of ['{quebrado', 'null', '7', '[]']) assert.deepEqual(new Settings('dedicated', shelf(bad)).data, defaults('dedicated')); const odd = new Settings('dedicated', shelf('{"scale":"x","stars":"__proto__","auto":1,"fps":61,"lang":"en","ui":103}')).data; assert.deepEqual({ ...odd, ui: 0 }, { ...defaults('dedicated'), ui: 0 }); assert.equal(odd.ui, 105);
-  const blocked = { getItem() { throw new Error('bloqueado'); }, setItem() { throw new Error('bloqueado'); } }, b = new Settings('integrated', blocked); b.set({ ui: 120 }); assert.equal(b.data.ui, 120); assert.equal(b.data.stars, 'mid');
+  const blocked = { getItem() { throw new Error('bloqueado'); }, setItem() { throw new Error('bloqueado'); } }, b = new Settings('integrated', blocked); b.set({ ui: 120 }); assert.equal(b.data.ui, 120); assert.equal(b.data.stars, 'low');
 });
 test('ajuste automático: respeita o teto escolhido, o limite de quadros e a pausa após carregar', () => {
   const q = new Governor(); q.restart(NATIVE); for (let t = 0; t < 60; t += 1 / 144) q.tick(1 / 144, 2 * q.scale ** 2); assert.equal(q.step, NATIVE, 'abaixo de 100% a imagem não é ampliada');
