@@ -31,7 +31,7 @@ export class Warmup {
     const bits = new THREE.BufferGeometry(); for (const [n, k] of Object.entries({ position: 3, iPos: 3, aColor: 3, aData: 3, aForm: 1, aNear: 1, aT: 1 })) bits.setAttribute(n, new THREE.BufferAttribute(new Float32Array(3 * k).fill(0.5), k));
     const volume = galaxies.create(home), cloud = nebulae.create(realNebulae(home)[0]); E.scene.remove(volume.mesh); this.kept = [volume, cloud];
     add(volume.mat, volume.mesh.geometry); add(cloud.mesh.material, cloud.mesh.geometry); add(galaxies.grains(false), bits);
-    for (const m of [planets.terrain.ball, planets.terrain.rock]) add(m, planets.terrain.sample()); add(planets.solid, quad, 'maps'); add(planets.gas, quad, 'maps'); add(planets.lineMaterial([0, 0, 0]), bits); add(planets.beltMaterial([0, 0, 0], 1), bits);
+    for (const m of [planets.terrain.ball, planets.terrain.rock]) add(m, planets.terrain.sample()); const { clouds, storm } = planets.terrain; clouds.prepare(); for (const m of [clouds.sky, clouds.mix, clouds.look]) add(m); add(clouds.march, quad, 'maps'); add(storm.bolt.material, storm.bolt.geometry); add(storm.drops.material, storm.drops.geometry); add(planets.solid, quad, 'maps'); add(planets.gas, quad, 'maps'); add(planets.lineMaterial([0, 0, 0]), bits); add(planets.beltMaterial([0, 0, 0], 1), bits);
     E.scene.traverse((o) => { if (o.material) add(o.material, o.isPoints || o.geometry.isInstancedBufferGeometry || !o.geometry.attributes.position ? bits : o.geometry); });
     for (const pass of composer.passes) for (const m of [pass === E.lens && pass.material, pass === E.pass && pass.material, pass.materialHighPassFilter, ...(pass.separableBlurMaterials ?? []), pass.compositeMaterial, pass.blendMaterial]) if (m) add(m);
     return out;

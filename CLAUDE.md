@@ -12,8 +12,8 @@ Leia `README.md` e `docs/ARQUITETURA.md` antes de mexer no código.
 
 ## Etapas do pouso
 1. Mundos sólidos sem ar: terreno, descida, colisão, pouso e decolagem (0.22.0), e corpos irregulares (0.22.1).
-2. Atmosfera e céu vistos do chão, com pouso em todo mundo que tem superfície (0.23.0). O mar ainda é liso e parado.
-3. Oceanos, nuvens e clima. Inclui flutuar sobre as nuvens dos gigantes gasosos.
+2. Atmosfera e céu vistos do chão, com pouso em todo mundo que tem superfície (0.23.0).
+3. Oceanos com ondas, nuvens com volume e clima, com a nave flutuando sobre as nuvens dos gigantes gasosos (0.24.0).
 4. Rochas, grama e exploração a pé ou com veículo.
 
 Perto do chão, a rotação do mundo desacelera até o ritmo real.

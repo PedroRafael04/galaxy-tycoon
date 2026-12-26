@@ -41,7 +41,7 @@ export class Hud {
   }
 
   /** Explica por que não dá para pousar aqui. */
-  tell(b) { this.note = !b ? 'Não há nenhum mundo por perto para pousar' : b.gas ? `${b.name} não tem chão: é feito de gás` : `Aproxime-se de ${b.name} para pousar`; this.until = performance.now() + 3500; }
+  tell(b) { this.note = !b ? 'Não há nenhum mundo por perto para pousar' : b.gas ? `Aproxime-se de ${b.name} para flutuar sobre as nuvens` : `Aproxime-se de ${b.name} para pousar`; this.until = performance.now() + 3500; }
 
   mark(g, cls, ship, cam, w, h, seen) {
     const rel = ship.vectorTo(g), d = len(rel), v = this.v.set(rel[0] / d, rel[1] / d, rel[2] / d).applyQuaternion(cam.quaternion.clone().invert());
@@ -121,8 +121,8 @@ export class Hud {
     if (now < this.next) return; this.next = now + 100;
     const v = ship.realSpeed;
     $('#v-now').textContent = speedText(v);
-    const land = ship.land, site = ship.site, btn = $('#b-land'); btn.hidden = !land && !site; btn.textContent = land?.phase === 'set' ? 'Decolar' : land ? 'Cancelar' : 'Pousar'; if (land?.phase === 'up') btn.textContent = 'Pousar';
-    $('#v-c').textContent = now < this.until ? this.note : land ? { down: 'pouso automático, mova-se para cancelar', set: 'pousada, T para decolar', up: 'decolando' }[land.phase] : ship.trip ? 'viagem automática, mova-se para cancelar' : ship.atEdge ? 'borda do universo observável, não há luz além daqui' : ship.limited ? 'reduzida pela assistência de aproximação'
+    const land = ship.land, site = ship.site, btn = $('#b-land'); btn.hidden = !land && !site; const stay = site?.gas ? 'Flutuar' : 'Pousar'; btn.textContent = land?.phase === 'set' ? (site?.gas ? 'Subir' : 'Decolar') : land && land.phase !== 'up' ? 'Cancelar' : stay;
+    $('#v-c').textContent = now < this.until ? this.note : land ? (site?.gas ? { down: 'descida automática até as nuvens, mova-se para cancelar', set: 'flutuando, T para subir', up: 'subindo' } : { down: 'pouso automático, mova-se para cancelar', set: site?.sea ? 'flutuando no mar, T para decolar' : 'pousada, T para decolar', up: 'decolando' })[land.phase] : ship.trip ? 'viagem automática, mova-se para cancelar' : ship.atEdge ? 'borda do universo observável, não há luz além daqui' : ship.limited ? 'reduzida pela assistência de aproximação'
       : v && ship.pace !== null && ship.pace < ship.throttle - 0.1 ? `acelerando até ${speedText(10 ** ship.throttle)}` : v ? (v * LY_M < 1e4 ? `${num(v * LY_M * 3.6, 0)} km/h` : v * SEC_PER_YEAR < 0.01 ? `${num(v * SEC_PER_YEAR * 100, v * SEC_PER_YEAR < 1e-4 ? 5 : 3)}% da velocidade da luz` : `${big(v * SEC_PER_YEAR)} × a velocidade da luz`) : `acelerador em ${speedText(10 ** ship.throttle)}`;
     const inside = near && near.d < near.g.R * 1.1, hole = near && describe(near.g).bh, rs = near && (hole.none ? 0 : hole.rs);
     $('#where').textContent = !near ? 'Espaço intergaláctico' : near.d < rs * 3000 ? `${describe(near.g).name}, buraco negro central` : inside ? `${describe(near.g).name}, interior` : 'Espaço intergaláctico';
@@ -146,8 +146,8 @@ export class Hud {
       $('#near').textContent = by ? `a ${up < 1 ? `${num(up * 1000, 0)} metros` : up < 1e6 ? `${num(up, up < 10 ? 1 : 0)} km` : dist(c.d - c.b.R)} da superfície${ship.limited ? ', em aproximação' : ''}` : `a ${dist(sun.d)} ${sys.star.s.kind === 'bh' ? 'do buraco negro' : 'da estrela'}${c ? `. Mais próximo: ${c.b.name}, a ${dist(c.d)}` : ''}`;
     }
     if (site && c && site.b === c.b) { // altitude medida no chão que está na tela
-      const a = Math.max(0, site.alt - EYE), s = this.sink = (this.sink ?? 0) + (site.sink - (this.sink ?? 0)) * 0.4, far = (m) => (m < 1000 ? `${num(m, m < 10 ? 1 : 0)} m` : `${num(m / 1000, m < 1e4 ? 1 : 0)} km`);
-      $('#near').textContent = land?.phase === 'set' ? 'Nave pousada' : `Altitude ${far(a)}${Math.abs(s) < 0.3 ? '' : `, ${s > 0 ? 'descendo' : 'subindo'} a ${far(Math.abs(s))}/s`}`;
+      const over = site.alt - (site.rest ?? EYE), a = site.gas ? Math.abs(over) : Math.max(0, over), sky = planets.terrain.storm.words, s = this.sink = (this.sink ?? 0) + (site.sink - (this.sink ?? 0)) * 0.4, far = (m) => (m < 1000 ? `${num(m, m < 10 ? 1 : 0)} m` : `${num(m / 1000, m < 1e4 ? 1 : 0)} km`);
+      $('#near').textContent = (land?.phase === 'set' ? (site.gas ? 'Nave flutuando sobre as nuvens' : site.sea ? 'Nave flutuando no mar' : 'Nave pousada') : `${site.gas ? `${far(a)} ${over < 0 ? 'abaixo do' : 'acima do'} topo das nuvens` : `Altitude ${far(a)}`}${Math.abs(s) < 0.3 ? '' : `, ${s > 0 ? 'descendo' : 'subindo'} a ${far(Math.abs(s))}/s`}`) + (sky ? `. ${sky[0].toUpperCase()}${sky.slice(1)}` : '');
     }
     const e = len(relative(ship.position(), EARTH));
     $('#earth').textContent = c?.b.id === '0.0.0.0.0*sol/terra' && c.d < c.b.R * 60 ? 'Você está em casa' : `Terra a ${dist(e)}`;

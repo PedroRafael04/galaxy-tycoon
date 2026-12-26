@@ -67,7 +67,7 @@ export class Engine {
   }
   /** Detalhe de cada parte: a opção do jogador vezes o que o ajuste automático permite. */
   share() {
-    const { governor: q, look: s } = this, base = DETAIL.stars[s?.stars ?? 'high']; this.nebulae.quality = q.detail * DETAIL.volumes[s?.volumes ?? 'high'].steps; this.planets.quality = this.planets.terrain.quality = q.detail * DETAIL.planets[s?.planets ?? 'high'];
+    const { governor: q, look: s } = this, base = DETAIL.stars[s?.stars ?? 'high']; this.nebulae.quality = q.detail * DETAIL.volumes[s?.volumes ?? 'high'].steps; this.planets.quality = this.planets.terrain.quality = q.detail * DETAIL.planets[s?.planets ?? 'high']; const clouds = this.planets.terrain.clouds; clouds.quality = clouds.steps = q.detail * DETAIL.volumes[s?.volumes ?? 'high'].steps;
     this.stars.budget = Math.max(Math.min(26000, base), base * q.detail * q.cpu);
   }
 

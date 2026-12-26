@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Versão 0.23.0" src="https://img.shields.io/badge/vers%C3%A3o-0.23.0-a9e5c0?labelColor=0a1a14">
+  <img alt="Versão 0.24.0" src="https://img.shields.io/badge/vers%C3%A3o-0.24.0-a9e5c0?labelColor=0a1a14">
   <img alt="Three.js 0.170" src="https://img.shields.io/badge/three.js-0.170-a9e5c0?labelColor=0a1a14">
   <img alt="WebGL 2" src="https://img.shields.io/badge/WebGL-2-a9e5c0?labelColor=0a1a14">
   <img alt="Sem etapa de build" src="https://img.shields.io/badge/build-nenhum-a9e5c0?labelColor=0a1a14">
@@ -171,7 +171,20 @@ Dá para descer do espaço até o chão, sem tela de carregamento, em todo plane
 - **Terra:** o relevo segue a altitude real, do nível do mar ao Everest, e as cidades se acendem à noite.
 - **Salvamento:** quem sai do jogo pousado volta pousado, no mesmo ponto do mundo.
 
-Ainda não dá para pousar em gigantes gasosos. O mar é liso e parado, a nave pousa sobre ele, e as nuvens são uma camada fina: ondas, nuvens com volume e clima vêm na próxima etapa. As fotos usadas nos mapas de Marte, da Lua, de Io, de Europa e de Ganimedes não trazem altitude. Nesses mundos, o relevo é deduzido do claro e do escuro da imagem.
+As fotos usadas nos mapas de Marte, da Lua, de Io, de Europa e de Ganimedes não trazem altitude. Nesses mundos, o relevo é deduzido do claro e do escuro da imagem.
+
+### Mar, nuvens e tempo
+
+| | |
+|:-:|:-:|
+| ![Nuvens da Terra vistas de 30 quilômetros](docs/img/nuvens-terra.jpg)<br>Nuvens da **Terra**, a 30 quilômetros de altura | ![Mar com ondas ao pôr do sol](docs/img/mar-ondas.jpg)<br>**Mar** ao pôr do sol |
+| ![Tempestade em alto-mar](docs/img/mar-tempestade.jpg)<br>**Tempestade** em alto-mar | ![Tempestade de poeira em Marte](docs/img/poeira-marte.jpg)<br>Tempestade de poeira em **Marte** |
+| ![Topo das nuvens de Júpiter](docs/img/nuvens-jupiter.jpg)<br>Flutuando sobre **Júpiter** | ![Nuvens de Saturno com os anéis no céu](docs/img/nuvens-saturno.jpg)<br>Flutuando sobre **Saturno**, com os anéis no céu |
+
+- **Mar:** tem ondas, espuma e reflexo do céu. As ondas crescem nas tempestades, e a nave pousada balança com elas.
+- **Nuvens:** têm volume. Dá para passar por baixo, por dentro e por cima. Elas ficam nos mesmos lugares em que aparecem do espaço e fazem sombra no chão.
+- **Tempo:** cada mundo tem o que o ar e a temperatura permitem. Na Terra, chuva, neve e raios. Em Titã, chuva de metano, em gotas lentas. Em Vênus, uma chuva ácida que evapora antes de chegar ao chão. Em Marte e nos desertos, tempestades de poeira. Nos mundos de magma, cinzas. O painel diz o que está caindo.
+- **Gigantes gasosos:** não têm chão, mas a nave flutua no topo das nuvens. Desça com `W` ou use `T` (**Flutuar**). `T` de novo sobe.
 
 ### Mundos distantes
 

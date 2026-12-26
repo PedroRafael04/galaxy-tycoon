@@ -193,7 +193,7 @@ Os mapas vêm do [NASA 3D Resources](https://github.com/nasa/NASA-3D-Resources) 
 
 ## Terreno e pouso
 
-Vale para todo corpo com superfície, com ou sem ar, redondo ou irregular (`landable`, em `js/planet/ground.js`). Nos gigantes gasosos, a nave para na barreira antiga (`floorOf`).
+Vale para todo corpo com superfície, com ou sem ar, redondo ou irregular (`landable`, em `js/planet/ground.js`). Nos gigantes gasosos não há chão: a nave flutua (veja "Gigantes gasosos").
 
 - **Relevo** (`ground.js`): `height` repete no processador a função `height` de `glsl-planet.js`. `Math.fround` imita os 32 bits da placa; sem isso, o sorteio diverge. **Quem mudar uma precisa mudar a outra.** `detail` acrescenta o que é menor que o mapa: ruído e crateras em grades de 2^k metros. Nada disso usa o gerador de sorteios do universo.
 - **Blocos** (`chunk.js`): um cubo inflado em esfera, com cada face dividida em quatro até a escala de metros. Todo bloco tem 32 × 32 quadrados e uma saia que esconde frestas.
@@ -210,11 +210,28 @@ Vale para todo corpo com superfície, com ou sem ar, redondo ou irregular (`land
 - **Uma conta só** (`glsl-air.js`): `airTo` soma a luz espalhada ao longo de um raio. `planetFrag` (esfera), `terrainFrag` (chão) e `coverFrag` (céu) usam a mesma função, e por isso não há salto na descida. Quem mudar a cor do ar muda os três.
 - **Quem desenha o quê:** o chão aplica o ar em cada ponto dele. `coverFrag` pinta o céu onde não há chão, mas só com o terreno opaco. Enquanto ele aparece aos poucos, o ar é o da esfera. Depois, `uGone` deixa na esfera só os anéis.
 - **Poente:** o ozônio (parcela de `od`) tira o verde, e uma parcela de luz já espalhada mais de uma vez mantém o azul depois que o Sol se põe. `dust` (Marte e desertos) deixa azulado o clarão em volta da estrela.
-- **Nuvens** (`DECK`): uma casca fina com o mapa de nuvens do planeta, vista de cima, de baixo ou de dentro (neblina). O ruído completa o que é menor que o mapa. `Planets.winds` guarda o giro delas, que perto do chão cai para um vento de 15 m/s.
+- **Nuvens de longe** (`DECK`): uma casca fina com o mapa de nuvens do planeta. Perto da nave, o volume a substitui (veja "Nuvens, ondas e tempo"). O ruído completa o que é menor que o mapa. `Planets.winds` guarda o giro delas, que perto do chão cai para um vento de 15 m/s.
 - **Olho:** `uGain` clareia a cena perto do chão. `Planets.dazzle` apaga as estrelas de dia, por `Engine.light`, e `Planets.through` avermelha a estrela no poente (`uAir`).
 - **Mar:** `makeGround` devolve `sea` (nível, em metros) e `calm` (o detalhe diminui perto dele). A malha para no nível do mar, e o atributo `wet` guarda a profundidade. De perto, a margem sai dele; de longe, do mapa.
 - **Terra:** a altitude está no azul de `earth-extra.jpg`, em raiz quadrada: 0,15 é o nível do mar, e 0,95, o topo do Everest.
-- **Cuidado:** uma crase em um comentário dentro do GLSL fecha o texto do shader. O teste "ar" pega isso.
+- **Cuidado:** uma crase em um comentário dentro do GLSL fecha o texto do shader. Os testes "ar" e "nuvens e mar" pegam isso. As rochas irregulares têm material próprio (`Terrain.rock`), sem os números do ar: ao mexer em `Terrain.update`, teste também Fobos.
+
+### Nuvens, ondas e tempo
+
+- **Camada** (`layerOf`, em `js/planet/weather.js`): base, topo, alcance e densidade das nuvens de cada mundo. Há quatro tipos: `BROKEN` (soltas), `FULL` (cobrem tudo), `GAS` (gigantes) e `THIN` (véus de Marte e dos desertos).
+- **Desenho** (`js/render/clouds.js`, `glsl-clouds.js`), a cada quadro: `weatherFrag` desenha um mapa do tempo em volta da nave, a partir do mapa de nuvens do planeta; `cloudFrag` percorre o volume com metade dos pontos; `resolveFrag` soma os quadros anteriores, reposicionados; `coverFrag` põe o resultado na cena conforme a distância, para as montanhas não ganharem halo.
+- **Troca:** `uVol` (altitude) e `uRng` (distância) passam da casca fina para o volume aos poucos. Os dois leem o mesmo mapa, e por isso nenhuma nuvem muda de lugar.
+- **Precisão:** o ruído se repete, e a parte inteira das coordenadas sai no processador, em 64 bits. Na placa, a posição de um planeta inteiro não cabe em 32 bits.
+- **Ondas** (`js/planet/waves.js`): uma soma de ondas que se repete a cada 1.024 metros sem emenda. A malha, o brilho da água e a nave (`Terrain.probe`) usam a mesma lista. `Terrain.tide` a refaz a cada quadro e enche o mar nas tempestades.
+- **Tempo** (`js/render/storm.js`): `weatherOf` diz o que cai em cada mundo. A chuva vem do mapa do tempo, lido da placa sem esperar por ela (`Clouds.read`). As gotas são sempre as mesmas 16 mil, repetidas em três cubos em volta da nave. A névoa da chuva é `mist`, em `glsl-air.js`.
+- **Sem sorteio do universo:** gotas e raios usam `Math.random`. Nada disso muda os mundos nem o save.
+- **Borda do horizonte:** um ponto que mistura chão e céu recebe as nuvens de trás só na parte de céu. Sem isso, sobra um fio claro.
+
+### Gigantes gasosos
+
+- `Terrain` funciona sem malha: `spec.gas` guarda até onde a nave desce (`floor`) e onde ela flutua (`rest`), calculados por `hoverOf`.
+- `gasFloor`, em `coverFrag`, pinta o piso opaco com o mapa do planeta. Ao longe, ele sobe até a altura média das nuvens e se desfaz no céu.
+- `moorable`, em `js/flight/ship.js`, diz onde `T` funciona, com ou sem chão.
 
 ### Corpos irregulares
 

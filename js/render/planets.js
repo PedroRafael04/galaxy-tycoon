@@ -58,7 +58,7 @@ export class Planets {
     const geo = new THREE.BufferGeometry(), at = (n) => new THREE.BufferAttribute(new Float32Array(DOTS * n), n).setUsage(THREE.DynamicDrawUsage); geo.setAttribute('position', at(3)); geo.setAttribute('aColor', at(3)); geo.setAttribute('aData', at(2));
     this.dots = new THREE.Points(geo, new THREE.ShaderMaterial({ vertexShader: pointVert, fragmentShader: pointFrag, ...ADD, uniforms: { uOffset: val(V3()), uPx: val(1), uRef: val(1), uFade: val(1), uDpr: val(1) } })); this.dots.frustumCulled = false; this.dots.renderOrder = 1090; this.dots.visible = false; scene.add(this.dots);
     this.group = new THREE.Object3D(); // não é um Group: a ordem de pintura de um Group valeria para tudo o que há dentro
-    scene.add(this.group); this.terrain = new Terrain(renderer); this.terrain.share(this.rocks[0].material); scene.add(this.terrain.cover);
+    scene.add(this.group); this.terrain = new Terrain(renderer); this.terrain.share(this.rocks[0].material); scene.add(this.terrain.cover, this.terrain.storm.drops);
   }
 
   // ---- Mapas ----
@@ -189,23 +189,23 @@ export class Planets {
     const drawn = near.filter((e) => e.r * this.reachOf(e.b) > DISC).sort((a, b) => b.r - a.r), balls = [], rocks = []; for (const e of drawn) { const rock = visual(e.b).look.mode === 'rock'; if (rock ? rocks.length < ROCKS : balls.length < POOL) (rock ? rocks : balls).push(e); }
     for (const e of balls) { this.shown.push(e.b); this.mapFor(e.b, e.r); } this.bake(); const out = [];
     this.balls.forEach((m, i) => { const e = balls[i]; if (!e) { m.visible = false; return; } const low = e === first && e.d < e.b.R * 1.2, seen = this.draw(m, e, cam, L, { px, time, low, fade: smooth(DISC, 1.8, e.r * (e.b.rings ? 1.6 : 1)) });
-      if (e === first) this.ground(e, m, seen, out, cam, { dt, px, w, h }); if (seen) { if (m.visible) out.push({ mesh: m, d: e.d }); this.size = Math.max(this.size, e.r); } });
+      if (e === first) this.ground(e, m, seen, out, cam, { dt, px, w, h, ship }); if (seen) { if (m.visible) out.push({ mesh: m, d: e.d }); this.size = Math.max(this.size, e.r); } });
     if (!balls.includes(first) && !rocks.includes(first)) this.terrain.update(null);
-    this.rocks.forEach((m, i) => { const e = rocks[i]; if (!e) { m.visible = false; return; } const seen = this.draw(m, e, cam, L, { px, time, low: e === first && e.d < e.b.R * 1.9, fade: smooth(DISC, 1.8, e.r) }); if (e === first) this.ground(e, m, seen, out, cam, { dt, px, w, h }); if (seen && m.visible) out.push({ mesh: m, d: e.d }); });
+    this.rocks.forEach((m, i) => { const e = rocks[i]; if (!e) { m.visible = false; return; } const seen = this.draw(m, e, cam, L, { px, time, low: e === first && e.d < e.b.R * 1.9, fade: smooth(DISC, 1.8, e.r) }); if (e === first) this.ground(e, m, seen, out, cam, { dt, px, w, h, ship }); if (seen && m.visible) out.push({ mesh: m, d: e.d }); });
     return out;
   }
 
   /** O chão do corpo mais próximo, que toma o lugar da esfera conforme a nave desce. */
   ground(e, ball, seen, out, cam, view) {
-    const o = visual(e.b).look, u = ball.material.uniforms, rock = o.mode === 'rock'; if (!rock) u.uGone.value = 0; if (!seen && !(e.d < e.b.R * (rock ? 1.9 : 1.2))) { if (this.terrain.body && this.terrain.body !== e.b) this.terrain.update(null); return; }
+    const o = visual(e.b).look, u = ball.material.uniforms, rock = o.mode === 'rock'; if (!rock) u.uGone.value = 0; if (o.mode === 'gas') u.uFlow.value = 0.05 * smooth(0.12, 0.45, e.d / e.b.R - 1); /* de perto, o vento das faixas é o das nuvens */ if (!seen && !(e.d < e.b.R * (rock ? 1.9 : 1.2))) { if (this.terrain.body && this.terrain.body !== e.b) this.terrain.update(null); return; }
     if (!rock && !u.uT0.value) return; const cover = this.terrain.update(e, cam, { ...view, ball: ball.material, image: (o.extra ?? o.map) && this.image(o.extra ?? o.map), dress: (U, spec) => {
       for (const [k, v] of Object.entries({ uSea: o.sea, uTall: spec.tall, uFreq: o.freq, uIce: o.ice, uEye: o.eye, uReal: o.extra ? 1 : 0 })) U[k].value = v; for (const [k, c] of Object.entries({ uSeaCol: o.seaCol, uShelf: o.shelf, uP2: o.pal[2], uP3: o.pal[3] })) U[k].value.copy(lin(c)); U.uSeed.value.set(...spec.S);
     } }); if (!cover) return;
-    out.push({ mesh: cover, d: e.d * 0.9999 }); if (this.terrain.alpha >= 1) { if (!rock) u.uGone.value = 1; ball.visible = !rock && !!e.b.rings; }
+    out.push({ mesh: cover, d: e.d * 0.9999 }); if (this.terrain.storm.drops.visible) out.push({ mesh: this.terrain.storm.drops, d: e.d * 0.9998 }); if (this.terrain.alpha >= 1) { if (!rock) u.uGone.value = 1; ball.visible = !rock && !!e.b.rings; }
   }
   /** Ar em volta da nave: { air, thick: quanto resta acima dela, up, x: raios de curvatura em alturas do ar }, ou null no vácuo. */
   aloft() {
-    const c = this.closest, air = c && visual(c.b).air; if (!air || visual(c.b).look.mode === 'gas') return null; const r = c.d / c.b.R, h = (r - 1) / air.H; return h > 9 ? null : { air, thick: Math.exp(-Math.max(0, h)), up: c.rel.map((x) => -x / c.d), x: r / air.H, b: c.b, rel: c.rel };
+    const c = this.closest, air = c && visual(c.b).air; if (!air) return null; const r = c.d / c.b.R, h = (r - 1) / air.H; return h > 9 ? null : { air, thick: Math.exp(-Math.max(0, h)), up: c.rel.map((x) => -x / c.d), x: r / air.H, b: c.b, rel: c.rel };
   }
   /** Cor que o ar dá a uma estrela vista na direção `rel`: vermelha no poente. O brilho total quem tira é o céu, ao cobri-la. */
   through(rel) {
@@ -217,7 +217,7 @@ export class Planets {
   }
   /** Avança a rotação dos corpos. Perto do chão ela desacelera, e a nave acompanha o solo. */
   turn(time, ship) {
-    const dt = clamp(time - (this.then ?? time), 0, 0.1); this.then = time; if (!dt) return; const c = this.closest, low = c && ship.anchor === c.b.pos && c.b.gas !== true ? smooth(0.6, 0.2, c.d / c.b.R - 1) : 0;
+    const dt = clamp(time - (this.then ?? time), 0, 0.1); this.then = time; if (!dt) return; const c = this.closest, low = c && ship.anchor === c.b.pos ? smooth(0.6, 0.2, c.d / c.b.R - 1) : 0;
     for (const { b } of this.near) if (!b.locked && visual(b).look.clouds) this.winds.set(b.id, ((this.winds.get(b.id) ?? 0) + dt * 0.0011 ** (1 - (b === c?.b ? low : 0)) * (15 / (b.R * LY_M)) ** (b === c?.b ? low : 0)) % (Math.PI * 2)); // de perto, um vento de 15 m/s
     for (const { b } of this.near) { const own = low && b === c.b ? low : 0, a = turnOf(b, dt, own); if (!a) continue; setAngle(b, angleOf(b) + a); if (own) ship.carry(b, a * own); }
   }
