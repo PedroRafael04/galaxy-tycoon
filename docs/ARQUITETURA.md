@@ -13,7 +13,7 @@ Não há etapa de build: são módulos ES e Three.js 0.170 via CDN.
 | `js/data/` | Banco fixo de objetos reais (Atlas) |
 | `js/universe/` | Células, galáxias, Atlas, nomes, recursos, cosmologia, posições |
 | `js/stellar/` | Censo das estrelas, densidade, evolução estelar, estrelas reais, ficha |
-| `js/planet/` | Sistemas estelares: gerador, física, aparência, ficha e banco de mundos reais |
+| `js/planet/` | Sistemas estelares: gerador, física, aparência, ficha, banco de mundos reais, relevo e rotação |
 | `js/nebula/` | Catálogo de nebulosas de cada galáxia, aparência e ficha |
 | `js/render/` | Campo de pontos, galáxias volumétricas, céu interno, estrelas de perto, buraco negro, shaders |
 | `js/flight/` | Nave, assistência, viagem automática, entrada |
@@ -186,10 +186,26 @@ Pulsares e magnetares acrescentados depois levam `late: true` e ocupam os últim
 - **Nomes:** planeta `HZS KQ4827-M7B3 b`, lua `… b II`, asteroide `A/QX214`, planeta anão `D/QX214`.
 - **Precisão:** a posição de um corpo é a da estrela mais um vetor local `d` (`position.js`), o que dá centímetros a qualquer distância da Terra. O id é `estrela/corpo`, ou `estrela/planeta-lua`.
 - **Desenho** (`js/render/planets.js`, `glsl-planet.js`): a placa de vídeo assa a superfície em mapas de 256 a 2048 pontos, em fatias. A esfera recebe relevo, oceano com reflexo, nuvens que giram à parte, atmosfera com espalhamento de luz, anéis com sombra mútua e eclipses. Corpos irregulares são formas 3D deformadas, sem mapa.
-- **Órbitas paradas:** os corpos não andam durante a sessão. A rotação aparece 60 vezes mais rápida.
+- **Órbitas paradas:** os corpos não andam durante a sessão. A rotação aparece 60 vezes mais rápida e desacelera até o ritmo real perto do chão (`js/planet/spin.js`).
 - **Licença poética:** as atmosferas são mais espessas que na realidade, e a exposição se ajusta para que Netuno não fique escuro.
 
 Os mapas vêm do [NASA 3D Resources](https://github.com/nasa/NASA-3D-Resources) (NASA/JPL-Caltech/USGS, sem direitos autorais), do [three-globe](https://github.com/vasturiano/three-globe) (Terra, MIT) e dos exemplos do [Three.js](https://github.com/mrdoob/three.js) (Lua, MIT). Onde o mapa oficial tem falhas ou é fictício (luas de Saturno e de Urano, Plutão), o corpo é gerado com as suas feições conhecidas.
+
+## Terreno e pouso
+
+Vale para corpos sólidos, redondos e sem ar (`landable`, em `js/planet/ground.js`). Nos outros, a nave para na barreira antiga (`floorOf`).
+
+- **Relevo** (`ground.js`): `height` repete no processador a função `height` de `glsl-planet.js`. `Math.fround` imita os 32 bits da placa; sem isso, o sorteio diverge. **Quem mudar uma precisa mudar a outra.** `detail` acrescenta o que é menor que o mapa: ruído e crateras em grades de 2^k metros. Nada disso usa o gerador de sorteios do universo.
+- **Blocos** (`chunk.js`): um cubo inflado em esfera, com cada face dividida em quatro até a escala de metros. Todo bloco tem 32 × 32 quadrados e uma saia que esconde frestas.
+- **Sem salto nem emenda:** cada vértice guarda também a posição que teria no bloco maior (`low`), e o shader desliza entre as duas conforme a distância. A partir do nível `WIDE`, o relevo do mapa é interpolado de uma grade fixa, para ficar rápido.
+- **Sem travar** (`terrain-worker.js`): os blocos são calculados em processos paralelos. `terrain.js` pede os mais próximos primeiro e limita quantos entram por quadro.
+- **Desenho** (`terrain.js`, `glsl-terrain.js`): o chão é desenhado à parte, com profundidade logarítmica e suavização de bordas, e colocado no lugar da esfera. A troca acontece entre 0,85 e 0,5 raio de altitude, ou bem mais perto se houver anéis. A cor sai dos mesmos mapas da esfera.
+- **Colisão:** `Terrain.probe` mede os mesmos triângulos que estão na tela, com a mesma transição. `Ship.touch` faz a nave deslizar sobre eles, com os olhos do piloto a `EYE` metros.
+- **Velocidade:** `groundCap` e `sinkRate`, em `throttle.js`, trabalham em metros por segundo.
+- **Rotação:** `Planets.turn` gira a nave junto com o mundo (`Ship.carry`), para o chão não correr embaixo dela.
+- **Save:** `ground` guarda posição e orientação no referencial do corpo. É opcional, e saves antigos continuam valendo. Ao abrir, a nave pousada espera até 10 segundos pelo terreno.
+
+O terreno não projeta sombras: uma encosta escurece conforme o ângulo da luz, mas não faz sombra no vale.
 
 ## Nebulosas, restos de supernova e supernovas
 

@@ -67,7 +67,7 @@ export class Engine {
   }
   /** Detalhe de cada parte: a opção do jogador vezes o que o ajuste automático permite. */
   share() {
-    const { governor: q, look: s } = this, base = DETAIL.stars[s?.stars ?? 'high']; this.nebulae.quality = q.detail * DETAIL.volumes[s?.volumes ?? 'high'].steps; this.planets.quality = q.detail * DETAIL.planets[s?.planets ?? 'high'];
+    const { governor: q, look: s } = this, base = DETAIL.stars[s?.stars ?? 'high']; this.nebulae.quality = q.detail * DETAIL.volumes[s?.volumes ?? 'high'].steps; this.planets.quality = this.planets.terrain.quality = q.detail * DETAIL.planets[s?.planets ?? 'high'];
     this.stars.budget = Math.max(Math.min(26000, base), base * q.detail * q.cpu);
   }
 
@@ -96,7 +96,7 @@ export class Engine {
   /** @returns vizinhas ordenadas por distância, para a interface e a navegação */
   frame(ship, dt, time, chosen = null) {
     this.timer.begin();
-    const cam = this.camera, warp = this.warp.measure(ship.motion, dt, Math.max(this.inside ?? 0, this.outer ?? 0)), fov = this.wide * ship.zoom * (1 + 0.24 * warp);   // o campo de visão se abre com a velocidade
+    this.planets.turn(time, ship); const cam = this.camera, warp = this.warp.measure(ship.motion, dt, Math.max(this.inside ?? 0, this.outer ?? 0)), fov = this.wide * ship.zoom * (1 + 0.24 * warp);   // o campo de visão se abre com a velocidade
     if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
     cam.quaternion.copy(ship.quat); cam.updateMatrixWorld(true);
     const px = this.h * this.dpr / (2 * Math.tan(cam.fov * Math.PI / 360)); // pixels por radiano
@@ -122,7 +122,7 @@ export class Engine {
     const size = (e) => e.s.s.R / e.d, bodies = [...wanted].map(see).sort((a, b) => size(b) - size(a)), pit = bodies.find((e) => e.s.s.kind === 'bh' && lensed(e.s, e.d, px)); bodies.splice(0, 99, ...bodies.filter((e) => e.s.s.kind !== 'bh').slice(0, 3));
     this.lens.enabled = !!pit; if (pit) dressHole(this.lens.uniforms, pit.s, pit.rel, cam, px, time);
     const big = this.bodies.update(bodies, cam, { px, time }) / (this.h * this.dpr * 0.5);
-    const worlds = this.planets.update(host, cam, { px, dpr: this.dpr, dt, time, light: this.light, ref: this.stars.mat.uniforms.uRef.value, selected: chosen?.body ? chosen : null, trip: !!ship.trip });
+    const worlds = this.planets.update(host, cam, { px, dpr: this.dpr, dt, time, light: this.light, ref: this.stars.mat.uniforms.uRef.value, selected: chosen?.body ? chosen : null, trip: !!ship.trip, ship, w: Math.round(this.w * this.dpr), h: Math.round(this.h * this.dpr) });
     const stack = [...this.bodies.pool.filter((b) => b.mesh.visible), ...worlds].sort((a, b) => b.d - a.d); stack.forEach((e, i) => { e.mesh.renderOrder = 1100 + i; }); // o mais distante é pintado antes
     this.light += ((1 / (1 + 2.6 * Math.min(1.5, big) + 0.7 * Math.min(1, this.planets.size / (this.h * this.dpr * 0.5)))) - this.light) * Math.min(1, dt * 4);
     this.nebulae.update(inside ? first.g : null, first?.rel.map((x) => -x), (n) => ship.vectorTo(n), chosen?.neb ? chosen : null, cam, { px, dpr: this.dpr, dt, time, fade: inside, light: this.light, ref: this.stars.mat.uniforms.uRef.value, w: this.w, h: this.h });

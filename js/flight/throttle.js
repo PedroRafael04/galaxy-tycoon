@@ -27,10 +27,19 @@ export const enters = (star, want, speed, landed = false) => { const zone = zone
 /** Quem entrou continua dentro até se afastar com folga, para a assistência não ligar e desligar na borda. */
 export const stays = (star, landed = false) => landed || star.d < zoneOf(star) * 1.6;
 
+// ---- Perto do chão ----
+export const EYE = 2.6;     // metros entre os olhos do piloto e o chão com a nave pousada
+/** Limite da assistência, em m/s. @param alt metros até o chão @param down quanto a nave aponta para baixo, de -1 (sobe) a 1 (desce) */
+export const groundCap = (alt, down) => (down < -0.05 ? 60 + alt * 3 : Math.max(1, alt - EYE) / Math.max(down, 0.2) + (down < 0.3 ? 25 : 0));
+export const LIFT = 20 / LY_M; // perto do chão o acelerador não desce abaixo disto (20 m/s), para a nave conseguir sair dali
+/** Descida do pouso automático, em m/s: rápida no alto, suave no toque. */
+export const sinkRate = (gap) => Math.max(1.2, Math.min(gap * 0.85, 4e5));
+
 /** Giro da roda (ou dos dedos no trackpad) em passos do acelerador. */
 export const wheelStep = (deltaY, mode = 0) => { const px = deltaY * (mode === 1 ? 33 : mode === 2 ? 100 : 1); return -Math.sign(px) * Math.min(1, Math.abs(px) / 100) * NOTCH || 0; };
 
 const lg = Math.log10, KM = lg(LY_M / 1000), AU = lg(AU_PER_LY), words = (k) => (k < 3 ? String(10 ** k) : k < 6 ? `${10 ** (k - 3)} mil` : k < 9 ? `${10 ** (k - 6)} ${k === 6 ? 'milhão' : 'milhões'}` : `${10 ** (k - 9)} bilhão`);
+const slow = Array.from({ length: 3 }, (_, k) => ({ at: k - lg(LY_M), text: `${10 ** k} m/s` })); // rente ao chão
 const row = (from, to, zero, unit) => Array.from({ length: to - from + 1 }, (_, i) => ({ at: from + i - zero, text: from + i >= 0 && (from + i) % 2 === 0 ? `${words(from + i)} ${unit}` : '' }));
 /** Traços da régua: potências de dez em km/s, UA/s e anos-luz/s. */
-export const TICKS = [...row(-1, 7, KM, 'km/s'), ...row(0, 3, AU, 'UA/s'), ...row(-1, 9, 0, 'a.l./s')].filter((t) => t.at >= SPEED_MIN - 0.01 && t.at <= SPEED_MAX);
+export const TICKS = [...slow, ...row(0, 7, KM, 'km/s'), ...row(0, 3, AU, 'UA/s'), ...row(-1, 9, 0, 'a.l./s')].filter((t) => t.at >= SPEED_MIN - 0.01 && t.at <= SPEED_MAX);

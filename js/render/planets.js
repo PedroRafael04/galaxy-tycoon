@@ -10,13 +10,14 @@ import { airOf, lookOf } from '../planet/looks.js';
 import { AU_LY } from '../planet/physics.js';
 import { orbitPoint, systemOf } from '../planet/system.js';
 import { pointFrag, pointVert, RSUN_LY } from './glsl-stars.js';
+import { Terrain } from './terrain.js';
+import { angleOf, setAngle, turnOf } from '../planet/spin.js';
 import { beltFrag, beltVert, bodyVert, gasFrag, lineFrag, lineVert, planetFrag, quadVert, rockFrag, solidFrag } from './glsl-planet.js';
 
 const val = (value) => ({ value }), clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), RAD = Math.PI / 180;
 const lin = (h) => { const c = new THREE.Color(h); return new THREE.Vector3(c.r, c.g, c.b); };
 const V3 = () => new THREE.Vector3(), dirAt = (lat, lon) => V3().set(Math.cos(lat * RAD) * Math.cos(lon * RAD), Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD));
 const FULL = { depthTest: false, depthWrite: false }, OVER = { ...FULL, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }, ADD = { ...OVER, blendDst: THREE.OneFactor };
-const SPIN = 60; // a rotação aparece 60 vezes mais rápida que a real, para dar para ver
 const POOL = 16, ROCKS = 5, DISC = 0.7, DOTS = 400; // corpos desenhados como esfera; raio mínimo em pixels; corpos desenhados como ponto
 const floats = (names) => Object.fromEntries(names.map((n) => [n, val(0)])), vecs = (names) => Object.fromEntries(names.map((n) => [n, val(V3())])), four = (n) => val(Array.from({ length: n }, () => new THREE.Vector4(0, 0, 0, 0)));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -49,14 +50,14 @@ export class Planets {
     this.solid = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: quadVert, fragmentShader: solidFrag, ...FULL, uniforms: { ...vecs(['uSeed', 'uP0', 'uP1', 'uP2', 'uP3', 'uP4', 'uSeaCol', 'uShelf', 'uVegCol', 'uTwoCol', 'uCrackCol', 'uTint']), ...floats(['uW', 'uCrater', 'uRay', 'uCrack', 'uRidge', 'uDune', 'uVolc', 'uLava', 'uFreq', 'uRelief', 'uSea', 'uVeg', 'uIce', 'uTwo', 'uBelt', 'uMare', 'uEye', 'uHot', 'uSoft', 'uGain', 'uMapOn', 'uExtraOn', 'uCover', 'uStyle', 'uBloom']), uOct: val(6), uMap: val(blank), uExtra: val(blank), uMark: four(8), uMarkC: four(8), uMarkK: val(new Array(8).fill(1)), uMarks: val(0) } });
     this.gas = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: quadVert, fragmentShader: gasFrag, ...FULL, uniforms: { ...vecs(['uSeed', 'uP0', 'uP1', 'uP2', 'uP3', 'uP4', 'uTint']), ...floats(['uW', 'uBands', 'uTurb', 'uContrast', 'uWisps', 'uHex', 'uPolar', 'uMapOn', 'uWash', 'uSwirl', 'uGrad', 'uAurora']), uMap: val(blank), uStorms: val(0), uStorm: four(8), uStormC: four(8), uMark: four(8), uMarkC: four(8), uMarkK: val(new Array(8).fill(1)), uMarks: val(0) } });
     const mesh = (mat) => { const m = new THREE.Mesh(this.quad.geometry, mat); m.frustumCulled = false; m.visible = false; scene.add(m); return m; };
-    this.makeBall = () => new THREE.ShaderMaterial({ vertexShader: bodyVert, fragmentShader: planetFrag, ...OVER, uniforms: { ...LIGHTS(), uT0: val(blank), uT1: val(blank), uRing: val(blank), uRingR: val(new THREE.Vector4(0, 0, 0, 0)), ...vecs(['uGlowCol', 'uCloudCol', 'uCloudDark', 'uRay', 'uHaze', 'uRingTint']), ...floats(['uW', 'uFlat', 'uSpin', 'uCloudSpin', 'uCloudH', 'uCloudFull', 'uGas', 'uSpec', 'uGlow', 'uNight', 'uDay', 'uFlow', 'uDetail', 'uBands', 'uGrow', 'uMie', 'uH', 'uTop']) } });
+    this.makeBall = () => new THREE.ShaderMaterial({ vertexShader: bodyVert, fragmentShader: planetFrag, ...OVER, uniforms: { ...LIGHTS(), uT0: val(blank), uT1: val(blank), uRing: val(blank), uRingR: val(new THREE.Vector4(0, 0, 0, 0)), ...vecs(['uGlowCol', 'uCloudCol', 'uCloudDark', 'uRay', 'uHaze', 'uRingTint']), ...floats(['uW', 'uFlat', 'uSpin', 'uCloudSpin', 'uCloudH', 'uCloudFull', 'uGas', 'uSpec', 'uGlow', 'uNight', 'uDay', 'uFlow', 'uDetail', 'uBands', 'uGrow', 'uGone', 'uMie', 'uH', 'uTop']) } });
     this.makeRock = () => new THREE.ShaderMaterial({ vertexShader: bodyVert, fragmentShader: rockFrag, ...OVER, uniforms: { ...LIGHTS(), ...vecs(['uSeed', 'uAx', 'uP0', 'uP1', 'uP2', 'uP3', 'uP4']), ...floats(['uSpin', 'uRough', 'uCrater', 'uBoulder', 'uBilobe', 'uRavioli', 'uTopShape', 'uBend', 'uSpec']), uMark: four(4), uMarkC: four(4), uMarks: val(0) } });
     this.balls = Array.from({ length: POOL }, () => mesh(this.makeBall())); this.rocks = Array.from({ length: ROCKS }, () => mesh(this.makeRock()));
     // Corpos distantes: pontos com o brilho da luz refletida, na mesma escala das estrelas
     const geo = new THREE.BufferGeometry(), at = (n) => new THREE.BufferAttribute(new Float32Array(DOTS * n), n).setUsage(THREE.DynamicDrawUsage); geo.setAttribute('position', at(3)); geo.setAttribute('aColor', at(3)); geo.setAttribute('aData', at(2));
     this.dots = new THREE.Points(geo, new THREE.ShaderMaterial({ vertexShader: pointVert, fragmentShader: pointFrag, ...ADD, uniforms: { uOffset: val(V3()), uPx: val(1), uRef: val(1), uFade: val(1), uDpr: val(1) } })); this.dots.frustumCulled = false; this.dots.renderOrder = 1090; this.dots.visible = false; scene.add(this.dots);
     this.group = new THREE.Object3D(); // não é um Group: a ordem de pintura de um Group valeria para tudo o que há dentro
-    scene.add(this.group);
+    scene.add(this.group); this.terrain = new Terrain(renderer); scene.add(this.terrain.cover);
   }
 
   // ---- Mapas ----
@@ -87,7 +88,7 @@ export class Planets {
     e.want = radius; e.seen = this.tick; return e;
   }
   /** Quantos corpos na tela ainda esperam o mapa que pediram. */
-  get pending() { return this.shown.filter((b) => this.maps.get(b.id)?.job).length; }
+  get pending() { return this.terrain.waiting + this.shown.filter((b) => this.maps.get(b.id)?.job).length; }
   bake() { // um corpo por vez, o maior na tela primeiro; os mapas pequenos saem no mesmo quadro
     let best = null, body = null; for (const b of this.shown) { const e = this.maps.get(b.id); if (e?.job && e.seen === this.tick && (!best || (best.rt && !e.rt) || (!!best.rt === !!e.rt && e.want > best.want))) { best = e; body = b; } }
     let left = 3; while (best && left-- > 0) {
@@ -119,12 +120,12 @@ export class Planets {
   reachOf(b) { const { air, look } = visual(b); return Math.max(look.mode === 'rock' ? 1.2 : 1 + (air ? air.H * 9 : 0), b.rings ? b.rings.out : 0); }
 
   /** @param e { b, rel, d } @param L { sunRel(b), color, size } */
-  draw(mesh, e, cam, L, { px, time, fade = 1, sun = null }) {
+  draw(mesh, e, cam, L, { px, time, fade = 1, sun = null, low = false }) {
     const { b, rel, d } = e, mat = mesh.material, u = mat.uniforms, R = b.R, E = this.reachOf(b); if (mat.owner !== b.id) this.dress(mat, b);
-    const a = time * SPIN / (b.hours * 3600) * 2 * Math.PI * (b.locked ? 0 : 1), inv = this.tmp ??= new THREE.Matrix3(), c = Math.cos(a), s = Math.sin(a); inv.set(c, s, 0, -s, c, 0, 0, 0, 1).multiply(mat.inv);
+    const a = sun ? 0 : angleOf(b), inv = this.tmp ??= new THREE.Matrix3(), c = Math.cos(a), s = Math.sin(a); inv.set(c, s, 0, -s, c, 0, 0, 0, 1).multiply(mat.inv);
     u.uCam.value.set(-rel[0] / R, -rel[1] / R, -rel[2] / R).applyMatrix3(inv); u.uCamRot.value.copy(inv).multiply(this.camRot ??= new THREE.Matrix3()); const t = Math.tan(cam.fov * RAD / 2), tx = t * cam.aspect; u.uTan.value.set(tx, t);
-    const v = this.v ??= V3(); v.set(...rel).applyQuaternion(this.camInv ??= new THREE.Quaternion()); const side = (p, z, lim) => { const h = Math.hypot(p, z); if (h <= E * R) return [-1, 1]; const m = Math.atan2(p, -z), w = Math.asin(E * R / h) * 1.02, lo = m - w, hi = m + w, q = Math.PI / 2 - 0.01; if (lo > q || hi < -q) return null; return [Math.max(-1, Math.tan(Math.max(-q, lo)) / lim), Math.min(1, Math.tan(Math.min(q, hi)) / lim)]; };
-    const X = side(v.x, v.z, tx), Y = side(v.y, v.z, t); mesh.visible = !!X && !!Y && X[0] < X[1] && Y[0] < Y[1] && !(v.z > E * R); if (!mesh.visible) return false; const pad = 2 / px; u.uRect.value.set(X[0] - pad, Y[0] - pad, X[1] + pad, Y[1] + pad);
+    const v = this.v ??= V3(); v.set(...rel).applyQuaternion(this.camInv ??= new THREE.Quaternion()); const side = (p, z, lim) => { const h = Math.hypot(p, z); if (low || h <= E * R) return [-1, 1]; const m = Math.atan2(p, -z), w = Math.asin(E * R / h) * 1.02, lo = m - w, hi = m + w, q = Math.PI / 2 - 0.01; if (lo > q || hi < -q) return null; return [Math.max(-1, Math.tan(Math.max(-q, lo)) / lim), Math.min(1, Math.tan(Math.min(q, hi)) / lim)]; };
+    const X = side(v.x, v.z, tx), Y = side(v.y, v.z, t); mesh.visible = !!X && !!Y && X[0] < X[1] && Y[0] < Y[1] && (low || !(v.z > E * R)); if (!mesh.visible) return false; const pad = 2 / px; u.uRect.value.set(X[0] - pad, Y[0] - pad, X[1] + pad, Y[1] + pad);
     const lamp = sun ? L : this.lampOf(b, L), S = sun ?? L.star.map((x, i) => x + b.h.sun.d[i] - rel[i]), sd = Math.hypot(...S); u.uSun.value.set(S[0] / sd, S[1] / sd, S[2] / sd).applyMatrix3(inv); u.uSunCol.value.copy(lamp.color); u.uSunSize.value = sun ? 0.005 : clamp(lamp.size / sd, 0.0005, 0.35); u.uPx.value = px; u.uFade.value = fade; u.uTime.value = time % 9000; u.uAmb.value = lamp.dark ? 0.05 : 0.006;
     const occ = u.uOcc.value; let n = 0; if (!sun) for (const o of this.neighbours(b)) { if (n > 3) break; const r = o.d.map((x, i) => (x - b.d[i]) / R); v.set(...r).applyMatrix3(inv); occ[n++].set(v.x, v.y, v.z, o.R / R); } while (n < 4) occ[n++].set(0, 0, 0, 0);
     if (u.uT0) { const m = this.maps.get(b.id); if (!m?.rt) { mesh.visible = false; return false; } u.uT0.value = m.rt.textures[0]; u.uT1.value = m.rt.textures[1]; u.uW.value = m.W; u.uCloudSpin.value = b.locked ? 0 : (time * 0.0011) % (Math.PI * 2); }
@@ -168,10 +169,11 @@ export class Planets {
    * @param host { s, rel, d } estrela do sistema onde a nave está, ou null
    * @returns lista de esferas desenhadas, da mais distante à mais próxima, para a ordem de pintura
    */
-  update(host, cam, { px, dpr, dt, time, light, ref, selected, trip }) {
-    const sys = host && systemOf(host.s); this.host = host; this.tick = (this.tick ?? 0) + 1; const live = sys?.alive && host.d < Math.max(sys.radius * 60, 0.002); this.enter(live ? sys : null); this.shown = []; this.size = 0; if (!live) return [];
+  update(host, cam, { px, dpr, dt, time, light, ref, selected, trip, ship, w, h }) {
+    const sys = host && systemOf(host.s); this.host = host; this.tick = (this.tick ?? 0) + 1; const live = sys?.alive && host.d < Math.max(sys.radius * 60, 0.002); this.enter(live ? sys : null); this.shown = []; this.size = 0; if (!live) { this.terrain.update(null); return []; }
     this.camRot = new THREE.Matrix3().setFromMatrix4(cam.matrixWorld); this.camInv = cam.quaternion.clone().invert(); const st = host.s, L = { star: host.rel, sol: st.id.endsWith('*sol'), lamps: new Map() };
     const near = this.near = sys.bodies.map((b) => { const rel = host.rel.map((x, i) => x + b.d[i]), d = Math.hypot(...rel); return { b, rel, d, r: b.R / d * px }; }); let first = null; for (const e of near) if (!first || e.d / e.b.R < first.d / first.b.R) first = e; this.closest = first;
+    if (first && ship.anchor === first.b.pos) { first.rel = ship.off.map((x) => -x); first.d = Math.hypot(...first.rel); } // sem passar pela estrela: perto do chão, cada milímetro conta
     // Pontos
     const P = this.dots.geometry.attributes; let n = 0;
     for (const e of near) { const { b, rel, d } = e, w = visual(b), c = (w.dot ??= lin(w.look.pal[2])), m = Math.max(c.x, c.y, c.z), { s: lit, d: at } = b.h.sun, vis = lit.L, from = [b.d[0] - at[0], b.d[1] - at[1], b.d[2] - at[2]], toStar = Math.hypot(...from), cos = (rel[0] * from[0] + rel[1] * from[1] + rel[2] * from[2]) / (d * toStar), phase = 0.06 + 0.94 * ((1 + cos) / 2) ** 1.5, big = b.kind === 'planet' ? 3 : 1; if (n >= DOTS) break;
@@ -186,9 +188,23 @@ export class Planets {
     // Esferas: as maiores na tela, com mapa próprio
     const drawn = near.filter((e) => e.r * this.reachOf(e.b) > DISC).sort((a, b) => b.r - a.r), balls = [], rocks = []; for (const e of drawn) { const rock = visual(e.b).look.mode === 'rock'; if (rock ? rocks.length < ROCKS : balls.length < POOL) (rock ? rocks : balls).push(e); }
     for (const e of balls) { this.shown.push(e.b); this.mapFor(e.b, e.r); } this.bake(); const out = [];
-    this.balls.forEach((m, i) => { const e = balls[i]; if (!e) { m.visible = false; return; } if (this.draw(m, e, cam, L, { px, time, fade: smooth(DISC, 1.8, e.r * (e.b.rings ? 1.6 : 1)) })) { out.push({ mesh: m, d: e.d }); this.size = Math.max(this.size, e.r); } });
+    this.balls.forEach((m, i) => { const e = balls[i]; if (!e) { m.visible = false; return; } const low = e === first && e.d < e.b.R * 1.2, seen = this.draw(m, e, cam, L, { px, time, low, fade: smooth(DISC, 1.8, e.r * (e.b.rings ? 1.6 : 1)) });
+      if (e === first) this.ground(e, m, seen, out, cam, { dt, px, w, h }); if (seen) { if (m.visible) out.push({ mesh: m, d: e.d }); this.size = Math.max(this.size, e.r); } });
+    if (!balls.includes(first)) this.terrain.update(null);
     this.rocks.forEach((m, i) => { const e = rocks[i]; if (!e) { m.visible = false; return; } if (this.draw(m, e, cam, L, { px, time, fade: smooth(DISC, 1.8, e.r) })) out.push({ mesh: m, d: e.d }); });
     return out;
+  }
+
+  /** O chão do corpo mais próximo, que toma o lugar da esfera conforme a nave desce. */
+  ground(e, ball, seen, out, cam, view) {
+    const o = visual(e.b).look, u = ball.material.uniforms; u.uGone.value = 0; if (!seen && !(e.d < e.b.R * 1.2)) { if (this.terrain.body && this.terrain.body !== e.b) this.terrain.update(null); return; }
+    if (!u.uT0.value) return; const cover = this.terrain.update(e, cam, { ...view, ball: ball.material, image: o.map && this.image(o.map) }); if (!cover) return;
+    out.push({ mesh: cover, d: e.d * 0.9999 }); if (this.terrain.alpha >= 1) { u.uGone.value = 1; ball.visible = !!e.b.rings; }
+  }
+  /** Avança a rotação dos corpos. Perto do chão ela desacelera, e a nave acompanha o solo. */
+  turn(time, ship) {
+    const dt = clamp(time - (this.then ?? time), 0, 0.1); this.then = time; if (!dt) return; const c = this.closest, low = c && ship.anchor === c.b.pos && c.b.gas !== true ? smooth(0.6, 0.2, c.d / c.b.R - 1) : 0;
+    for (const { b } of this.near) { const own = low && b === c.b ? low : 0, a = turnOf(b, dt, own); if (!a) continue; setAngle(b, angleOf(b) + a); if (own) ship.carry(b, a * own); }
   }
 
   /** Corpo sob o cursor. `project(x,y,z)` devolve [px, py] na tela ou null. H: pixels de tela por radiano. */

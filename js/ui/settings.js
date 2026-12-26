@@ -29,7 +29,8 @@ const PAGES = {
     ${range('ui', 'Tamanho dos textos e botões', 'Em telas estreitas, cresce só até onde cabe.')}${range('glass', 'Opacidade dos painéis')}
     ${pick('names', 'Nomes sobre os objetos', [['all', 'Todos'], ['selected', 'Só o selecionado'], ['none', 'Nenhum']])}
     ${flag('arrival', 'Letreiro ao chegar', 'Nome da galáxia ou do sistema no centro da tela.')}
-    ${flag('perf', 'Medidor de desempenho')}`,
+    ${flag('meter', 'Contador de quadros (FPS)', 'Só o número, no alto da tela.')}
+    ${flag('perf', 'Medidor de desempenho', 'Tempo da placa e do processador, resolução e terreno. Tecla M.')}`,
   sound: () => `<p class="note">O jogo ainda não tem som. Os controles abaixo passam a funcionar quando ele chegar.</p>${['Volume geral', 'Música', 'Efeitos'].map((t) => `<div class="opt range"><label>${t}<input type="range" min="0" max="100" value="100" disabled></label></div>`).join('')}`,
 };
 

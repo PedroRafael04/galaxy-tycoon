@@ -75,6 +75,12 @@
 <link rel="modulepreload" href="js/data/binaries.js">
 <link rel="modulepreload" href="js/render/warmup.js">
 <link rel="modulepreload" href="js/render/warp.js">
+<link rel="modulepreload" href="js/planet/spin.js">
+<link rel="modulepreload" href="js/planet/ground.js">
+<link rel="modulepreload" href="js/planet/chunk.js">
+<link rel="modulepreload" href="js/render/terrain.js">
+<link rel="modulepreload" href="js/render/terrain-worker.js">
+<link rel="modulepreload" href="js/render/glsl-terrain.js">
 <link rel="modulepreload" href="js/stellar/census.js">
 <link rel="modulepreload" href="js/stellar/density.js">
 <link rel="modulepreload" href="js/stellar/evolution.js">
@@ -135,6 +141,8 @@
 
 <section id="perf" aria-label="Medidor de desempenho" hidden><dl id="p-rows"></dl></section>
 
+<output id="fps" aria-label="Quadros por segundo" hidden></output>
+
 <aside id="drawer" hidden aria-labelledby="w-title">
   <header><h2 id="w-title">Bússola Cósmica</h2><button id="w-close" class="x" type="button" aria-label="Fechar">×</button></header>
   <p id="w-sum"></p>
@@ -165,6 +173,7 @@
   <div id="gauge"><output id="v-now"></output><div id="speed" role="slider" tabindex="0" aria-label="Acelerador"></div><small id="v-c"></small></div>
   <div id="modes">
     <button id="b-stop" type="button">Parar</button>
+    <button id="b-land" type="button" title="Pousar ou decolar (T)" hidden>Pousar</button>
     <button id="b-orbit" type="button" aria-pressed="false">Órbita</button>
     <button id="b-lines" type="button" aria-pressed="true" title="Mostrar as órbitas e os nomes dos planetas">Trajetórias</button>
     <button id="b-assist" type="button" aria-pressed="true">Assistência</button>
@@ -214,7 +223,7 @@
     <div><dt>Botão direito</dt><dd>orbitar o planeta, a estrela, a nebulosa, a galáxia ou o buraco negro</dd></div><div><dt>Clique</dt><dd>selecionar uma galáxia ou, dentro dela, o buraco negro central, uma estrela, nebulosa, planeta, lua ou asteroide</dd></div>
     <div><dt>G</dt><dd>viajar até a selecionada</dd></div><div><dt>I, B</dt><dd>entrar na galáxia, mergulhar no buraco negro</dd></div><div><dt>N, L</dt><dd>entrar no sistema da estrela, mostrar ou esconder as órbitas</dd></div>
     <div><dt>C</dt><dd>Bússola Cósmica: objetos reais e tudo o que está perto de você</dd></div><div><dt>P</dt><dd>propriedades</dd></div><div><dt>Espaço</dt><dd>parar</dd></div><div><dt>Esc</dt><dd>fechar o que estiver aberto e, depois, pausar</dd></div>
-    <div><dt>O, V</dt><dd>modo órbita, assistência de aproximação</dd></div><div><dt>H, M</dt><dd>esconder a interface, medidor de desempenho</dd></div>
+    <div><dt>T</dt><dd>pousar ou decolar, perto de um mundo sólido e sem ar</dd></div><div><dt>O, V</dt><dd>modo órbita, assistência de aproximação</dd></div><div><dt>H, M</dt><dd>esconder a interface, medidor de desempenho</dd></div>
   </dl>
   <p>No celular: arraste para girar, segure Avançar para voar e use dois dedos ou a barra para acelerar.</p>
   <button id="h-gpu" type="button">Desempenho e placa de vídeo</button>

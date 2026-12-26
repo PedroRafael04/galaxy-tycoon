@@ -1,0 +1,109 @@
+// O chão visto de perto: escolhe os blocos conforme a distância, pede os que faltam aos processos paralelos e os desenha em um passe
+// próprio, com profundidade e em metros. O resultado cobre a esfera do planeta, na vez dela na ordem de pintura.
+import * as THREE from 'three';
+import { groundSpec, landable, LY_M } from '../planet/ground.js';
+import { GRID, deepest, faceOf, hitGrid, indices, sideOf } from '../planet/chunk.js';
+import { axesOf, toBody, toSpace } from '../planet/spin.js';
+import { coverFrag, coverVert, terrainFrag, terrainVert } from './glsl-terrain.js';
+
+const val = (value) => ({ value }), clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const NEAR = 1.3, SHOW = [0.85, 0.5], RINGED = [0.16, 0.08]; // altitudes, em raios: onde os blocos começam a ser feitos e onde a malha aparece
+const REACH = 3;        // um bloco se divide quando a nave está a menos disto, em lados dele
+const KEEP = 1800, FADE = 0.4, UPLOADS = 24; // blocos guardados; segundos para um bloco novo assumir a forma; blocos enviados à placa por quadro
+
+export class Terrain {
+  constructor(renderer) {
+    this.renderer = renderer; this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = false; this.quality = 1; this.body = null; this.turn = 0; this.alpha = 0; this.ready = false; this.waiting = 0; this.count = 0; this.done = []; this.jobs = new Map(); this.next = 0; this.drawn = [];
+    const v3 = () => val(new THREE.Vector3()), f = () => val(0);
+    this.mat = new THREE.ShaderMaterial({ vertexShader: terrainVert, fragmentShader: terrainFrag, uniforms: { uMorph: val(new THREE.Vector4()), uOrigin: v3(), uLocal: v3(), uFar: val(30), uT0: val(null), uT1: val(null), uRing: val(null), uRingR: val(new THREE.Vector4()), uW: val(256), uR: val(1), uFlat: f(), uSpec: f(), uGlow: f(), uBump: val(1), uLamp: f(), uTone: f(), uGlowCol: v3(), uToBody: val(new THREE.Matrix3()), uSun: v3(), uSunCol: v3(), uCam: v3(), uPx: val(1), uFade: val(1), uSunSize: f(), uTime: f(), uAmb: f(), uOcc: val(Array.from({ length: 4 }, () => new THREE.Vector4())) } });
+    this.cover = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ vertexShader: coverVert, fragmentShader: coverFrag, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uTex: val(null), uA: val(0) } }));
+    this.cover.frustumCulled = false; this.cover.visible = false; this.index = new THREE.BufferAttribute(indices(), 1); this.target = null; this.workers = null;
+  }
+
+  // ---- Processos paralelos ----
+  hire() {
+    if (this.workers) return this.workers.length > 0;
+    try {
+      const n = clamp((navigator.hardwareConcurrency || 4) - 2, 1, 5);
+      this.workers = Array.from({ length: n }, () => { const w = new Worker(new URL('./terrain-worker.js', import.meta.url), { type: 'module' }), o = { w, load: 0 }; w.onmessage = ({ data }) => { o.load--; const node = this.jobs.get(data.id); this.jobs.delete(data.id); if (node && data.turn === this.turn) this.done.push([node, data.c]); }; w.onerror = (e) => { console.warn('O terreno não pôde ser calculado; os planetas seguem lisos.', e.message); this.broken = true; }; return o; });
+    } catch (e) { console.warn('Este navegador não permite calcular o terreno em paralelo.', e); this.workers = []; } return this.workers.length > 0;
+  }
+  /** Troca de corpo: descarta os blocos do anterior. @param image textura do mapa real, se houver */
+  use(b, image) {
+    if (this.body === b) return; this.clear(); if (!b) return;
+    this.body = b; this.spec = groundSpec(b); this.deep = deepest(this.spec.R); this.turn++; const { spec, turn } = this;
+    const go = (maps) => { if (this.turn !== turn) return maps?.forEach((m) => m.close()); this.workers.forEach(({ w }, i) => w.postMessage({ turn, spec, map: maps?.[i] }, maps ? [maps[i]] : [])); this.roots = Array.from({ length: 6 }, (_, f) => this.node(f, 0, 0, 0)); };
+    if (spec.map && image && !image.failed) Promise.all(this.workers.map(() => createImageBitmap(image.image))).then(go, () => go(null)); else go(null);
+  }
+  clear() { for (const n of this.all ?? []) this.drop(n); this.all = new Set(); this.jobs.clear(); this.done.length = 0; this.workers?.forEach((o) => { o.load = Math.max(0, o.load); }); this.body = null; this.roots = null; this.ready = false; this.alpha = 0; this.waiting = 0; this.count = 0; this.drawn = []; this.scene.clear(); this.cover.visible = false; }
+
+  // ---- Árvore de blocos ----
+  node(f, level, x, y) { const n = { f, level, x, y, side: sideOf(this.spec.R, level), c: null, mesh: null, kids: null, born: -1, used: 0, asked: false }; this.all.add(n); return n; }
+  drop(n) { n.mesh?.geometry.dispose(); n.mesh?.removeFromParent(); n.mesh = n.c = null; this.all?.delete(n); }
+  ask(n, rank) { if (!n.asked) this.wish.push([rank, n]); }
+  receive() {
+    let left = UPLOADS; while (this.done.length && left-- > 0) {
+      const [n, c] = this.done.shift(); if (!this.all.has(n)) continue; const g = new THREE.BufferGeometry(); g.setIndex(this.index); g.setAttribute('position', new THREE.BufferAttribute(c.pos, 3)); g.setAttribute('low', new THREE.BufferAttribute(c.low, 3)); g.setAttribute('nrm', new THREE.BufferAttribute(c.nrm, 4, true)); g.setAttribute('lowN', new THREE.BufferAttribute(c.lowN, 4, true));
+      const m = new THREE.Mesh(g, this.mat), local = c.origin.map((x) => ((x % 1024) + 1024) % 1024); m.frustumCulled = false; m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false;
+      m.onBeforeRender = () => { const u = this.mat.uniforms; u.uMorph.value.set(...this.morphOf(n), 0); u.uOrigin.value.set(...c.origin); u.uLocal.value.set(...local); this.mat.uniformsNeedUpdate = true; }; n.c = c; n.mesh = m;
+    }
+  }
+  /** Início e fim da passagem para a malha do bloco maior, em metros, e o mínimo dela enquanto o bloco é novo. */
+  morphOf(n) { const far = this.reach * n.side * 2; return n.level ? [far * 0.68, far * 0.97, 1 - smooth(0, FADE, this.clock - n.born)] : [1e30, 2e30, 0]; }
+  walk(n, eye, sight) {
+    n.used = this.tick; const { origin: o, rad } = n.c, dx = o[0] - eye[0], dy = o[1] - eye[1], dz = o[2] - eye[2], mid = Math.hypot(dx, dy, dz), d = Math.max(0, mid - rad), hidden = mid - rad > this.horizon;
+    if (!hidden && n.level < this.deep && d < this.reach * n.side) {
+      n.kids ??= [0, 1, 2, 3].map((k) => this.node(n.f, n.level + 1, n.x * 2 + (k & 1), n.y * 2 + (k >> 1)));
+      if (n.kids.every((k) => k.mesh)) { if (n.kids[0].seen !== this.tick - 1) for (const k of n.kids) k.born = this.clock; for (const k of n.kids) { k.seen = this.tick; this.walk(k, eye, sight); } return; }
+      const out = !sight(dx, dy, dz, rad); for (const k of n.kids) { k.used = this.tick; if (!k.mesh) this.ask(k, d / n.side + (out ? 2 : 0) + n.level * 0.02); }
+    }
+    n.leaf = this.tick; this.drawn.push(n); if (!hidden && sight(dx, dy, dz, rad)) { n.mesh.matrixWorld.copy(this.world); n.mesh.matrixWorld.setPosition(...toSpace(this.axes, [dx, dy, dz])); this.shown.push(n.mesh); }
+  }
+
+  /**
+   * @param e corpo mais próximo { b, rel, d }, com `rel` em anos-luz @param ball material da esfera dele, já com a luz deste quadro
+   * @returns malha que cobre a esfera, ou null se o chão não aparece
+   */
+  update(e, cam, { dt, px, w, h, ball, image } = {}) {
+    const b = e?.b, alt = b ? e.d / b.R - 1 : Infinity; this.cover.visible = false;
+    if (this.broken || !b || alt > NEAR * (this.body === b ? 1.1 : 1) || !landable(b) || !this.hire()) { if (this.body) this.clear(); return null; }
+    if (image && !image.ready) return null; this.use(b, image); this.receive(); if (!this.roots) { this.waiting = 6; return null; }
+    this.tick = (this.tick ?? 0) + 1; this.clock = (this.clock ?? 0) + dt; this.wish = []; this.drawn = []; this.shown = []; const { R } = this.spec, u = this.mat.uniforms; this.axes = axesOf(b);
+    const eye = this.eye = toBody(this.axes, e.rel.map((x) => -x * LY_M)), a = this.axes, low = R * (1 - (b.flat ?? 0)) - this.spec.tall * 1.6, high = R + this.spec.tall * 1.8, r = Math.hypot(...eye);
+    this.world = (this.world ??= new THREE.Matrix4()).set(a[0], a[3], a[6], 0, a[1], a[4], a[7], 0, a[2], a[5], a[8], 0, 0, 0, 0, 1); this.horizon = Math.sqrt(Math.max(0, r * r - low * low)) + Math.sqrt(high * high - low * low); this.reach = REACH * clamp(this.quality, 0.6, 1.4);
+    const inv = cam.quaternion.clone().invert(), ty = Math.tan(cam.fov * Math.PI / 360), tx = ty * cam.aspect, sx = Math.hypot(1, tx), sy = Math.hypot(1, ty), v = new THREE.Vector3(), sight = (x, y, z, rad) => { const q = toSpace(a, [x, y, z]); v.set(...q).applyQuaternion(inv); return v.z < rad && Math.abs(v.x) + v.z * tx < rad * sx && Math.abs(v.y) + v.z * ty < rad * sy; };
+    if (this.roots.every((n) => n.mesh)) for (const n of this.roots) this.walk(n, eye, sight); else this.roots.forEach((n) => { n.used = this.tick; if (!n.mesh) this.ask(n, -1); });
+    this.waiting = this.wish.length + this.jobs.size + this.done.length; this.wish.sort((p, q) => p[0] - q[0]); for (const [, n] of this.wish) { const o = this.workers.reduce((p, q) => (q.load < p.load ? q : p)); if (o.load >= 3) break; o.load++; n.asked = true; const id = ++this.next; this.jobs.set(id, n); o.w.postMessage({ turn: this.turn, id, f: n.f, level: n.level, x: n.x, y: n.y }); }
+    if (this.all.size > KEEP) this.prune(); if (!this.drawn.length) return null;
+    // Só aparece depois que o chão em volta tem detalhe suficiente
+    const [far, near] = b.rings ? RINGED : SHOW; this.ready ||= !this.waiting; const goal = this.ready ? smooth(far, near, alt) : 0; this.alpha = goal < this.alpha ? goal : Math.min(goal, this.alpha + dt * 2.5); this.count = this.shown.length; if (this.alpha <= 0) return null;
+    const s = ball.uniforms; for (const k of ['uT0', 'uT1', 'uW', 'uRing', 'uSpec', 'uGlow', 'uSunSize', 'uTime', 'uAmb', 'uFlat']) u[k].value = s[k].value; for (const k of ['uRingR', 'uGlowCol', 'uSun', 'uSunCol']) u[k].value.copy(s[k].value); s.uOcc.value.forEach((o, i) => u.uOcc.value[i].copy(o));
+    const gap = this.ready ? this.probe(e.rel.map((x) => -x)).alt : alt * R, close = smooth(0.35, 0.03, alt); u.uR.value = R; u.uPx.value = px; u.uBump.value = this.spec.bump ** (1 - close); u.uTone.value = 0.5 * smooth(0.5, 0.05, alt); u.uFar.value = Math.log2(1 + (r + R) * 1.1); const up = eye.map((x) => x / r), S = s.uSun.value; u.uLamp.value = 0.9 * smooth(0.06, -0.06, up[0] * S.x + up[1] * S.y + up[2] * S.z) * smooth(4000, 300, gap);
+    const m = this.world.elements, V = new THREE.Matrix3().set(m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]); u.uToBody.value.copy(V.multiply(new THREE.Matrix3().setFromMatrix4(cam.matrixWorld)));
+    this.paint(cam, w, h); this.cover.material.uniforms.uTex.value = this.target.texture; this.cover.material.uniforms.uA.value = this.alpha; this.cover.visible = true; return this.cover;
+  }
+  paint(cam, w, h) {
+    const R = this.renderer, t = this.target ??= new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4, depthBuffer: true, depthTexture: null }); if (t.width !== w || t.height !== h) t.setSize(w, h);
+    this.scene.clear(); this.shown.sort((p, q) => p.matrixWorld.elements[12] ** 2 + p.matrixWorld.elements[13] ** 2 + p.matrixWorld.elements[14] ** 2 - q.matrixWorld.elements[12] ** 2 - q.matrixWorld.elements[13] ** 2 - q.matrixWorld.elements[14] ** 2).forEach((m, i) => { m.renderOrder = i; this.scene.add(m); });
+    const old = R.getRenderTarget(), clear = R.getClearAlpha(), auto = R.autoClear; R.setClearAlpha(0); R.autoClear = true; R.setRenderTarget(t); R.render(this.scene, cam); R.setRenderTarget(old); R.setClearAlpha(clear); R.autoClear = auto;
+  }
+  prune() { // esquece os blocos que a nave deixou para trás há mais tempo
+    const cut = this.tick - 240, visit = (n) => { if (!n.kids) return; if (n.kids.every((k) => k.used < cut)) { const kill = (k) => { k.kids?.forEach(kill); this.drop(k); }; n.kids.forEach(kill); n.kids = null; } else n.kids.forEach(visit); }; this.roots.forEach(visit);
+  }
+
+  // ---- Colisão ----
+  /** Já dá para tocar o chão deste corpo? */
+  solid(b) { return this.body === b && this.ready && this.alpha > 0.98; }
+  /** O chão deste corpo ainda está sendo calculado? */
+  coming(b) { return !this.broken && landable(b) && !this.solid(b); }
+  /** Chão embaixo da nave, medido nos mesmos triângulos que estão na tela. @param v do centro do corpo à nave, em anos-luz @returns { alt em metros, r, up, normal } */
+  probe(v) {
+    const a = axesOf(this.body), p = toBody(a, v.map((x) => x * LY_M)), l = Math.hypot(...p), d = p.map((x) => x / l), s = faceOf([d[0], d[1], d[2] / (1 - this.spec.flat)]); let n = this.roots[s.f], x = (s.u + 1) / 2, y = (s.v + 1) / 2;
+    while (n.kids?.every((k) => k.mesh) && n.leaf !== this.tick) { x *= 2; y *= 2; const i = x >= 1 ? 1 : 0, j = y >= 1 ? 1 : 0; x -= i; y -= j; n = n.kids[j * 2 + i]; }
+    const at = (t) => clamp(Math.floor(t * GRID), 0, GRID - 1), i = at(x), j = at(y); let hit = hitGrid(n.c, i, j, d), [from, to, fresh] = this.morphOf(n); const mix = Math.max(fresh, smooth(from, to, Math.abs(l - hit.r))); if (mix > 0) hit = hitGrid(n.c, i, j, d, mix);
+    return { alt: l - hit.r, r: hit.r / LY_M, up: toSpace(a, d), normal: toSpace(a, hit.n) };
+  }
+  get triangles() { return this.count * GRID * GRID * 2; }
+  /** Um bloco mínimo, para o aquecimento compilar o shader. */
+  sample() { const g = new THREE.BufferGeometry(); for (const [n, k] of [['position', 3], ['low', 3], ['nrm', 4], ['lowN', 4]]) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(3 * k).fill(0.5), k)); return g; }
+}

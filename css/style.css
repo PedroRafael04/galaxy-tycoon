@@ -31,6 +31,7 @@ body:not(.loading) #l-rosette{opacity:0;visibility:hidden}body:not(.loading) #lo
 #l-line{display:flex;justify-content:space-between;gap:16px;margin:10px 0 8px;min-height:44px}#l-num{font-weight:600;color:var(--mint)}#load small{display:block}
 #opening #t-gpu{font-size:14px;color:var(--dim);margin-top:-10px}#t-fix{background:#0a1a14cc}
 /* Medidor de desempenho */
+#fps{position:fixed;top:84px;left:14px;padding:3px 10px;background:#0a1a14e6;border:1px solid var(--line);border-radius:6px;font-size:15px;font-variant-numeric:tabular-nums;pointer-events:none;zoom:var(--ui)}#fps[hidden],.title #fps,.bare #fps{display:none}
 #perf{position:fixed;top:84px;left:50%;translate:-50% 0;width:min(300px,calc(100vw - 24px));padding:6px 14px;background:#0a1a14e6;border:1px solid var(--line);border-radius:6px;font-size:14px;pointer-events:none}#perf dl div{padding:3px 0}#perf dl div:last-child{border:0}.title #perf,.bare #perf{display:none}
 
 /* Barra superior */

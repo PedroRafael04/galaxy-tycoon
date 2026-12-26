@@ -5,7 +5,7 @@
 // 3. rockFrag desenha corpos irregulares marchando raios contra uma forma deformada, sem mapa.
 import { SAFE } from './glsl.js';
 
-const NOISE = /* glsl */`${SAFE}
+export const NOISE = /* glsl */`${SAFE}
 float h31(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
 vec3 h33(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }
 float n3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
@@ -132,13 +132,13 @@ void main(){
 export const bodyVert = /* glsl */`uniform vec4 uRect; uniform mat3 uCamRot; uniform vec2 uTan; varying vec3 vD;
 void main(){ vec2 s=mix(uRect.xy,uRect.zw,position.xy*.5+.5); vD=uCamRot*vec3(s*uTan,-1.); gl_Position=vec4(s,0.,1.); }`;
 
-const LIGHT = /* glsl */`
+export const LIGHT = /* glsl */`
 varying vec3 vD; uniform vec3 uCam,uSun,uSunCol; uniform float uPx,uFade,uSunSize,uTime,uAmb; uniform vec4 uOcc[4];
 float eclipse(vec3 p){ float l=1.; for(int i=0;i<4;i++){ if(uOcc[i].w<=0.) continue; vec3 v=uOcc[i].xyz-p; float a=dot(v,uSun); if(a<=0.) continue; float b=length(v-uSun*a), pen=max(a*uSunSize,uOcc[i].w*.02); l*=mix(1.,smoothstep(uOcc[i].w-pen,uOcc[i].w+pen,b),min(1.,sq(uOcc[i].w/max(pen,1e-6)))); } return l; }
 `;
 
 export const planetFrag = /* glsl */`${NOISE}${LIGHT}
-uniform sampler2D uT0,uT1,uRing; uniform vec4 uRingR; uniform vec3 uRingTint; uniform float uW,uFlat,uSpin,uCloudSpin,uCloudH,uCloudFull,uGas,uSpec,uGlow,uNight,uDay,uFlow,uDetail,uBands,uGrow;
+uniform sampler2D uT0,uT1,uRing; uniform vec4 uRingR; uniform vec3 uRingTint; uniform float uW,uFlat,uSpin,uCloudSpin,uCloudH,uCloudFull,uGas,uSpec,uGlow,uNight,uDay,uFlow,uDetail,uBands,uGrow,uGone;
 uniform vec3 uGlowCol,uCloudCol,uCloudDark,uRay,uHaze; uniform float uMie,uH,uTop;
 const float PI=3.14159265;
 vec2 uvOf(vec3 p,float a){ return vec2(fract((atan(p.y,p.x)-a)/(2.*PI)+.5),asin(clamp(p.z,-1.,1.))/PI+.5); }
@@ -156,6 +156,7 @@ void main(){
   float z=1./(1.-uFlat); vec3 o=uCam,d=normalize(vD); float foot0=1./uPx; o.z*=z; d.z*=z; float dl=length(d); d/=dl; vec3 S=uSun;
   float D=length(o), tc=-dot(o,d), b2=max(0.,dot(o,o)-tc*tc), b=sqrt(b2); vec3 col=vec3(0.); float T=1.;   // T: quanto do fundo passa
   float px=max(abs(tc),.02)*foot0, cover=tc>0.||D<1.?1.-smoothstep(1.-px*.6,1.+px*.6,b):0., th=tc-sqrt(max(0.,1.-min(b2,.99999)));
+  if(uGone>.5) cover=0.;   // a malha do chão está no lugar da esfera, e sobram os anéis
   // Anel no caminho do raio
   vec4 ring=vec4(0.); float tr=-1.; if(uRingR.y>0.&&abs(d.z)>1e-6){ tr=-o.z/d.z; if(tr>0.){ vec3 P=o+d*tr; float r=length(P.xy), f=tr*foot0/max(.08,abs(d.z)); ring=ringAt(r,f);
       if(ring.a>0.){ bool same=(o.z>0.)==(S.z>0.); float sh=1., a=dot(P,S); if(a<0.) sh=smoothstep(.985,1.015,length(P-S*a)); float face=.5+.5*smoothstep(0.,.35,abs(S.z)); float fw=pow(max(0.,dot(d,S)),6.);

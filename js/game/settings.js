@@ -14,7 +14,7 @@ export const OPTIONS = {
   scale: { min: 40, max: 200, step: 5, def: 100 }, stars: { of: LEVELS, def: 'high' }, volumes: { of: LEVELS, def: 'high' }, planets: { of: LEVELS, def: 'high' }, glow: { of: ['off', 'soft', 'normal', 'strong'], def: 'normal' },
   // Preferências: nenhuma predefinição mexe nelas
   auto: { flag: true, def: true }, warp: { flag: true, def: true }, fps: { of: [0, 30, 60, 120], def: 0 }, fov: { min: 45, max: 90, step: 5, def: 60 },
-  ui: { min: 80, max: 140, step: 5, def: 100 }, glass: { min: 50, max: 100, step: 5, def: 100 }, names: { of: ['all', 'selected', 'none'], def: 'all' }, arrival: { flag: true, def: true }, perf: { flag: true, def: false },
+  ui: { min: 80, max: 140, step: 5, def: 100 }, glass: { min: 50, max: 100, step: 5, def: 100 }, names: { of: ['all', 'selected', 'none'], def: 'all' }, arrival: { flag: true, def: true }, perf: { flag: true, def: false }, meter: { flag: true, def: false },
 };
 /** "Alto" é o jogo como ele foi desenhado. "Baixo" roda em placa integrada antiga, e "Ultra" pede uma placa dedicada forte. */
 export const PRESETS = {

@@ -16,7 +16,7 @@ export const MSUN_KG = 1.98847e30;
 export const RS_LY_PER_MSUN = 2953.25 / LY_M; // raio de Schwarzschild por massa solar
 
 // ---- Voo ----
-export const SPEED_MIN = -14;            // log10 de anos-luz por segundo (−14: cerca de 0,1 km/s, para pousar o olhar em um asteroide)
+export const SPEED_MIN = -16;            // log10 de anos-luz por segundo (−16: cerca de 1 m/s, para andar rente ao chão)
 export const SPEED_MAX = 9.7;
 
 // ---- Economia ----

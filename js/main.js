@@ -119,10 +119,10 @@ function start() {
   const input = new Input(canvas, {
     drag(dx, dy, orbit) {
       hovered = null; canvas.style.cursor = '';
-      if (ship.trip) return;
+      if (ship.trip) return; if (ship.land) orbit = false;
       const k = 1.15 * Math.PI / 180 * engine.camera.fov / engine.h * 1;
       const w = engine.planets.closest, c = w && w.d < w.b.R * 3000 ? w.b : engine.star && engine.star.d < engine.star.R * 400 ? engine.star.s : near && near.d < near.g.R * 30 ? near.g : selected;
-      if ((orbit || orbitMode) && c) ship.orbit(c, dx * 0.005, dy * 0.005); else ship.rotate(-dx * k, -dy * k, 0); // a vista vai para onde o cursor vai
+      if ((orbit || orbitMode && !ship.land) && c) ship.orbit(c, dx * 0.005, dy * 0.005); else ship.rotate(-dx * k, -dy * k, 0); // a vista vai para onde o cursor vai
     },
     click(x, y) { if (playing) act.select(hud.hit(x, y) ?? pick(x, y, 16)); },
     hover(x, y) { if (playing && performance.now() - hoverAt > 90) { hoverAt = performance.now(); hovered = hud.hit(x, y) ?? pick(x, y, 12); canvas.style.cursor = hovered ? 'pointer' : ''; } },
@@ -138,6 +138,7 @@ function start() {
       if (code === 'KeyP') drawer.open('catalog');
       if (code === 'KeyV') toggleAssist();
       if (code === 'KeyO') toggleOrbit();
+      if (code === 'KeyT') landing();
       if (code === 'KeyM') settings.set({ perf: !settings.data.perf });
       if (code === 'KeyH') document.body.classList.toggle('bare');
       if (code === 'Escape') { if (document.body.classList.contains('bare')) document.body.classList.remove('bare'); else if (drawer.mode) drawer.open(drawer.mode); else if (selected) act.select(null); else { e.preventDefault(); pause(); } } // sem o preventDefault, o mesmo Esc fecharia o menu recém-aberto
@@ -145,6 +146,8 @@ function start() {
   });
   for (const b of document.querySelectorAll('[data-hold]')) input.bind(b, b.dataset.hold);
   const toggleAssist = () => { ship.assist = !ship.assist; $('#b-assist').setAttribute('aria-pressed', ship.assist); };
+  const landing = () => { if (!ship.toggleLanding()) hud.tell(engine.planets.closest?.b); };
+  $('#b-land').onclick = landing;
   const toggleOrbit = () => { orbitMode = !orbitMode; $('#b-orbit').setAttribute('aria-pressed', orbitMode); };
   const toggleLines = () => { const p = engine.planets; p.lines = !p.lines; $('#b-lines').setAttribute('aria-pressed', p.lines); };
   $('#b-lines').onclick = toggleLines; $('#b-assist').onclick = toggleAssist; $('#b-orbit').onclick = toggleOrbit;
@@ -184,7 +187,7 @@ function start() {
   addEventListener('resize', fit);
   settings.on((s, keys) => {
     engine.tune(s, keys); fit(); document.documentElement.lang = s.lang; document.documentElement.style.setProperty('--glass', `${s.glass}%`); document.body.dataset.names = s.names; document.body.classList.toggle('no-arrival', !s.arrival);
-    if (keys.includes('perf')) perf.toggle(s.perf);
+    if (keys.includes('perf') || keys.includes('meter')) perf.toggle(s.perf, s.meter);
   });
   const menu = new SettingsMenu(settings, engine); $('#t-settings').onclick = $('#p-settings').onclick = () => menu.open();
 
@@ -259,7 +262,7 @@ function start() {
     const began = performance.now(), gap = now - last, dt = Math.min(0.1, gap / 1000); engine.adapt(gap / 1000); last = now; if (!held) time += dt;
     if (!playing) poseTitle(dt); else if (held) { ship.motion.set(0, 0, 0); ship.realSpeed = 0; } else { // em pausa, a nave e os mundos param, e a imagem segue viva para mostrar as configurações
       const rel = selected && ship.vectorTo(selected);
-      ship.update(dt, input.read(), near, rel && { [selected.star || selected.neb || selected.body ? 's' : 'g']: selected, rel, d: len(rel) }, engine.star, engine.planets.closest);
+      ship.update(dt, input.read(), near, rel && { [selected.star || selected.neb || selected.body ? 's' : 'g']: selected, rel, d: len(rel) }, engine.star, engine.planets.closest, engine.planets.terrain);
     }
     engine.goal = playing && selected && !selected.star && !selected.neb && !selected.body && !selected.central ? selected : null;
     near = engine.frame(ship, dt, time, playing && (selected?.star || selected?.neb || selected?.body) ? selected : null);

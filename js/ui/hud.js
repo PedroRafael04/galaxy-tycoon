@@ -1,13 +1,15 @@
 // Instrumentos de voo e marcadores sobre a cena.
 import * as THREE from 'three';
-import { AU_PER_LY, C_KMS } from '../config.js';
+import { AU_PER_LY, C_KMS, LY_M } from '../config.js';
 import { describe } from '../universe/galaxy.js';
 import { describeStar } from '../stellar/star.js';
 import { describeNebula } from '../nebula/describe.js';
 import { describeBody } from '../planet/describe.js';
 import { RSUN_LY } from '../render/glsl-stars.js';
+import { landable } from '../planet/ground.js';
 import { EARTH, relative, len } from '../universe/position.js';
 import { SpeedBar } from './speed-bar.js';
+import { EYE } from '../flight/throttle.js';
 import { bigOf, dist, money, big, num } from '../core/format.js';
 
 const $ = (s) => document.querySelector(s);
@@ -16,6 +18,7 @@ export const speedText = (v) => {
   if (!v) return 'parado';
   if (v >= 0.05) return bigOf(v, 'anos-luz/s');
   if (v * AU_PER_LY >= 0.05) return bigOf(v * AU_PER_LY, 'UA/s');
+  const m = v * LY_M; if (m < 1000) return `${num(m, m < 10 ? 1 : 0)} m/s`;
   return bigOf(v * SEC_PER_YEAR * C_KMS, 'km/s');
 };
 
@@ -37,6 +40,9 @@ export class Hud {
     const money$ = () => { $('#balance').textContent = money(game.balance); $('#count').textContent = game.owned.length; };
     game.on(money$); money$();
   }
+
+  /** Explica por que não dá para pousar aqui. */
+  tell(b) { this.note = !b ? 'Não há nenhum mundo por perto para pousar' : b.gas ? `${b.name} não tem chão: é feito de gás` : b.round === false ? `Ainda não dá para pousar em corpos irregulares como ${b.name}` : !landable(b) ? `Ainda não dá para pousar em mundos com ar, como ${b.name}` : `Aproxime-se de ${b.name} para pousar`; this.until = performance.now() + 3500; }
 
   mark(g, cls, ship, cam, w, h, seen) {
     const rel = ship.vectorTo(g), d = len(rel), v = this.v.set(rel[0] / d, rel[1] / d, rel[2] / d).applyQuaternion(cam.quaternion.clone().invert());
@@ -116,8 +122,9 @@ export class Hud {
     if (now < this.next) return; this.next = now + 100;
     const v = ship.realSpeed;
     $('#v-now').textContent = speedText(v);
-    $('#v-c').textContent = ship.trip ? 'viagem automática, mova-se para cancelar' : ship.atEdge ? 'borda do universo observável, não há luz além daqui' : ship.limited ? 'reduzida pela assistência de aproximação'
-      : v && ship.pace !== null && ship.pace < ship.throttle - 0.1 ? `acelerando até ${speedText(10 ** ship.throttle)}` : v ? (v * SEC_PER_YEAR < 0.01 ? `${num(v * SEC_PER_YEAR * 100, v * SEC_PER_YEAR < 1e-4 ? 5 : 3)}% da velocidade da luz` : `${big(v * SEC_PER_YEAR)} × a velocidade da luz`) : `acelerador em ${speedText(10 ** ship.throttle)}`;
+    const land = ship.land, site = ship.site, btn = $('#b-land'); btn.hidden = !land && !site; btn.textContent = land?.phase === 'set' ? 'Decolar' : land ? 'Cancelar' : 'Pousar'; if (land?.phase === 'up') btn.textContent = 'Pousar';
+    $('#v-c').textContent = now < this.until ? this.note : land ? { down: 'pouso automático, mova-se para cancelar', set: 'pousada, T para decolar', up: 'decolando' }[land.phase] : ship.trip ? 'viagem automática, mova-se para cancelar' : ship.atEdge ? 'borda do universo observável, não há luz além daqui' : ship.limited ? 'reduzida pela assistência de aproximação'
+      : v && ship.pace !== null && ship.pace < ship.throttle - 0.1 ? `acelerando até ${speedText(10 ** ship.throttle)}` : v ? (v * LY_M < 1e4 ? `${num(v * LY_M * 3.6, 0)} km/h` : v * SEC_PER_YEAR < 0.01 ? `${num(v * SEC_PER_YEAR * 100, v * SEC_PER_YEAR < 1e-4 ? 5 : 3)}% da velocidade da luz` : `${big(v * SEC_PER_YEAR)} × a velocidade da luz`) : `acelerador em ${speedText(10 ** ship.throttle)}`;
     const inside = near && near.d < near.g.R * 1.1, hole = near && describe(near.g).bh, rs = near && (hole.none ? 0 : hole.rs);
     $('#where').textContent = !near ? 'Espaço intergaláctico' : near.d < rs * 3000 ? `${describe(near.g).name}, buraco negro central` : inside ? `${describe(near.g).name}, interior` : 'Espaço intergaláctico';
     $('#near').textContent = !near ? '' : near.d < rs * 3000 ? `a ${(near.d / rs).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} raios de Schwarzschild do centro${near.d < rs * 2.1 ? ', limite de segurança' : ''}` : inside ? `a ${dist(near.d)} do núcleo` : `Mais próxima: ${describe(near.g).name}, a ${dist(near.d)}`;
@@ -138,6 +145,10 @@ export class Hud {
       const by = c && (c.d < c.b.R * 2500 || c.b.parent && c.d < c.b.R * 4000);
       $('#where').textContent = by ? `${c.b.name}, ${sys.name}` : sys.name; const up = c && (c.d - c.b.R) * 9.4607e12;
       $('#near').textContent = by ? `a ${up < 1 ? `${num(up * 1000, 0)} metros` : up < 1e6 ? `${num(up, up < 10 ? 1 : 0)} km` : dist(c.d - c.b.R)} da superfície${ship.limited ? ', em aproximação' : ''}` : `a ${dist(sun.d)} ${sys.star.s.kind === 'bh' ? 'do buraco negro' : 'da estrela'}${c ? `. Mais próximo: ${c.b.name}, a ${dist(c.d)}` : ''}`;
+    }
+    if (site && c && site.b === c.b) { // altitude medida no chão que está na tela
+      const a = Math.max(0, site.alt - EYE), s = this.sink = (this.sink ?? 0) + (site.sink - (this.sink ?? 0)) * 0.4, far = (m) => (m < 1000 ? `${num(m, m < 10 ? 1 : 0)} m` : `${num(m / 1000, m < 1e4 ? 1 : 0)} km`);
+      $('#near').textContent = land?.phase === 'set' ? 'Nave pousada' : `Altitude ${far(a)}${Math.abs(s) < 0.3 ? '' : `, ${s > 0 ? 'descendo' : 'subindo'} a ${far(Math.abs(s))}/s`}`;
     }
     const e = len(relative(ship.position(), EARTH));
     $('#earth').textContent = c?.b.id === '0.0.0.0.0*sol/terra' && c.d < c.b.R * 60 ? 'Você está em casa' : `Terra a ${dist(e)}`;

@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Versão 0.21.1" src="https://img.shields.io/badge/vers%C3%A3o-0.21.1-a9e5c0?labelColor=0a1a14">
+  <img alt="Versão 0.22.0" src="https://img.shields.io/badge/vers%C3%A3o-0.22.0-a9e5c0?labelColor=0a1a14">
   <img alt="Three.js 0.170" src="https://img.shields.io/badge/three.js-0.170-a9e5c0?labelColor=0a1a14">
   <img alt="WebGL 2" src="https://img.shields.io/badge/WebGL-2-a9e5c0?labelColor=0a1a14">
   <img alt="Sem etapa de build" src="https://img.shields.io/badge/build-nenhum-a9e5c0?labelColor=0a1a14">
@@ -153,6 +153,22 @@ Cada mundo tem ficha técnica em três partes: dados físicos, atmosfera e órbi
 
 ![Saturno com a ficha técnica aberta](docs/img/tela-saturno.jpg)
 
+### Pousar
+
+Dá para descer do espaço até o chão, sem tela de carregamento, em todo planeta, planeta anão ou lua que seja sólido, redondo e sem ar, real ou gerado, em qualquer galáxia. As montanhas e crateras são as mesmas que se veem do espaço, no mesmo lugar, e ganham detalhe conforme a nave se aproxima.
+
+| | |
+|:-:|:-:|
+| ![Crateras de Mercúrio com o Sol baixo](docs/img/pouso-mercurio.jpg)<br>**Mercúrio**, com o Sol baixo | ![Júpiter visto do chão de Io](docs/img/pouso-io.jpg)<br>**Io**, com Júpiter no céu |
+
+- **Descida:** segure `W` em direção ao chão. A assistência reduz a velocidade até a nave parar no toque.
+- **Pouso automático:** perto do mundo, `T` ou o botão **Pousar** leva a nave até o chão. Mover-se cancela. Pousada, ela só gira a vista, e `T` decola.
+- **Altitude:** o painel mostra os metros até o chão e a velocidade de descida.
+- **Noite:** no lado escuro, a nave acende um farol.
+- **Salvamento:** quem sai do jogo pousado volta pousado, no mesmo ponto do mundo.
+
+Ainda não dá para pousar em mundos com ar, em luas e asteroides irregulares nem em gigantes gasosos. As fotos usadas nos mapas da Lua, de Io, de Europa e de Ganimedes não trazem altitude. Nesses mundos, o relevo é deduzido do claro e do escuro da imagem.
+
 ### Mundos distantes
 
 Os exoplanetas têm órbita, massa e raio medidos sempre que existe medição. Aparência e clima são hipóteses do jogo, e a ficha marca como estimado o que não foi observado.
@@ -224,6 +240,7 @@ O saldo inicial é de US$ 10 tredecilhões (10⁴³). A Via Láctea custa cerca 
 | `I` `B` | entrar na galáxia, mergulhar no buraco negro |
 | `N` `L` | entrar no sistema da estrela, mostrar ou esconder as órbitas |
 | `C` `P` | Bússola Cósmica, propriedades |
+| `T` | pousar ou decolar |
 | `O` `V` | modo órbita, assistência de aproximação |
 | `Espaço` | parar |
 | `H` `M` | esconder a interface, medidor de desempenho |
@@ -262,7 +279,7 @@ Na primeira vez, o jogo escolhe a qualidade conforme a placa de vídeo. As prede
 | Alto | 100% | 68 mil | completo | até 2048 | normal |
 | Ultra | 140% | 120 mil | 60% mais passos | até 4096 | normal |
 
-Há ainda ajuste automático, limite de quadros, tela cheia, campo de visão, riscos em alta velocidade, tamanho e opacidade da interface, nomes sobre os objetos, letreiro de chegada e medidor de desempenho. As abas Idioma e Som já existem: por enquanto só há português, e o jogo ainda não tem som.
+Há ainda ajuste automático, limite de quadros, tela cheia, campo de visão, riscos em alta velocidade, tamanho e opacidade da interface, nomes sobre os objetos, letreiro de chegada, contador de quadros por segundo (FPS) e medidor de desempenho. As abas Idioma e Som já existem: por enquanto só há português, e o jogo ainda não tem som.
 
 ## Como rodar
 
@@ -285,7 +302,7 @@ A estrutura do código, as decisões técnicas e os cuidados ao alterar o univer
 
 ## Realismo e licença poética
 
-A cosmologia, a evolução das estrelas, os buracos negros e os sistemas planetários seguem modelos científicos simplificados. Algumas coisas foram exageradas para ficarem visíveis ou bonitas: cores de nebulosas, espessura de atmosferas, rotação dos planetas e intensidade do desvio para o vermelho. As medidas das fichas não recebem esse exagero.
+A cosmologia, a evolução das estrelas, os buracos negros e os sistemas planetários seguem modelos científicos simplificados. Algumas coisas foram exageradas para ficarem visíveis ou bonitas: cores de nebulosas, espessura de atmosferas, rotação dos planetas vista do espaço e intensidade do desvio para o vermelho. Perto do chão, a rotação volta ao ritmo real. As medidas das fichas não recebem esse exagero.
 
 ## Créditos e fontes
 
