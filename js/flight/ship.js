@@ -1,7 +1,8 @@
 // A nave: posição de altíssima precisão, voo livre com acelerador logarítmico, órbita e viagem automática.
 import * as THREE from 'three';
 import { UNIVERSE_RADIUS } from '../config.js';
-import { clampThrottle, enters, EYE, follow, groundCap, HOLD, LIFT, pace, sinkRate, stays } from './throttle.js';
+import { clampThrottle, enters, EYE, follow, groundCap, HOLD, LIFT, lowest, pace, sinkRate, stays } from './throttle.js';
+import { KEEL, LEGS, PILOT, plumb, settle } from './hull.js';
 import { axesOf, angleOf, setAngle, toBody, toSpace } from '../planet/spin.js';
 import { landable, LY_M } from '../planet/ground.js';
 import { relative, offset, len, EARTH } from '../universe/position.js';
@@ -22,7 +23,7 @@ const stopOf = (st) => (st.s.kind === 'bh' ? HORIZON_STOP : STAR_STOP);
 const floorOf = (o) => (o.central ? o.R * HORIZON_STOP : o.body ? o.R * bodyStop(o) : o.neb ? o.R * 0.05 : o.star ? starRadius(o) * stopOf(o) : describe(o).bh.rs * HORIZON_STOP);
 /** Raios de um corpo: planetas de gás e com ar têm uma margem maior, e os irregulares já são medidos pelo ponto mais alto. */
 const bodyStop = (b) => (b.gas ? 1.06 : b.round === false ? 1.12 : b.P > 0.01 ? 1.025 : 1.012);
-const CLIMB = 45;              // metros: a decolagem devolve os controles a esta altura. Sobre as nuvens, a mil
+const CLIMB = 60;              // metros: a decolagem devolve os controles a esta altura. Sobre as nuvens, a mil
 const moorable = (b) => b.gas === true || landable(b); // onde a nave pode ficar parada: em chão, no mar ou sobre as nuvens de um gigante gasoso
 const TELE = 1.9; // objetos reais são vistos de mais longe e com zoom, sem a distorção de perspectiva de uma foto de perto
 
@@ -36,7 +37,7 @@ export class Ship {
     this.assist = true; this.trip = null; this.focus = null; this.guest = null; // guest: id da estrela principal do sistema em que a nave entrou. Os outros ela só atravessa
     this.motion = new THREE.Vector3(); // velocidade real, com direção: na viagem automática, vem da trajetória
     this.realSpeed = 0; this.limited = false; this.atEdge = false;
-    this.land = null;            // pouso: { b, phase: 'down' descendo | 'set' pousada | 'up' subindo, t }
+    this.land = null;            // pouso: { b, phase: 'down' descendo | 'set' pousada | 'up' subindo, t, head: para onde a nave aponta, no referencial do corpo }. Pousada, o piloto olha em volta e ela não gira
     this.out = null;             // passeio fora da nave, a pé ou no veículo (outing.js). Enquanto dura, `off` e `quat` são os da câmera, e a nave fica pousada
     this.site = null;            // chão embaixo da nave: { b, alt: metros, sink: metros por segundo, up, normal, put }
     this.zoom = 1;               // campo de visão: abaixo de 1, a câmera age como teleobjetiva
@@ -82,33 +83,41 @@ export class Ship {
   toggleOuting(ground) {
     const o = this.out; if (o) { if (!ground.solid(o.b)) return 'far'; const did = o.act(ground); if (did === 'board') { this.board(); return 'in'; } return did ?? 'far'; }
     const l = this.land, s = this.site; if (l?.phase !== 'set' || !s) return 'fly'; if (s.gas) return 'gas'; const m = axesOf(l.b), eye = toBody(m, this.off).map((x) => x * LY_M); if (ground.stand(eye, false).deep > 0.3) return 'sea';
-    this.cabin = this.stowed(); this.out = new Outing(l.b, eye, toBody(m, new THREE.Vector3(0, 0, -1).applyQuaternion(this.quat).toArray()), ground); this.site = null; this.view(); return 'out';
+    this.cabin = this.stowed(); this.out = new Outing(l.b, eye, this.heading(), ground); this.site = null; this.view(); return 'out';
   }
   /** Lugar e giro da nave, no referencial do corpo. */
-  stowed() { const m = axesOf(this.land.b); return { off: toBody(m, this.off), quat: AXES(m).invert().multiply(this.quat) }; }
+  stowed() { const m = axesOf(this.land.b); return { off: toBody(m, this.off), quat: AXES(m).invert().multiply(this.quat), head: this.heading() }; }
+  /** Para onde a nave aponta durante o pouso, no referencial do corpo. Fica escolhido no começo da descida. */
+  heading() {
+    const l = this.land; if (l.head) return l.head; const up = V(this.off).normalize(), f = new THREE.Vector3(0, 0, -1).applyQuaternion(this.quat), flat = f.clone().addScaledVector(up, -f.dot(up));
+    if (flat.length() < 0.2) { flat.copy(new THREE.Vector3(0, 1, 0).applyQuaternion(this.quat)).multiplyScalar(-Math.sign(f.dot(up)) || 1); flat.addScaledVector(up, -flat.dot(up)); } return l.head = toBody(axesOf(l.b), flat.normalize().toArray());
+  }
   /** De volta à cabine, com o veículo recolhido. */
-  board() { const { b } = this.out, m = axesOf(b); this.reanchor(b.pos); this.off = toSpace(m, this.cabin.off); this.quat.copy(AXES(m)).multiply(this.cabin.quat).normalize(); this.out = null; this.land = { b, phase: 'set', t: 0 }; this.motion.set(0, 0, 0); this.realSpeed = 0; }
+  board() { const { b } = this.out, m = axesOf(b); this.reanchor(b.pos); this.off = toSpace(m, this.cabin.off); this.quat.copy(AXES(m)).multiply(this.cabin.quat).normalize(); this.out = null; this.land = { b, phase: 'set', t: 0, head: this.cabin.head }; this.motion.set(0, 0, 0); this.realSpeed = 0; }
   /** Câmera do passeio, no universo. */
   view(dt = 0) {
     const o = this.out, m = axesOf(o.b), was = this.seen; this.reanchor(o.b.pos); this.off = toSpace(m, o.eye).map((x) => x / LY_M); this.quat.copy(lookAt(V(toSpace(m, o.dir)), V(toSpace(m, o.top)))); this.seen = [...o.eye];
     if (dt && was) this.motion.copy(V(toSpace(m, o.eye.map((x, i) => x - was[i])))).divideScalar(LY_M * dt); else this.motion.set(0, 0, 0); this.realSpeed = o.speed / LY_M;
   }
 
-  /** Durante a descida, procura em volta um lugar plano e sem pedra grande, poucos pontos por quadro, e desliza até ele. */
+  /** Durante a descida, procura em volta um lugar onde a nave inteira caiba, plano e sem pedra grande, poucos pontos por quadro, e desliza até ele. */
   seek(dt, alt, s, ground) {
-    const l = this.land, m = axesOf(l.b), p = toBody(m, this.off).map((x) => x * LY_M), up = toBody(m, s.up); if (alt > 90 || s.gas || s.sea) return;
+    const l = this.land, m = axesOf(l.b), p = toBody(m, this.off).map((x) => x * LY_M), up = toBody(m, s.up); if (alt > 140 || s.gas || s.sea) return;
     if (!l.hunt) { const e = Math.abs(up[2]) < 0.9 ? [-up[1], up[0], 0] : [0, -up[2], up[1]], k = Math.hypot(...e), E = e.map((x) => x / k), N = [up[1] * E[2] - up[2] * E[1], up[2] * E[0] - up[0] * E[2], up[0] * E[1] - up[1] * E[0]]; l.hunt = { E, N, from: p, i: 0, best: Infinity, to: null }; }
-    const h = l.hunt, at = (x, y) => h.from.map((q, i) => q + h.E[i] * x + h.N[i] * y); for (let n = 0; n < 3 && h.i < 41 && h.best > 1.1; n++, h.i++) {
-      const ring = Math.ceil(h.i / 8), a = h.i * Math.PI / 4 + ring * 0.4, x = ring * 8 * Math.cos(a), y = ring * 8 * Math.sin(a), q = [[0, 0], ...[0, 1, 2, 3, 4, 5, 6, 7].map((j) => [5.2 * Math.cos(j * Math.PI / 4), 5.2 * Math.sin(j * Math.PI / 4)])].map(([u, v]) => ground.stand(at(x + u, y + v), true)), H = q.map((g) => g.alt), stone = q.reduce((t, g) => t + (g.stone ? 1 : 0), 0), wet = q.some((g) => g.deep > 0.2) ? 20 : 0, cost = Math.max(...H) - Math.min(...H) + stone * 0.7 + wet + ring * 0.12;
-      if (cost < h.best - 0.05) { h.best = cost; h.to = at(x, y); }
+    const h = l.hunt, head = this.heading(), at = (x, y) => h.from.map((q, i) => q + h.E[i] * x + h.N[i] * y); for (let n = 0; n < 3 && (h.i < 41 || h.i < 89 && h.best > 3) && h.best > 1.3; n++, h.i++) { // em chão ruim, procura mais longe
+      const ring = Math.ceil(h.i / 8), a = h.i * Math.PI / 4 + ring * 0.4, sky = at(ring * 13 * Math.cos(a), ring * 13 * Math.sin(a)), g = ground.stand(sky, false), U = g.up, c = sky.map((q, i) => q - U[i] * g.alt); let stone = 0, wet = 0;
+      const v = head[0] * U[0] + head[1] * U[1] + head[2] * U[2], w = head.map((q, i) => q - U[i] * v), k = Math.hypot(...w) || 1, F = w.map((q) => q / k), R = [F[1] * U[2] - F[2] * U[1], F[2] * U[0] - F[0] * U[2], F[0] * U[1] - F[1] * U[0]];
+      const H = [...LEGS, ...KEEL].map(([x, f]) => { const p = c.map((q, i) => q + F[i] * (f - PILOT) + R[i] * x), y = plumb(ground, p, U), s = ground.stand(p.map((q, i) => q + U[i] * y), true); if (s.stone) stone += 0.3 + Math.min(4, -s.alt * 0.4); if (s.deep > 0.2) wet = 20; return y; });
+      const q = settle(H.slice(0, LEGS.length), H.slice(LEGS.length)), cost = q.spread + Math.hypot(q.pitch, q.roll) * 9 + Math.max(0, q.bump - 0.6) * 1.5 + stone + wet + ring * 0.12; // o que as pernas não alcançam, a ladeira, o chão que chegaria à barriga, as pedras e a água
+      if (cost < h.best - 0.05) { h.best = cost; h.to = c; }
     }
-    if (!h.to || alt < 1) return; const d = h.to.map((x, i) => x - p[i]), v = d[0] * up[0] + d[1] * up[1] + d[2] * up[2], flat = d.map((x, i) => x - up[i] * v), far = Math.hypot(...flat); if (far < 0.02) return; const go = Math.min(far, Math.min(9, 0.6 + far * 1.4) * dt); this.off = toSpace(m, p.map((x, i) => (x + flat[i] / far * go) / LY_M));
+    h.far = 0; if (!h.to || alt < 1) return; const under = toBody(m, s.put(0)).map((x) => x * LY_M), d = h.to.map((x, i) => x - under[i]), v = d[0] * up[0] + d[1] * up[1] + d[2] * up[2], flat = d.map((x, i) => x - up[i] * v), far = h.far = Math.hypot(...flat); if (far < 0.02) return; const go = Math.min(far, Math.min(18, 0.6 + far * 1.4) * dt); this.off = toSpace(m, p.map((x, i) => (x + flat[i] / far * go) / LY_M));
   }
 
   /** Um quadro de pouso ou decolagem. */
   stepLanding(dt, input, ground) {
     const l = this.land, b = l.b; this.reanchor(b.pos); this.limited = false; this.pace = null; const before = V(this.off); if (l.phase === 'down' && !input.moving) this.seek(dt, this.site?.alt ?? Infinity, ground.probe(this.off), ground); const s = ground.probe(this.off), up = V(s.up), rest = s.rest ?? EYE; l.t += dt; let alt = s.alt;
-    if (l.phase === 'set') alt = rest; else if (l.phase === 'down') { if (input.moving) { this.land = null; return; } const far = Math.abs(alt - rest), go = Math.min(Math.max(sinkRate(far), s.gas ? 15 : 0) * Math.min(1, l.t * 1.5) * dt, far); alt = s.gas ? alt - Math.sign(alt - rest) * go : Math.max(rest, alt - go); if (Math.abs(alt - rest) < 0.02) { l.phase = 'set'; l.t = 0; alt = rest; } }
+    if (l.phase === 'set') alt = rest; else if (l.phase === 'down') { if (input.moving) { this.land = null; return; } const far = Math.abs(alt - rest), go = Math.min(Math.max(sinkRate(far), s.gas ? 15 : 0) * Math.min(1, l.t * 1.5) * dt, far); alt = s.gas ? alt - Math.sign(alt - rest) * go : Math.max(rest + ((l.hunt?.far ?? 0) > 10 ? Math.min(12, Math.max(0, alt - rest)) : 0), alt - go); if (Math.abs(alt - rest) < 0.02) { l.phase = 'set'; l.t = 0; alt = rest; } }
     else { alt += (s.gas ? 12 : 1) * Math.min(30, 3 + l.t * 14) * dt; if (alt > (s.gas ? rest + 1000 : CLIMB)) { this.land = null; this.setThrottle(Math.log10(30 / LY_M)); } }
     this.off = s.put(alt); this.vel.set(0, 0, 0);
     if (l.phase === 'set' && s.sea) { const n = V(s.sea), was = l.lean ?? up; this.quat.premultiply(new THREE.Quaternion().setFromUnitVectors(was, n)).normalize(); l.lean = n; } // no mar, a nave balança com as ondas
@@ -203,7 +212,7 @@ export class Ship {
       const { b } = this.out; this.reanchor(b.pos); this.site = null; this.zoom += (1 - this.zoom) * (1 - Math.exp(-dt * 3)); this.vel.set(0, 0, 0); if (ground?.solid(b)) { this.late = 0; if (this.again) { this.out.restore(this.again, ground); this.again = null; } this.out.step(dt, input, ground); this.view(dt); } else if ((this.late = (this.late ?? 0) + dt) > 12) this.board(); return null;
     }
     if (this.again && this.land?.phase === 'set' && ground?.solid(this.land.b) && !this.trip) { // partida gravada fora da nave
-      const l = this.land, m = axesOf(l.b), s = this.again; this.again = null; this.reanchor(l.b.pos); this.cabin = this.stowed(); this.out = new Outing(l.b, toBody(m, this.off).map((x) => x * LY_M), toBody(m, new THREE.Vector3(0, 0, -1).applyQuaternion(this.quat).toArray()), ground).restore(s, ground); this.view(); return null;
+      const l = this.land, m = axesOf(l.b), s = this.again; this.again = null; this.reanchor(l.b.pos); this.cabin = this.stowed(); this.out = new Outing(l.b, toBody(m, this.off).map((x) => x * LY_M), this.heading(), ground).restore(s, ground); this.view(); return null;
     }
     if (this.trip) this.land = null; const solid = !this.trip && body && ground?.solid(body.b); if (!solid) this.site = null;
     if (this.land && !(solid && this.land.b === body.b)) { if (this.land.phase === 'set' && ground?.coming(this.land.b) && (this.late = (this.late ?? 0) + dt) < 10) return null; this.land = null; } this.late = 0; // pousada, espera o chão aparecer
@@ -259,12 +268,12 @@ export class Ship {
 
   /** Toque no chão: a nave desliza sobre ele em vez de atravessar. */
   touch(b, was, from, ground, dt) {
-    let s = ground.probe(this.off, true), { alt } = s;
+    let s = ground.probe(this.off, true), { alt } = s; const low = lowest(s);
     // Contra uma parede quase vertical, comum nas rochas, subir até o topo seria um salto: a nave escorrega por ela ou para
-    const step = V(this.off).sub(V(from)); if (alt < EYE && was.alt >= EYE && V(s.put(EYE)).sub(V(this.off)).length() > step.length() * 6 + 3 / LY_M) {
-      const n = V(was.normal), t = step.clone().addScaledVector(n, -Math.min(0, step.dot(n))), slide = [from[0] + t.x, from[1] + t.y, from[2] + t.z], q = ground.probe(slide, true); this.off = q.alt >= EYE ? slide : [...from]; s = ground.probe(this.off, true); alt = s.alt; this.vel.multiplyScalar(q.alt >= EYE ? 0.8 : 0); this.realSpeed = this.vel.length(); this.motion.copy(this.vel);
+    const step = V(this.off).sub(V(from)); if (alt < low && was.alt >= low && V(s.put(low)).sub(V(this.off)).length() > step.length() * 6 + 3 / LY_M) {
+      const n = V(was.normal), t = step.clone().addScaledVector(n, -Math.min(0, step.dot(n))), slide = [from[0] + t.x, from[1] + t.y, from[2] + t.z], q = ground.probe(slide, true); this.off = q.alt >= low ? slide : [...from]; s = ground.probe(this.off, true); alt = s.alt; this.vel.multiplyScalar(q.alt >= low ? 0.8 : 0); this.realSpeed = this.vel.length(); this.motion.copy(this.vel);
     }
-    if (alt < EYE) { this.off = s.put(EYE); const n = V(s.normal), into = this.vel.dot(n); if (into < 0) this.vel.addScaledVector(n, -into); this.realSpeed = this.vel.length(); this.motion.copy(this.vel); alt = EYE; }
+    if (alt < low) { this.off = s.put(low); const n = V(s.normal), into = this.vel.dot(n); if (into < 0) this.vel.addScaledVector(n, -into); this.realSpeed = this.vel.length(); this.motion.copy(this.vel); alt = low; }
     this.site = { b, ...s, alt, sink: (was.alt - alt) / Math.max(dt, 1e-3) };
   }
 
@@ -272,14 +281,14 @@ export class Ship {
   save(at = null) {
     if (this.out) { const o = this.out, { off, land, realSpeed } = this, quat = this.quat.clone(), motion = this.motion.clone(); this.board(); const s = this.save(o.b); this.out = o; this.off = off; this.land = land; this.realSpeed = realSpeed; this.quat.copy(quat); this.motion.copy(motion); s.ground.out = this.again ?? o.save(); return s; } // quem lê é a nave: uma versão antiga do jogo só ignora `out`
     const near = at && this.anchor === at.pos, s = { anchor: this.anchor, at: near ? at.id : undefined, off: this.off, quat: this.quat.toArray(), throttle: this.throttle };
-    if (near && len(this.off) < at.R * 1.6 && moorable(at)) { const m = axesOf(at), q = AXES(m).invert().multiply(this.quat); s.ground = { off: toBody(m, this.off), quat: q.toArray(), turn: angleOf(at), landed: this.land?.phase === 'set' }; if (this.again && s.ground.landed) s.ground.out = this.again; } // no referencial do corpo, que amanhã estará virado para outro lado
+    if (near && len(this.off) < at.R * 1.6 && moorable(at)) { const m = axesOf(at), q = AXES(m).invert().multiply(this.quat); s.ground = { off: toBody(m, this.off), quat: q.toArray(), turn: angleOf(at), landed: this.land?.phase === 'set' }; if (s.ground.landed) s.ground.head = this.heading(); if (this.again && s.ground.landed) s.ground.out = this.again; } // no referencial do corpo, que amanhã estará virado para outro lado
     return s;
   }
   load(s, byId) {
     if (!s?.anchor || !s.off?.every(Number.isFinite)) return false;
     const at = s.at && byId?.(s.at)?.pos; this.anchor = at && len(relative(at, s.anchor)) < 0.1 ? at : s.anchor; // longe dali, é outro corpo com o mesmo id: a nave fica onde parou
     this.off = [...s.off]; this.quat.fromArray(s.quat); this.setThrottle(s.throttle); this.out = this.again = null; this.halt(); this.motion.set(0, 0, 0); this.land = this.site = null;
-    const g = s.ground, b = g && s.at && byId?.(s.at); if (b && this.anchor === b.pos && g.off?.every(Number.isFinite) && g.quat?.every(Number.isFinite) && moorable(b)) { setAngle(b, g.turn); const m = axesOf(b); this.off = toSpace(m, g.off); this.quat.copy(AXES(m)).multiply(new THREE.Quaternion(...g.quat)).normalize(); if (g.landed) this.land = { b, phase: 'set', t: 0 }; if (g.landed && g.out && typeof g.out === 'object') this.again = g.out; }
+    const g = s.ground, b = g && s.at && byId?.(s.at); if (b && this.anchor === b.pos && g.off?.every(Number.isFinite) && g.quat?.every(Number.isFinite) && moorable(b)) { setAngle(b, g.turn); const m = axesOf(b); this.off = toSpace(m, g.off); this.quat.copy(AXES(m)).multiply(new THREE.Quaternion(...g.quat)).normalize(); if (g.landed) this.land = { b, phase: 'set', t: 0, head: Array.isArray(g.head) && g.head.length === 3 && g.head.every(Number.isFinite) ? [...g.head] : undefined }; if (g.landed && g.out && typeof g.out === 'object') this.again = g.out; }
     return true;
   }
 }

@@ -11,6 +11,8 @@ import { Clouds, SKY_F, SKY_V } from './clouds.js';
 import { Storm } from './storm.js';
 import { Scatter } from './scatter.js';
 import { propsOf } from './models.js';
+import { PILOT, SWEEP, sweep } from '../flight/hull.js';
+import { AFLOAT } from '../flight/throttle.js';
 import { STRIDE, stoneTop } from '../planet/stones.js';
 import { coverFrag, coverVert, rockGroundFrag, rockGroundVert, terrainFrag, terrainVert } from './glsl-terrain.js';
 
@@ -108,8 +110,8 @@ export class Terrain {
     u.uR.value = R; u.uPx.value = px; u.uTone.value = 0.5 * smooth(0.5, 0.05, rock ? gap / R : alt); u.uFar.value = Math.log2(1 + (r + R * (rock ? 1.5 : 1)) * 1.1); const up = rock ? site ? toBody(a, site.up) : eye.map((x) => x / r) : eye.map((x) => x / r), S = s.uSun.value; if (rock) { u.uUp.value.set(...up); u.uCore.value.set(...this.core); } const dusk = !rock && u.uH.value > 0 ? 0.09 : 0; /* com ar, o crepúsculo ainda ilumina */ u.uLamp.value = 0.9 * smooth(0.06 - dusk, -0.06 - dusk, up[0] * S.x + up[1] * S.y + up[2] * S.z) * smooth(4000, 300, gap); if (rock && ship?.out) u.uLamp.value = Math.max(u.uLamp.value, 0.45); // nas sombras fundas de uma rocha, a lanterna do traje
     const m = this.world.elements, V = new THREE.Matrix3().set(m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]); u.uToBody.value.copy(V.multiply(new THREE.Matrix3().setFromMatrix4(cam.matrixWorld)));
     this.litter = []; if (!b.gas && this.alpha >= 1 && gap < 9000) { // pedras, grama, nave e veículo
-      this.sun = { dir: S.toArray(), up: up[0] * S.x + up[1] * S.y + up[2] * S.z }; const w = weatherOf(b), o = ship?.out, l = ship?.land, back = (p, f) => p.map((x, i) => x - f[i] * 1.6), z = ship ? new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quat) : null, ahead = z && toBody(a, z.toArray());
-      const clear = o ? { at: back(o.park.base, o.park.fwd).map((x, i) => x - this.core[i]), r: 5.6 } : l && site && !site.sea ? { at: back(toBody(a, site.put(0)).map((x) => x * LY_M), ahead).map((x, i) => x - this.core[i]), r: l.phase === 'set' ? 5.6 : 5.6 * smooth(16, 5, site.alt) } : null; // o jato da nave varre o lugar onde ela pousa
+      this.sun = { dir: S.toArray(), up: up[0] * S.x + up[1] * S.y + up[2] * S.z }; const w = weatherOf(b), o = ship?.out, l = ship?.land, spot = (p, F, U, d, r) => { const k = F[0] * U[0] + F[1] * U[1] + F[2] * U[2], w = F.map((x, i) => x - U[i] * k), n = Math.hypot(...w) || 1, f = w.map((x) => x / n); return { at: p.map((x, i) => x + f[i] * d - this.core[i]), ahead: f, r: SWEEP.r * r }; };
+      const clear = o ? spot(o.park.base, o.park.fwd, o.park.up, SWEEP.at, 1) : l && site && !site.sea ? spot(toBody(a, site.put(0)).map((x) => x * LY_M), ship.heading(), toBody(a, site.up), SWEEP.at - PILOT, l.phase === 'set' ? 1 : smooth(34, 17, site.alt)) : null; // o jato da nave varre o lugar onde ela pousa
       this.scatter.quality = this.quality; this.litter = this.scatter.gather(this, this.beds, sight, { px, clear: clear?.r > 0.01 ? clear : null, props: o ? propsOf(o, this.core) : [], wind: b.P > 0.01 && { to: [-up[1], up[0], 0].map((x) => x / (Math.hypot(up[0], up[1]) || 1)), speed: (w?.wind ?? 4) * (0.35 + 0.65 * this.storm.rain) } });
     } else { this.scatter.near = []; u.uShR.value.z = 0; }
     const C = this.cover.material.uniforms; C.uVolOn.value = 0; C.uGasTop.value = b.gas ? layerOf(b).top : 0; let hit = null; if (!rock) { // o tempo, o mar e as nuvens deste quadro
@@ -148,9 +150,9 @@ export class Terrain {
    * @returns { alt: metros até o chão; up: para cima; normal; put(alt): lugar a essa altura sobre o mesmo ponto } */
   probe(v, stones = false) {
     if (this.spec.gas) { const a = axesOf(this.body), { R, flat, gas } = this.spec, p = toBody(a, v.map((x) => x * LY_M)), k = 1 - flat, q = [p[0], p[1], p[2] / k], l = Math.hypot(...q), d = q.map((x) => x / l), n = [d[0], d[1], d[2] / k], m = Math.hypot(...n), up = toSpace(a, n.map((x) => x / m)); return { alt: l - R - gas.floor, rest: gas.rest - gas.floor, gas: true, up, normal: up, put: (alt) => toSpace(a, d.map((x, i) => x * (R + gas.floor + alt) * (i === 2 ? k : 1) / LY_M)) }; } // topo das nuvens de um gigante gasoso
-    const a = axesOf(this.body), p = toBody(a, v.map((x) => x * LY_M)).map((x, i) => x - this.core[i]), { d, r, l, up, lean, n, tilt } = this.under(p); let alt = (l - r) * lean, at = r;
+    const a = axesOf(this.body), p = toBody(a, v.map((x) => x * LY_M)).map((x, i) => x - this.core[i]), { d, r, l, up, lean, n, tilt, deep } = this.under(p); let alt = (l - r) * lean, at = r;
     if (stones) { const t = this.stoneOver(p, up, 0.8); if (t !== null && -t < alt) { at += (alt + t) / lean; alt = -t; } } // as pedras grandes também param a nave
-    return { alt, sea: tilt && toSpace(a, tilt), up: toSpace(a, up), normal: toSpace(a, n), put: (h) => toSpace(a, d.map((x, i) => (x * (at + h / lean) + this.core[i]) / LY_M)) };
+    return { alt, sea: tilt && toSpace(a, tilt), rest: tilt && deep > 6 ? AFLOAT : undefined, up: toSpace(a, up), normal: toSpace(a, n), put: (h) => toSpace(a, d.map((x, i) => (x * (at + h / lean) + this.core[i]) / LY_M)) };
   }
   /** O chão na linha que vai do centro dos blocos até `p` (metros), nos triângulos da tela. */
   under(p) {
@@ -167,7 +169,7 @@ export class Terrain {
     const c = this.scatter.clear, sharp = this.spec.stones?.sharp; let best = null; for (const n of this.scatter.near) {
       const q = p.map((x, i) => x - n.c.origin[i]), A = n.stones.A; if (Math.hypot(...q) > n.c.rad + 20 || A[11] < least) continue;
       for (let o = 0, i = 0; o < A.length && A[o + 11] >= least; o += STRIDE, i++) { const x = q[0] - A[o], y = q[1] - A[o + 1], z = q[2] - A[o + 2], h = x * up[0] + y * up[1] + z * up[2], r = A[o + 11] * 0.64; if (x * x + y * y + z * z - h * h > r * r || Math.abs(h) > 60) continue;
-        if (c && Math.hypot(...[0, 1, 2].map((k) => A[o + k] + n.c.origin[k] - c.at[k])) < c.r + 0.3 + r * 0.7) continue; const t = stoneTop(A, i, q, up, sharp); if (t !== null && (best === null || t > best)) best = t; }
+        if (c && sweep([0, 1, 2].map((k) => A[o + k] + n.c.origin[k] - c.at[k]), c.ahead, c.r) < c.r + 0.3 + r * 0.7) continue; const t = stoneTop(A, i, q, up, sharp); if (t !== null && (best === null || t > best)) best = t; }
     } return best;
   }
   /** Chão para quem está fora da nave. @param p metros, no referencial do corpo @returns { alt: metros até o chão ou o topo da pedra; up; normal; deep: profundidade da água; stone } */

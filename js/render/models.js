@@ -1,62 +1,63 @@
-// Modelos da nave, do veículo e do astronauta, montados com formas simples. x: direita, y: para cima, z: para trás. Em metros, com a origem no chão.
+// Nave e veículo: lê os arquivos GLB de assets/models/ e junta cada um em uma malha só, desenhada de uma vez. x: direita, y: para cima, z: para trás.
+// As peças móveis (pernas, rampa, braços e rodas) levam o número delas em `aPart`, e a placa gira cada uma com a pose que `propsOf` calcula.
 import * as THREE from 'three';
-import { WHEEL, WHEELS } from '../flight/outing.js';
+import { ARMS, BELLY, LEGS, PARTS, RAMP, reach, ROVER_PARTS, SHIP_PARTS, swing, WHEELS } from '../flight/hull.js';
 
-const WHITE = 0xb4b8b6, GREY = 0x7d8488, DARK = 0x24282b, BLACK = 0x0c0d0e, ORANGE = 0xd9571c, GOLD = 0xc98f2e, GLASS = 0x0b1a24;
-/** Junta peças em uma malha só. Peça: [geometria, cor, brilho, luz própria, { p: lugar, r: giro, s: escala }] */
-function build(parts) {
-  const P = [], N = [], C = [], M = [], I = [], c = new THREE.Color(), m = new THREE.Matrix4(), n3 = new THREE.Matrix3(), v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler();
-  for (const [g, color, gloss = 0.2, glow = 0, { p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1] } = {}] of parts) {
-    m.compose(new THREE.Vector3(...p), q.setFromEuler(e.set(...r)), new THREE.Vector3(...s)); n3.getNormalMatrix(m); c.set(color); const o = P.length / 3, a = g.attributes, flip = s[0] * s[1] * s[2] < 0;
-    for (let i = 0; i < a.position.count; i++) { v.fromBufferAttribute(a.position, i).applyMatrix4(m); P.push(v.x, v.y, v.z); v.fromBufferAttribute(a.normal, i).applyMatrix3(n3).normalize(); N.push(v.x, v.y, v.z); C.push(c.r, c.g, c.b); M.push(gloss, glow); }
-    const x = g.index ? [...g.index.array] : Array.from({ length: a.position.count }, (_, i) => i); for (let i = 0; i < x.length; i += 3) I.push(o + x[i], o + x[i + (flip ? 2 : 1)], o + x[i + (flip ? 1 : 2)]);
-  }
-  const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', P, 3], ['normal', N, 3], ['aCol', C, 3], ['aMat', M, 2]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(a), n)); g.setIndex(I); return g;
-}
-const box = (x, y, z) => new THREE.BoxGeometry(x, y, z), tube = (a, b, h, n = 20) => new THREE.CylinderGeometry(a, b, h, n), orb = (r, n = 20) => new THREE.SphereGeometry(r, n, Math.round(n * 0.7)), H = Math.PI / 2;
-/** Cano entre dois pontos. */
-const pipe = (a, b, r, color, gloss = 0.35) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()), e = new THREE.Euler().setFromQuaternion(q); return [tube(r, r, d.length(), 10), color, gloss, 0, { p: A.add(B).multiplyScalar(0.5).toArray(), r: [e.x, e.y, e.z] }]; };
-/** Corpo de revolução deitado ao longo de z. pts: [z, raio] */
-const lathe = (pts, n = 28) => new THREE.LatheGeometry(pts.map(([z, r]) => new THREE.Vector2(r, z)), n);
-const both = (f) => [-1, 1].flatMap(f);
+/** Brilho do material e luz própria, pelo nome da peça. O que não está aqui segue a cor. */
+const LOOK = [
+  [/^ponte_vidro|^cabine_vidro/, 1, 0], [/^farois/, 0.6, 3], [/^luz_(bom|esti)bordo/, 0.2, 2.6], [/^luz_popa/, 0.3, 1.6], [/^janelas/, 0.6, 1.3], [/^nucleo_luz/, 0.3, 1.8], [/^anel_luz/, 0.3, 1.3], [/^bocal_luz/, 0.3, 1.2],
+  [/^celulas/, 0.6, 0.5], [/^sensores|^vigias/, 0.9, 0.35], [/^pneu/, 0.05, 0], [/^bocal|^motores|^perna|^roda|^cobre|^tubos|^guindaste|^braco/, 0.28, 0], [/^radiadores|^grade/, 0.06, 0],
+];
+const lookOf = (name, [r, g, b]) => { const f = LOOK.find(([k]) => k.test(name)); return f ? [f[1], f[2]] : [r + g + b > 1.4 || r > g * 2 ? 0.16 : 0.08, 0]; };
+/** A que peça móvel pertence um nó do arquivo. Pneu, aro e calota giram juntos. */
+const partOf = (name, parts) => Math.max(0, parts.indexOf(name.replace(/^(pneu|calota)_/, 'roda_')));
 
-export function shipModel() {
-  const hull = { p: [0, 2.35, 0], r: [H, 0, 0], s: [1.22, 1, 0.88] };
-  return build([
-    [lathe([[-3.9, 0.02], [-3.75, 0.24], [-3.2, 0.55], [-2.3, 0.93], [-1.2, 1.18], [0, 1.32], [1.5, 1.4], [3.4, 1.4]]), WHITE, 0.45, 0, hull], [lathe([[3.4, 1.4], [3.42, 1.44], [3.75, 1.44], [3.77, 1.4]]), ORANGE, 0.35, 0, hull], [lathe([[3.77, 1.4], [5.2, 1.33], [6.1, 1.08], [6.3, 0.9], [6.32, 0]]), GREY, 0.3, 0, hull], [lathe([[-1.28, 1.17], [-1.27, 1.2], [-1.12, 1.21], [-1.11, 1.19]]), ORANGE, 0.35, 0, hull],
-    [orb(1, 28), GLASS, 1, 0, { p: [0, 2.98, -1.55], s: [0.78, 0.58, 1.45] }], [box(0.07, 0.07, 2.4), GREY, 0.3, 0, { p: [0, 3.52, -1.35], r: [-0.06, 0, 0] }], [box(1.6, 0.35, 5.6), DARK, 0.15, 0, { p: [0, 1.28, 1.9] }], [box(1.1, 0.3, 3.4), GREY, 0.2, 0, { p: [0, 3.5, 2.6] }], [box(0.16, 1.5, 1.7), WHITE, 0.4, 0, { p: [0, 4.05, 4.9], r: [-0.35, 0, 0] }], [box(0.18, 0.3, 1.5), ORANGE, 0.35, 0, { p: [0, 4.7, 5.15], r: [-0.35, 0, 0] }],
-    ...both((x) => [
-      [box(1.5, 0.22, 2.6), WHITE, 0.4, 0, { p: [x * 1.9, 2.3, 3.5] }], [lathe([[1.6, 0.36], [1.9, 0.62], [2.6, 0.72], [4.6, 0.7], [5.5, 0.56]]), WHITE, 0.45, 0, { p: [x * 2.65, 2.3, 0], r: [H, 0, 0] }], [tube(0.36, 0.36, 0.1), BLACK, 0.5, 0, { p: [x * 2.65, 2.3, 1.64], r: [H, 0, 0] }], [lathe([[5.45, 0.5], [6.1, 0.66], [6.12, 0.6], [5.6, 0.42]]), DARK, 0.5, 0, { p: [x * 2.65, 2.3, 0], r: [H, 0, 0] }], [tube(0.42, 0.42, 0.05), 0x2b6f8c, 0.2, 0.25, { p: [x * 2.65, 2.3, 5.66], r: [H, 0, 0] }], [lathe([[2.58, 0.73], [2.6, 0.75], [2.9, 0.755], [2.92, 0.73]]), ORANGE, 0.35, 0, { p: [x * 2.65, 2.3, 0], r: [H, 0, 0] }],
-      [box(1.5, 0.1, 1.1), WHITE, 0.4, 0, { p: [x * 3.75, 2.35, 4.4], r: [0, x * -0.3, x * 0.12] }], [orb(0.09, 10), x < 0 ? 0xff2a18 : 0x18ff4a, 0.2, 2.5, { p: [x * 4.5, 2.45, 4.5] }], [orb(0.13, 12), 0xfff2d0, 0.6, 3, { p: [x * 0.55, 1.85, -2.75] }], [tube(0.17, 0.17, 0.9, 14), GREY, 0.35, 0, { p: [x * 1.75, 1.75, -1] }], [tube(0.17, 0.17, 0.9, 14), GREY, 0.35, 0, { p: [x * 1.9, 1.75, 4.7] }], pipe([x * 1, 2, -1], [x * 1.75, 1.95, -1], 0.13, GREY),
-    ]),
-    [box(0.06, 1.35, 0.95), GREY, 0.3, 0, { p: [-1.6, 2.35, 0.9], r: [0, 0, 0.02] }], [box(0.07, 0.45, 0.4), GLASS, 0.9, 0, { p: [-1.62, 2.65, 0.9] }], [box(0.08, 0.06, 0.95), ORANGE, 0.3, 0, { p: [-1.63, 1.72, 0.9] }], // porta e escada, do lado esquerdo
-    pipe([-1.62, 1.75, 0.6], [-2.15, 0.12, 0.6], 0.035, ORANGE), pipe([-1.62, 1.75, 1.2], [-2.15, 0.12, 1.2], 0.035, ORANGE), ...[0.12, 0.31, 0.5, 0.69, 0.88].map((k) => pipe([-2.15 + 0.53 * k, 0.12 + 1.63 * k, 0.6], [-2.15 + 0.53 * k, 0.12 + 1.63 * k, 1.2], 0.03, GREY)),
-    pipe([0.5, 3.6, 3.6], [0.5, 4.7, 3.7], 0.025, GREY), [orb(0.06, 8), 0xffffff, 0.2, 2, { p: [0.5, 4.72, 3.7] }],
-  ]);
+/** Um arquivo GLB em uma malha só. @param data o arquivo @param parts nomes das peças móveis */
+export function assemble(data, parts) {
+  const view = new DataView(data), size = view.getUint32(12, true), j = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 20, size))), start = 28 + size; if (view.getUint32(0, true) !== 0x46546c67) throw new Error('arquivo de modelo inválido');
+  const read = (i) => { const a = j.accessors[i], T = { 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array }[a.componentType], n = a.count * (a.type === 'VEC3' ? 3 : 1), at = start + (j.bufferViews[a.bufferView].byteOffset ?? 0) + (a.byteOffset ?? 0); return new T(data.slice(at, at + n * T.BYTES_PER_ELEMENT)); };
+  const count = (k) => j.nodes.reduce((s, n) => s + (n.mesh === undefined ? 0 : j.meshes[n.mesh].primitives.reduce((t, p) => t + j.accessors[k(p)].count, 0)), 0), V = count((p) => p.attributes.POSITION), out = { position: [3], normal: [3], aCol: [3], aMat: [2], aPart: [1] }, index = new Uint32Array(count((p) => p.indices)); for (const a of Object.values(out)) a.push(new Float32Array(V * a[0]));
+  const v = new THREE.Vector3(), whole = new THREE.Matrix4(), m = new THREE.Matrix4(), turn = new THREE.Matrix3(), own = (n) => (n.matrix ? m.fromArray(n.matrix) : m.identity()); let o = 0, w = 0;
+  const visit = (id, from) => { const n = j.nodes[id], part = partOf(n.name ?? '', parts), all = from.clone(); if (part) { whole.copy(from).setPosition(0, 0, 0); } else { all.multiply(own(n)); whole.copy(all); } /* a peça móvel fica com a origem no eixo dela, sem o giro que tinha no arquivo */ turn.getNormalMatrix(whole);
+    for (const p of n.mesh === undefined ? [] : j.meshes[n.mesh].primitives) {
+      const P = read(p.attributes.POSITION), N = read(p.attributes.NORMAL), I = read(p.indices), hue = j.materials[p.material].pbrMetallicRoughness.baseColorFactor.slice(0, 3), look = lookOf(n.name, hue), dim = look[1] ? 1 : 1 - 0.55 * (hue[0] * 0.3 + hue[1] * 0.6 + hue[2] * 0.1), c = hue.map((x) => x * dim); // sob o Sol do jogo, o branco do arquivo estouraria
+      for (let i = 0; i < I.length; i++) index[w++] = o + I[i]; for (let i = 0; i < P.length; i += 3, o++) { v.fromArray(P, i).applyMatrix4(whole).toArray(out.position[1], o * 3); v.fromArray(N, i).applyMatrix3(turn).normalize().toArray(out.normal[1], o * 3); out.aCol[1].set(c, o * 3); out.aMat[1].set(look, o * 2); out.aPart[1][o] = part; }
+    } for (const k of n.children ?? []) visit(k, all); };
+  for (const id of j.scenes[j.scene ?? 0].nodes) visit(id, new THREE.Matrix4());
+  const g = new THREE.BufferGeometry(); for (const [k, [n, a]] of Object.entries(out)) g.setAttribute(k, new THREE.BufferAttribute(a, n)); g.setIndex(new THREE.BufferAttribute(index, 1)); return g;
 }
-/** Perna da nave, com o pé no zero. */
-export const legModel = () => build([[tube(0.09, 0.09, 1.9, 14), WHITE, 0.6, 0, { p: [0, 1, 0] }], [tube(0.2, 0.44, 0.14, 20), DARK, 0.2, 0, { p: [0, 0.07, 0] }], [tube(0.44, 0.44, 0.05, 20), GREY, 0.2, 0, { p: [0, 0, 0] }]]);
-export function roverModel() {
-  return build([
-    [box(1.25, 0.22, 3.1), GREY, 0.3, 0, { p: [0, 0.62, 0] }], [box(1.42, 0.08, 1.5), DARK, 0.15, 0, { p: [0, 0.76, 0.1] }], [box(1.35, 0.34, 0.75), WHITE, 0.4, 0, { p: [0, 0.88, -1.25], r: [0.16, 0, 0] }], [box(1.36, 0.06, 0.2), ORANGE, 0.35, 0, { p: [0, 1.06, -1.2], r: [0.16, 0, 0] }], [box(1.3, 0.5, 0.8), WHITE, 0.4, 0, { p: [0, 1, 1.2] }], [box(1.32, 0.1, 0.82), GOLD, 0.7, 0, { p: [0, 1.28, 1.2] }],
-    ...both((x) => [[box(0.52, 0.1, 0.5), BLACK, 0.15, 0, { p: [x * 0.34, 0.92, 0.2] }], [box(0.52, 0.62, 0.1), BLACK, 0.15, 0, { p: [x * 0.34, 1.24, 0.5], r: [-0.15, 0, 0] }], pipe([x * 0.7, 0.75, -0.72], [x * 0.62, 1.85, -0.3], 0.03, WHITE), pipe([x * 0.62, 1.85, -0.3], [x * 0.62, 1.9, 0.75], 0.03, WHITE), pipe([x * 0.62, 1.9, 0.75], [x * 0.68, 0.9, 0.95], 0.03, WHITE), [orb(0.09, 12), 0xfff2d0, 0.6, 3, { p: [x * 0.48, 0.9, -1.62] }], [box(0.16, 0.08, 0.04), 0xff2a18, 0.2, 1.6, { p: [x * 0.5, 1.08, 1.61] }], pipe([x * 0.6, 0.62, -1.3], [x * 0.86, WHEEL, -1.3], 0.05, GREY), pipe([x * 0.6, 0.62, 0], [x * 0.86, WHEEL, 0], 0.05, GREY), pipe([x * 0.6, 0.62, 1.3], [x * 0.86, WHEEL, 1.3], 0.05, GREY)]),
-    pipe([-0.62, 1.85, -0.3], [0.62, 1.85, -0.3], 0.03, WHITE), pipe([-0.62, 1.9, 0.75], [0.62, 1.9, 0.75], 0.03, WHITE), pipe([0, 0.95, -0.85], [0, 1.18, -0.5], 0.03, GREY), [box(0.4, 0.22, 0.04), GLASS, 0.9, 0.05, { p: [0, 1.22, -0.55], r: [-0.5, 0, 0] }],
-    pipe([0.5, 1.3, 1.4], [0.5, 2.35, 1.4], 0.022, GREY), [lathe([[0, 0], [0.03, 0.14], [0.1, 0.26], [0.105, 0.26], [0.02, 0]]), WHITE, 0.4, 0, { p: [0.5, 2.35, 1.4], r: [0.7, 0.3, 0] }], pipe([-0.5, 1.3, 1.5], [-0.5, 2.5, 1.55], 0.012, GREY), [orb(0.035, 8), 0xff5a18, 0.2, 2.5, { p: [-0.5, 2.5, 1.55] }],
-  ]);
+
+const kit = {}; let going = null, again = 0;
+/** Baixa e monta os dois modelos. Pode ser chamada quantas vezes for preciso. */
+export function loadModels() {
+  return going ??= Promise.all([['ship', 'nave', SHIP_PARTS], ['rover', 'rover', ROVER_PARTS]].map(async ([k, file, parts]) => { if (kit[k]) return; const r = await fetch(`assets/models/${file}.glb`); if (!r.ok) throw new Error(`${file}.glb: ${r.status}`); kit[k] = assemble(await r.arrayBuffer(), parts); }))
+    .then(() => true, (e) => { console.error('Os modelos da nave e do veículo não carregaram; nova tentativa em 5 segundos.', e); going = null; again = performance.now() + 5000; return false; });
 }
-/** Roda, com o eixo ao longo de x. */
-export const wheelModel = () => build([[lathe([[-0.15, 0.24], [-0.15, WHEEL - 0.05], [-0.1, WHEEL], [0.1, WHEEL], [0.15, WHEEL - 0.05], [0.15, 0.24], [0.06, 0.2], [-0.06, 0.2], [-0.15, 0.24]], 26), DARK, 0.1, 0, { r: [0, 0, H] }], [tube(0.09, 0.09, 0.26, 12), GREY, 0.5, 0, { r: [0, 0, H] }], ...Array.from({ length: 6 }, (_, i) => [box(0.05, 0.42, 0.05), GREY, 0.5, 0, { r: [i * Math.PI / 6 * 1.0001, 0, 0] }]), ...Array.from({ length: 18 }, (_, i) => [box(0.29, 0.035, 0.05), BLACK, 0.1, 0, { p: [0, Math.cos(i * Math.PI / 9) * WHEEL, Math.sin(i * Math.PI / 9) * WHEEL], r: [i * Math.PI / 9, 0, 0] }])]);
-/** Astronauta sentado ao volante. */
-export const driverModel = () => build([[tube(0.2, 0.23, 0.55, 16), WHITE, 0.2, 0, { p: [-0.34, 1.25, 0.24], r: [-0.1, 0, 0] }], [box(0.4, 0.5, 0.2), GREY, 0.2, 0, { p: [-0.34, 1.32, 0.45], r: [-0.1, 0, 0] }], [orb(0.19, 20), WHITE, 0.6, 0, { p: [-0.34, 1.68, 0.2] }], [orb(0.165, 20), GOLD, 1, 0, { p: [-0.34, 1.69, 0.145], s: [0.95, 0.8, 1] }], ...both((x) => [pipe([-0.34 + x * 0.24, 1.45, 0.22], [-0.34 + x * 0.27, 1.2, -0.05], 0.07, WHITE, 0.2), pipe([-0.34 + x * 0.27, 1.2, -0.05], [-0.34 + x * 0.12, 1.22, -0.42], 0.06, WHITE, 0.2), pipe([-0.34 + x * 0.11, 1.02, 0.18], [-0.34 + x * 0.13, 1.02, -0.32], 0.095, WHITE, 0.2), pipe([-0.34 + x * 0.13, 1.02, -0.32], [-0.34 + x * 0.13, 0.84, -0.6], 0.08, WHITE, 0.2)]), [box(0.42, 0.06, 0.02), ORANGE, 0.3, 0, { p: [-0.34, 1.5, 0.02] }]]);
+/** Malhas prontas, para o ensaio do aquecimento. */
+export const hulls = () => Object.values(kit);
 
 const mul = (a, b) => [0, 3, 6].flatMap((r) => [0, 1, 2].map((c) => a[r] * b[c] + a[r + 1] * b[c + 3] + a[r + 2] * b[c + 6]));
-const axes = (right, up, fwd) => [right[0], up[0], -fwd[0], right[1], up[1], -fwd[1], right[2], up[2], -fwd[2]], at = (p, m, v) => [0, 1, 2].map((i) => p[i] + m[i * 3] * v[0] + m[i * 3 + 1] * v[1] + m[i * 3 + 2] * v[2]);
+const axes = (right, up, fwd) => [right[0], up[0], -fwd[0], right[1], up[1], -fwd[1], right[2], up[2], -fwd[2]], along = (m, v) => [0, 1, 2].map((i) => m[i * 3] * v[0] + m[i * 3 + 1] * v[1] + m[i * 3 + 2] * v[2]);
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a) => { const l = Math.hypot(...a) || 1; return a.map((x) => x / l); };
-let kit = null; const LEGS = [[-1.75, -1], [1.75, -1], [-1.9, 4.7], [1.9, 4.7]];
-/** Peças de um passeio (js/flight/outing.js), prontas para o desenho: { geometry, at: metros, pose: giro 3 × 3, r: raio que ocupa }. @param core centro dos blocos do terreno */
+const aboutX = (a) => { const c = Math.cos(a), s = Math.sin(a); return [1, 0, 0, 0, c, -s, 0, s, c]; }, aboutY = (a) => { const c = Math.cos(a), s = Math.sin(a); return [c, 0, s, 0, 1, 0, -s, 0, c]; };
+/** Pose de todas as peças de um modelo: um giro 3 × 3 e um lugar para cada uma. */
+class Rig {
+  constructor() { this.pose = new Float32Array(9 * PARTS); this.move = new Float32Array(3 * PARTS); }
+  /** @param m giro, em linhas @param p lugar do eixo da peça */
+  set(i, m, p = [0, 0, 0]) { for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) this.pose[i * 9 + c * 3 + r] = m[r * 3 + c]; this.move.set(p, i * 3); }
+}
+const ship = new Rig(), rover = new Rig(); let moored = null;
+/** Nave e veículo de um passeio (js/flight/outing.js), prontos para o desenho: { geometry, at: metros, pose e move: giro e lugar de cada peça, r: raio que ocupa }. @param core centro dos blocos do terreno */
 export function propsOf(o, core) {
-  kit ??= { ship: shipModel(), leg: legModel(), rover: roverModel(), wheel: wheelModel(), driver: driverModel() }; const c = (p) => p.map((x, i) => x - core[i]), S = axes(o.park.right, o.park.up, o.park.fwd), out = [{ geometry: kit.ship, at: c(o.park.base), pose: S, r: 7.5 }];
-  LEGS.forEach(([x, z], i) => out.push({ geometry: kit.leg, at: c(at(o.park.base, S, [x, o.park.feet[i], z])), pose: S, r: 1.6 })); const r = o.rover; if (!r) return out;
-  const right = unit(cross(r.fwd, r.up)), R = axes(right, r.up, cross(r.up, right)), body = { at: c(r.p), pose: R, r: 2.6 }; out.push({ geometry: kit.rover, ...body }); if (o.mode === 'rover') out.push({ geometry: kit.driver, ...body });
-  WHEELS.forEach(([x, z], i) => { const a = r.roll, s = z > 1 ? -r.steer * 0.42 : z < -1 ? r.steer * 0.25 : 0, turn = [Math.cos(s), 0, Math.sin(s), 0, 1, 0, -Math.sin(s), 0, Math.cos(s)], roll = [1, 0, 0, 0, Math.cos(a), Math.sin(a), 0, -Math.sin(a), Math.cos(a)]; out.push({ geometry: kit.wheel, at: c(at(r.p, R, [x, WHEEL + r.hop[i], -z])), pose: mul(R, mul(turn, roll)), r: 0.6 }); }); return out;
+  if (!kit.ship || !kit.rover) { if (!going && performance.now() > again) loadModels(); return []; }
+  const c = (p) => p.map((x, i) => x - core[i]), k = o.park; if (moored !== k) { // pousada, ela não se mexe. As sapatas afundam um pouco no chão
+    moored = k; const S = axes(k.right, k.up, k.fwd); ship.set(0, S); LEGS.forEach(([x, f], i) => ship.set(1 + i, S, along(S, [x, k.feet[i] - 0.07, -f]))); ship.set(7, mul(S, aboutX(k.ramp)), along(S, [0, BELLY, -RAMP.f]));
+  }
+  const out = [{ geometry: kit.ship, at: c(k.base), pose: ship.pose, move: ship.move, r: 38 }], r = o.rover; if (!r) return out;
+  const right = unit(cross(r.fwd, r.up)), R = axes(right, r.up, cross(r.up, right)); rover.set(0, R);
+  WHEELS.forEach(([x, f], i) => {
+    const arm = ARMS[i % 3], a = swing(r.hop[i]), [go, rise] = reach(a), s = f > 1 ? -r.steer * 0.42 : f < -1 ? r.steer * 0.25 : 0, T = mul(R, aboutY(s)), side = Math.sign(x), y = arm.y + rise, z = -(arm.f + arm.to * go), pin = side * 1.42, off = 0.3 * side;
+    rover.set(1 + i, mul(R, aboutX(arm.to * a)), along(R, [0, arm.y, -arm.f])); rover.set(7 + i, T, along(R, [pin, y, z])); rover.set(13 + i, mul(T, aboutX(-r.roll)), along(R, [pin + off * Math.cos(s), y, z - off * Math.sin(s)]));
+  });
+  out.push({ geometry: kit.rover, at: c(r.p), pose: rover.pose, move: rover.move, r: 5.6 }); return out;
 }

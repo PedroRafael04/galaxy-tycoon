@@ -20,6 +20,7 @@ Não há etapa de build: são módulos ES e Three.js 0.170 via CDN.
 | `js/flight/` | Nave, assistência, viagem automática, entrada, passeio a pé e no veículo |
 | `js/game/` | Saldo, propriedades, salvamento, configurações |
 | `js/ui/` | HUD, ficha, contrato, Bússola Cósmica e catálogo |
+| `assets/models/` | Modelos 3D da nave e do veículo, em GLB, como saíram do editor |
 | `assets/maps/` | Mapas reais da Terra, da Lua, de Marte, de Júpiter e de três luas de Júpiter |
 | `tools/` | Geradores do banco do Grupo Local, do catálogo de estrelas, das formas das nebulosas, dos exoplanetas e das luas |
 
@@ -231,10 +232,10 @@ Vale para todo corpo com superfície, com ou sem ar, redondo ou irregular (`land
 - **Sem travar** (`terrain-worker.js`): os blocos são calculados em processos paralelos. `terrain.js` pede os mais próximos primeiro e limita quantos entram por quadro.
 - **Desenho** (`terrain.js`, `glsl-terrain.js`): o chão é desenhado à parte, com profundidade logarítmica e suavização de bordas, e colocado no lugar da esfera. A troca acontece entre 0,85 e 0,5 raio de altitude, ou bem mais perto se houver anéis. A cor sai dos mesmos mapas da esfera.
 - **Grão do solo** (`grain`, em `glsl-terrain.js`): manchas menores que os triângulos, só na luz e na cor. Usam a posição local (`vL`), que se repete a cada 1.024 metros. Do alto, a repetição vira uma trama. Na Terra (`uReal`), as manchas de 32 metros ou mais usam a posição no planeta (`vB`), girada por `TURN`. Os outros mundos ainda usam só a posição local.
-- **Colisão:** `Terrain.probe` mede os mesmos triângulos que estão na tela, com a mesma transição. `Ship.touch` faz a nave deslizar sobre eles, com os olhos do piloto a `EYE` metros.
+- **Colisão:** `Terrain.probe` mede os mesmos triângulos que estão na tela, com a mesma transição. `Ship.touch` faz a nave deslizar sobre eles, com os olhos do piloto a `EYE` metros: 12,8, a altura da ponte sobre o chão. No mar, a nave flutua com eles a `AFLOAT` metros.
 - **Velocidade:** `groundCap` e `sinkRate`, em `throttle.js`, trabalham em metros por segundo.
 - **Rotação:** `Planets.turn` gira a nave junto com o mundo (`Ship.carry`), para o chão não correr embaixo dela.
-- **Save:** `ground` guarda posição e orientação no referencial do corpo. É opcional, e saves antigos continuam valendo. Ao abrir, a nave pousada espera até 10 segundos pelo terreno.
+- **Save:** `ground` guarda posição e orientação no referencial do corpo. `ground.head`, o rumo da nave pousada, também é opcional: sem ele, vale a direção em que o piloto olhava. Saves antigos continuam valendo. Ao abrir, a nave pousada espera até 10 segundos pelo terreno.
 
 ### Ar, céu e mar
 
@@ -291,7 +292,11 @@ Três cuidados, todos por erros que já aconteceram e que o Direct3D não perdoa
 - **Passeio** (`js/flight/outing.js`): a pé e no veículo, em metros e no referencial do corpo, que gira. Não depende de Three.js nem do DOM. `Ship.view` transforma o resultado em câmera, e por isso o resto do motor não muda.
 - **Chão** (`Terrain.stand`): o mesmo da colisão da nave, com o topo das pedras por cima.
 - **Gravidade** (`pull`): a do corpo, com um mínimo de 0,8 m/s². Sem ele, um passo em Fobos poria o jogador em órbita.
-- **Pouso** (`Ship.seek`): abaixo de 90 metros, compara até 41 lugares em volta, três por quadro, e desliza para o mais plano e sem pedra grande.
+- **Pouso** (`Ship.seek`): abaixo de 140 metros, compara até 41 lugares em volta, três por quadro, e desliza para o melhor. Em chão ruim, vai até 89. Cada lugar é medido com a planta inteira da nave: os pés (`LEGS`) e a barriga (`KEEL`).
+- **Alturas** (`plumb`): sempre na vertical da nave. Em um asteroide, cada ponto do chão tem a sua, e uma medida só erraria por metros.
+- **Medidas** (`js/flight/hull.js`): tudo o que o jogo sabe do tamanho da nave e do veículo, em contas puras. `settle` acha a inclinação da nave e o curso de cada perna, e nunca deixa o relevo furar o casco. Quem trocar um modelo começa por aqui.
+- **Modelos** (`js/render/models.js`): lê os GLB sem biblioteca e junta cada um em uma malha só, com uma chamada de desenho. Cada vértice guarda o número da sua peça (`aPart`), e `uPose` e `uMove` movem pernas, rampa e rodas. `LOOK` dá o brilho e a luz de cada material pelo nome. `tests/surface.test.js` confere se as peças esperadas estão no arquivo.
+- **Carregamento:** os modelos entram no ensaio (`warmup.js`), que espera por eles até 15 segundos. Se faltarem, o jogo segue sem desenhá-los e tenta de novo.
 - **Save:** `ground.out` é opcional. Uma versão antiga do jogo o ignora e abre com a nave pousada.
 
 ### Corpos irregulares

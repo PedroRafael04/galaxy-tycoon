@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { GRID } from '../planet/chunk.js';
 import { PEBBLES, STRIDE, TIERS } from '../planet/stones.js';
 import { toSpace } from '../planet/spin.js';
-import { shipModel } from './models.js';
+import { hulls } from './models.js';
+import { PARTS } from '../flight/hull.js';
 import { castFrag, LEAST, grassFrag, grassVert, hullVert, objectFrag, pebbleVert, stoneVert } from './glsl-scatter.js';
 
 const val = (value) => ({ value }), clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -29,10 +30,10 @@ export class Scatter {
     this.renderer = renderer; this.quality = 1; this.near = []; this.props = []; this.pool = []; this.used = 0; this.shadow = this.room(); this.cast = new THREE.Scene(); this.cast.matrixWorldAutoUpdate = false; this.eye = new THREE.Camera(); this.balls = [ball(3), ball(1), ball(0)];
     const G = ground.uniforms, own = () => Object.fromEntries(Object.entries(OWN).map(([k, t]) => [k, val(t === 'v' ? new THREE.Vector3() : t === 'q' ? new THREE.Vector4() : t)])); this.shade = { uShadow: val(this.shadow.depthTexture), uShA: val(new THREE.Matrix3()), uShO: val(new THREE.Vector4()), uShR: val(new THREE.Vector3(NEAR, FAR, 0)), uSlot: val(new THREE.Vector3()) };
     for (const m of [ground, rock]) for (const k of ['uShadow', 'uShA', 'uShO', 'uShR']) m.uniforms[k] = this.shade[k];
-    this.look = { uClear: val(new THREE.Vector4()), uSharp: val(9), uStone: val(new THREE.Vector3(0.3, 0.3, 0.3)), uOwn: val(0) }; const field = () => ({ uField: val(null), uSub: val(new THREE.Vector4()), uSalt: val(0) });
-    const mat = (vertexShader, fragmentShader, base, more, opts) => new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms: { ...base, ...own(), ...this.look, ...more }, ...opts }), on = { ball: G, rock: rock.uniforms }, cast = { ...this.shade, uPx: G.uPx };
-    this.mats = Object.fromEntries(['ball', 'rock'].map((m) => [m, { stone: mat(stoneVert(m), objectFrag[m].stone, on[m]), pebble: mat(pebbleVert(m), objectFrag[m].stone, on[m], field()), hull: mat(hullVert(m), objectFrag[m].hull, on[m], { uPose: val(new THREE.Matrix3()) }) }]));
-    this.casts = { stone: mat(stoneVert('cast'), castFrag, cast), pebble: mat(pebbleVert('cast'), castFrag, cast, field()), hull: mat(hullVert('cast'), castFrag, cast, { uPose: val(new THREE.Matrix3()) }) };
+    this.look = { uClear: val(new THREE.Vector4()), uClearF: val(new THREE.Vector3(1, 0, 0)), uSharp: val(9), uStone: val(new THREE.Vector3(0.3, 0.3, 0.3)), uOwn: val(0) }; const field = () => ({ uField: val(null), uSub: val(new THREE.Vector4()), uSalt: val(0) });
+    const rig = () => ({ uPose: val(new Float32Array(9 * PARTS)), uMove: val(new Float32Array(3 * PARTS)) }), mat = (vertexShader, fragmentShader, base, more, opts) => new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms: { ...base, ...own(), ...this.look, ...more }, ...opts }), on = { ball: G, rock: rock.uniforms }, cast = { ...this.shade, uPx: G.uPx };
+    this.mats = Object.fromEntries(['ball', 'rock'].map((m) => [m, { stone: mat(stoneVert(m), objectFrag[m].stone, on[m]), pebble: mat(pebbleVert(m), objectFrag[m].stone, on[m], field()), hull: mat(hullVert(m), objectFrag[m].hull, on[m], rig()) }]));
+    this.casts = { stone: mat(stoneVert('cast'), castFrag, cast), pebble: mat(pebbleVert('cast'), castFrag, cast, field()), hull: mat(hullVert('cast'), castFrag, cast, rig()) };
     this.grass = mat(grassVert, grassFrag, G, { ...field(), uTall0: val(0.45), uWindK: val(0), uWindTo: val(new THREE.Vector3(1, 0, 0)), uFull: val(LUSH), uWide: val(1), uVegCol: val(new THREE.Vector3(0.05, 0.12, 0.03)) }, { side: THREE.DoubleSide }); this.tufts = [tuft(9, 3), tuft(5, 1)];
     this.gravel = [1, 2].map((i) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', this.balls[i].pos); g.setIndex(this.balls[i].index); return g; });
   }
@@ -65,9 +66,9 @@ export class Scatter {
    */
   gather(T, beds, sight, { px, clear, props, wind }) {
     this.used = 0; const { spec, quality: q } = this, mats = this.mats[this.kind], out = [], shade = [], place = (m, at) => { m.matrixWorld.copy(T.world); m.matrixWorld.setPosition(...toSpace(T.axes, at)); return m; }; this.near = []; this.px = px;
-    if (clear) this.look.uClear.value.set(...clear.at.map((x, i) => x - T.eye[i]), clear.r); else this.look.uClear.value.w = 0; this.clear = clear;
+    if (clear) { this.look.uClear.value.set(...clear.at.map((x, i) => x - T.eye[i]), clear.r); this.look.uClearF.value.set(...clear.ahead); } else this.look.uClear.value.w = 0; this.clear = clear;
     for (const p of props) { // nave e veículo
-      const at = p.at.map((x, i) => x - T.eye[i]), set = (u) => { u.uPose.value.set(...p.pose); u.uAt.value.set(...at); u.uOrigin.value.set(...p.at.map((x, i) => x + T.core[i])); u.uLocal.value.set(...p.at.map((x) => ((x % 1024) + 1024) % 1024)); };
+      const at = p.at.map((x, i) => x - T.eye[i]), set = (u) => { u.uPose.value = p.pose; u.uMove.value = p.move; u.uAt.value.set(...at); u.uOrigin.value.set(...p.at.map((x, i) => x + T.core[i])); u.uLocal.value.set(...p.at.map((x) => ((x % 1024) + 1024) % 1024)); };
       if (sight(...at, p.r)) out.push(place(this.mesh(p.geometry, mats.hull, set), at)); shade.push({ at, r: p.r, big: 9, make: () => this.mesh(p.geometry, this.casts.hull, set) });
     }
     if (!spec.stones) return this.shadows(T, shade, out);
@@ -110,17 +111,17 @@ export class Scatter {
   rehearse() {
     const R = this.renderer, cam = new THREE.PerspectiveCamera(60, 1, 0.1, 100), scene = new THREE.Scene(), F = new Float32Array(V * V * 4); for (let i = 0; i < V * V; i++) F.set([(i % V) / GRID * 4 - 2, Math.floor(i / V) / GRID * 4 - 2, 0, 255.9], i * 4);
     const t = new THREE.WebGLRenderTarget(64, 64, { type: THREE.HalfFloatType, samples: 4, depthBuffer: true, depthTexture: new THREE.DepthTexture(64, 64, THREE.UnsignedIntType) }), field = new THREE.DataTexture(F, V, V, THREE.RGBAFormat, THREE.FloatType), all = [...Object.values(this.mats.ball), ...Object.values(this.mats.rock), this.grass, ...Object.values(this.casts)], was = new Map(); field.needsUpdate = true;
-    const put = (m, o) => { for (const [k, v] of Object.entries(o)) if (m.uniforms[k]) { const u = m.uniforms[k]; if (!was.has(u)) was.set(u, u.value?.clone && !u.value.isTexture ? u.value.clone() : u.value); if (u.value?.set && !u.value.isTexture) u.value.set(...[v].flat()); else u.value = v; } };
-    const stone = new Float32Array([0, 0, 0, 0, 0, 0, 1, 0.5, 0.5, 0.5, 0.3, 1]), buf = new THREE.InstancedInterleavedBuffer(stone, STRIDE, 1), rock = this.balls.map((s) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', s.pos); g.setIndex(s.index); g.instanceCount = 1; for (const [k, s2, o] of [['sPos', 3, 0], ['sQuat', 4, 3], ['sSize', 4, 7], ['sD', 1, 11]]) g.setAttribute(k, new THREE.InterleavedBufferAttribute(buf, s2, o)); return g; }), hull = shipModel();
-    const draw = (m, g, to) => { put(m, { uAt: [0, 0, -4], uOrigin: [0, 0, 6e6], uLocal: [0, 0, 0], uClear: [0, 0, 0, 0], uRange: 100, uGrow: 1, uPx: 500, uFar: 24, uR: 6e6, uField: field, uSub: [0, 0, 1, 64], uSalt: 1, uFull: 1e3, uWide: 4, uSlot: [0, 0, 3], uPose: [0.3, 0, 0, 0, 0.3, 0, 0, 0, 0.3] }); if (g.isInstancedBufferGeometry) g.instanceCount = Math.min(64, m === this.grass || !g.attributes.sPos ? 64 : 1); m.uniformsNeedUpdate = true; const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.position.z = -4; scene.clear(); scene.add(o); R.setRenderTarget(to); R.render(scene, cam); };
-    const old = R.getRenderTarget(); for (const set of Object.values(this.mats)) { for (const g of rock) draw(set.stone, g, t); for (const g of this.gravel) draw(set.pebble, g, t); draw(set.hull, hull, t); } for (const g of this.tufts) draw(this.grass, g, t);
-    this.shadow.viewport.set(0, 0, 64, 64); this.shadow.scissor.set(0, 0, 64, 64); for (const g of rock) draw(this.casts.stone, g, this.shadow); draw(this.casts.pebble, this.gravel[1], this.shadow); draw(this.casts.hull, hull, this.shadow); R.setRenderTarget(this.shadow); R.clear(); R.setRenderTarget(old);
+    const put = (m, o) => { for (const [k, v] of Object.entries(o)) if (m.uniforms[k]) { const u = m.uniforms[k]; if (!was.has(u)) was.set(u, u.value?.clone && !u.value.isTexture ? u.value.clone() : u.value); if (u.value?.set && !u.value.isTexture && !ArrayBuffer.isView(u.value)) u.value.set(...[v].flat()); else u.value = v; } };
+    const stone = new Float32Array([0, 0, 0, 0, 0, 0, 1, 0.5, 0.5, 0.5, 0.3, 1]), buf = new THREE.InstancedInterleavedBuffer(stone, STRIDE, 1), rock = this.balls.map((s) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', s.pos); g.setIndex(s.index); g.instanceCount = 1; for (const [k, s2, o] of [['sPos', 3, 0], ['sQuat', 4, 3], ['sSize', 4, 7], ['sD', 1, 11]]) g.setAttribute(k, new THREE.InterleavedBufferAttribute(buf, s2, o)); return g; }), casing = hulls(), pose = new Float32Array(9 * PARTS).map((_, i) => (i % 9 % 4 ? 0 : 0.05)), move = new Float32Array(3 * PARTS);
+    const draw = (m, g, to) => { put(m, { uAt: [0, 0, -4], uOrigin: [0, 0, 6e6], uLocal: [0, 0, 0], uClear: [0, 0, 0, 0], uRange: 100, uGrow: 1, uPx: 500, uFar: 24, uR: 6e6, uField: field, uSub: [0, 0, 1, 64], uSalt: 1, uFull: 1e3, uWide: 4, uSlot: [0, 0, 3], uPose: pose, uMove: move }); if (g.isInstancedBufferGeometry) g.instanceCount = Math.min(64, m === this.grass || !g.attributes.sPos ? 64 : 1); m.uniformsNeedUpdate = true; const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.position.z = -4; scene.clear(); scene.add(o); R.setRenderTarget(to); R.render(scene, cam); };
+    const old = R.getRenderTarget(); for (const set of Object.values(this.mats)) { for (const g of rock) draw(set.stone, g, t); for (const g of this.gravel) draw(set.pebble, g, t); for (const g of casing) draw(set.hull, g, t); } for (const g of this.tufts) draw(this.grass, g, t);
+    this.shadow.viewport.set(0, 0, 64, 64); this.shadow.scissor.set(0, 0, 64, 64); for (const g of rock) draw(this.casts.stone, g, this.shadow); draw(this.casts.pebble, this.gravel[1], this.shadow); for (const g of casing) draw(this.casts.hull, g, this.shadow); R.setRenderTarget(this.shadow); R.clear(); R.setRenderTarget(old);
     for (const [u, v] of was) if (u.value?.copy && v && !v.isTexture) u.value.copy(v); else u.value = v; for (const m of all) m.uniformsNeedUpdate = true; rock.forEach((g) => g.dispose()); field.dispose(); t.dispose();
   }
 
   /** Materiais e formas para o aquecimento. */
   samples() {
-    const one = (g, extra) => { const c = new THREE.InstancedBufferGeometry(); c.setAttribute('position', g.pos ?? g.attributes.position); c.setIndex(g.index); c.instanceCount = 1; for (const [k, n] of extra) c.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(n).fill(0.5), n)); return c; }, stone = one(this.balls[2], [['sPos', 3], ['sQuat', 4], ['sSize', 4], ['sD', 1]]), hull = one(this.balls[2], [['normal', 3], ['aCol', 3], ['aMat', 2]]), bare = one(this.balls[2], []), grass = one(this.tufts[1], [['aBlade', 3]]);
+    const one = (g, extra) => { const c = new THREE.InstancedBufferGeometry(); c.setAttribute('position', g.pos ?? g.attributes.position); c.setIndex(g.index); c.instanceCount = 1; for (const [k, n] of extra) c.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(n).fill(0.5), n)); return c; }, stone = one(this.balls[2], [['sPos', 3], ['sQuat', 4], ['sSize', 4], ['sD', 1]]), hull = one(this.balls[2], [['normal', 3], ['aCol', 3], ['aMat', 2], ['aPart', 1]]), bare = one(this.balls[2], []), grass = one(this.tufts[1], [['aBlade', 3]]);
     return [...['ball', 'rock'].flatMap((k) => [[this.mats[k].stone, stone], [this.mats[k].pebble, bare], [this.mats[k].hull, hull]]), [this.casts.stone, stone], [this.casts.pebble, bare], [this.casts.hull, hull], [this.grass, grass]];
   }
 }

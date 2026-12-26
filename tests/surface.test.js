@@ -8,6 +8,8 @@ import { groundSpec, makeGround } from '../js/planet/ground.js';
 import { deepest, GRID, Mason } from '../js/planet/chunk.js';
 import { field, onGrid, scatter, stoneAt, stoneTop, STRIDE, tierLevel, TIERS } from '../js/planet/stones.js';
 import { leap, Outing, pull, TALL } from '../js/flight/outing.js';
+import { bumps, deck, gap, LEGS, PILOT, RAMP, reach, ROVER_PARTS, settle, SHIP_PARTS, sweep, swing, SWEEP, WHEEL, WHEELS } from '../js/flight/hull.js';
+import { EYE } from '../js/flight/throttle.js';
 import * as objects from '../js/render/glsl-scatter.js';
 import * as terrain from '../js/render/glsl-terrain.js';
 
@@ -51,11 +53,11 @@ test('cascalho e grama: a placa lê os mesmos triângulos da colisão', () => { 
 const still = { x: 0, z: 0, yaw: 0, pitch: 0, roll: 0 }, R = 1e6;
 /** Mundo esférico com altura h(x, z), em metros, em volta do polo. */
 const ground = (h, more = () => ({})) => ({ stand: (p) => { const l = len(p), up = p.map((v) => v / l), e = 0.05, H = h(p[0], p[1]), a = (h(p[0] + e, p[1]) - H) / e, b = (h(p[0], p[1] + e) - H) / e, n = [up[0] - a, up[1] - b, up[2]], k = len(n); return { alt: l - R - H, up, normal: n.map((v) => v / k), deep: 0, stone: false, ...more(p) }; } });
-const land = (g = 1, h = () => 0, more) => { const G = ground(h, more), o = new Outing({ gravity: g }, [0, 0, R + 2.6 + h(0, 0)], [0, 1, 0], G); return { G, o, run(s, input) { for (let t = 0; t < s; t += 1 / 60) o.step(1 / 60, { ...still, ...input }, G); return o; } }; };
+const land = (g = 1, h = () => 0, more) => { const G = ground(h, more), o = new Outing({ gravity: g }, [0, 0, R + EYE + h(0, 0)], [0, 1, 0], G); return { G, o, run(s, input) { for (let t = 0; t < s; t += 1 / 60) o.step(1 / 60, { ...still, ...input }, G); return o; } }; };
 
 test('a pé: sai em pé ao lado da nave, com o veículo perto, e volta quando está ao alcance', () => {
-  const { o, G, run } = land(); assert.equal(o.mode, 'foot'); assert.ok(Math.abs(G.stand(o.p).alt) < 1e-3); assert.ok(o.toShip > 3 && o.toShip < 9); assert.ok(o.rover && o.toRover > 5); assert.ok(Math.abs(G.stand(o.eye).alt - TALL) < 0.03); assert.equal(o.choice, 'board');
-  run(8, { z: 1, boost: true }); assert.ok(o.toShip > 30); assert.equal(o.choice, null);
+  const { o, G, run } = land(); assert.equal(o.mode, 'foot'); assert.ok(Math.abs(G.stand(o.p).alt) < 1e-3); assert.ok(o.toShip > 1 && o.toShip < 6); assert.ok(o.rover && o.toRover > 3 && o.toRover < 12); assert.ok(Math.abs(G.stand(o.eye).alt - TALL) < 0.03); assert.equal(o.choice, 'board');
+  const [x, , f] = o.local(o.rover.p); assert.ok(gap(x, f) > 3, 'o veículo não nasce dentro da nave'); assert.ok(o.beside(o.p)[0] < 0, 'a porta do veículo fica virada para a rampa'); o.rover = null; run(9, { z: 1, boost: true }); assert.ok(o.toShip > 30, `${o.toShip}`); assert.equal(o.choice, null);
 });
 test('a pé: anda, corre e para no lugar', () => { for (const g of [0.0006, 0.38, 1, 2]) { const { o, run } = land(g), a = [...o.p]; run(3, { z: 1 }); const d = len(o.p.map((x, i) => x - a[i])); assert.ok(d > 6.5 && d < 8, `${d} m`); run(1, {}); const b = [...o.p]; run(1, {}); assert.ok(len(o.p.map((x, i) => x - b[i])) < 1e-2); } });
 test('a pé: o pulo segue a gravidade do mundo, e ninguém entra em órbita', () => {
@@ -63,17 +65,44 @@ test('a pé: o pulo segue a gravidade do mundo, e ninguém entra em órbita', ()
   const high = (g) => leap(pull({ gravity: g })) ** 2 / 2 / pull({ gravity: g }); assert.ok(high(0.165) > high(0.38) && high(0.38) > high(1) && high(1) > high(2.5));
 });
 test('a pé: sobe degrau baixo, para no alto, não atravessa a nave e não entra em água funda', () => {
-  const step = (h) => land(1, (x, y) => (y > 12 ? h : 0), (p) => ({ normal: p.map((v) => v / len(p)) })); let w = step(0.35); w.o.p = [-4, 6, R]; w.run(6, { z: 1 }); assert.ok(w.o.p[1] > 14); w = step(1.4); w.o.p = [-4, 6, R]; w.run(6, { z: 1 }); assert.ok(w.o.p[1] < 12.1);
-  w = land(); w.o.rover = null; w.o.p = [-4, 0, R]; w.o.fwd = [1, 0, 0]; w.run(4, { z: 1 }); assert.ok(!w.o.blocked(w.o.p, 0.2)); // a nave está no caminho
-  w = land(1, () => 0, (p) => ({ deep: Math.max(0, p[1] - 10) * 0.5 })); w.o.p = [-4, 6, R]; w.run(20, { z: 1 }); assert.ok(w.o.p[1] < 12.6 && w.o.p[1] > 10.5);
+  const put = (w, x, y, fwd) => { w.o.rover = null; w.o.p = [x, y, R]; w.o.fwd = fwd; return w; }, N = [0, 1, 0], step = (h) => land(1, (x, y) => (y > 52 ? h : 0), (p) => ({ normal: p.map((v) => v / len(p)) }));
+  let w = put(step(0.35), -4, 46, N); w.run(6, { z: 1 }); assert.ok(w.o.p[1] > 54); w = put(step(1.4), -4, 46, N); w.run(6, { z: 1 }); assert.ok(w.o.p[1] < 52.1);
+  w = put(land(1, () => 0, (p) => ({ deep: Math.max(0, p[1] - 50) * 0.5 })), -4, 46, N); w.run(20, { z: 1 }); assert.ok(w.o.p[1] < 52.6 && w.o.p[1] > 50.5);
+});
+test('nave de 60 metros: passa-se por baixo do casco, e só as pernas param quem anda', () => {
+  const at = (w, x, f, fwd) => { const { base, right } = w.o.park; w.o.rover = null; w.o.p = base.map((v, i) => v + right[i] * x + w.o.park.fwd[i] * f); w.o.fwd = fwd; return w; };
+  let w = at(land(), -14, 5, [1, 0, 0]); w.run(12, { z: 1 }); assert.ok(w.o.local(w.o.p)[0] > 14, 'atravessa por baixo'); const [lx, lf] = LEGS[1]; w = at(land(), lx - 6, lf, [1, 0, 0]);
+  for (let i = 0; i < 400; i++) { w.run(1 / 60, { z: 1 }); const [x, , f] = w.o.local(w.o.p); assert.ok(Math.hypot(x - lx, f - lf) > 1.7, 'entrou na perna'); }
+  w = at(land(0.165), 0, 8, [0, 1, 0]); let top = 0; w.run(1 / 60, { jump: true }); for (let i = 0; i < 400; i++) { w.run(1 / 60, {}); top = Math.max(top, w.o.local(w.o.p)[1]); } assert.ok(top < 2.15 && top > 1, `bateu a cabeça a ${top} m`);
+});
+test('nave: a rampa toca o chão, e dá para subir por ela até o porão', () => {
+  for (const slope of [0, 0.06, -0.06]) { const w = land(1, (x, y) => slope * (y + 15.5)), { o } = w, a = o.park.ramp, end = RAMP.f - RAMP.long * Math.cos(a) + 0.01; assert.ok(Math.abs(deck(0, end, a) - RAMP.thick) < 0.45, `ponta a ${deck(0, end, a)} m`);
+    o.rover = null; o.fwd = [0, 1, 0]; w.run(9, { z: 1 }); const [x, y, f] = o.local(o.p); assert.ok(y > 3.2 && y < 4.6 && Math.abs(x) < 3 && f < RAMP.f, `parou a ${y} m`); assert.equal(o.choice, 'board'); }
+});
+test('nave: o casco acompanha a ladeira, e as pernas alcançam o chão', () => {
+  for (const [h, name] of [[() => 0, 'plano'], [(x, y) => 0.1 * x - 0.08 * (y + 15.5), 'ladeira'], [(x, y) => Math.sin(x * 0.2) + 0.8 * Math.cos(y * 0.15), 'ondulado']]) {
+    const { o, G } = land(1, h), k = o.park; LEGS.forEach(([x, f], i) => { const p = k.base.map((v, q) => v + k.right[q] * x + k.fwd[q] * f + k.up[q] * k.feet[i]); assert.ok(Math.abs(G.stand(p).alt) < 0.12, `${name}: pé a ${G.stand(p).alt} m do chão`); });
+  }
+  const steep = settle(LEGS.map(([x, f]) => 0.6 * f)); assert.ok(Math.hypot(steep.pitch, steep.roll) < 0.2101); assert.ok(steep.feet.every((v) => v >= -1.9 && v <= 1.6));
+});
+test('nave: o jato varre o lugar inteiro onde ela pousa, e nada além', () => { const F = [0, 1, 0], out = (x, f) => sweep([x, f - SWEEP.at, 0], F, SWEEP.r) > SWEEP.r; for (const [x, f] of LEGS) assert.ok(!out(x, f)); assert.ok(!out(0, -29)); assert.ok(out(40, 0) && out(0, 45)); assert.equal(bumps(0, 0, 3, 0.35), false); assert.equal(PILOT > 0, true); });
+test('modelos: cada peça móvel tem a sua malha no arquivo', () => {
+  for (const [file, parts] of [['nave', SHIP_PARTS], ['rover', ROVER_PARTS]]) { const b = readFileSync(new URL(`../assets/models/${file}.glb`, import.meta.url)), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))), names = new Set(j.nodes.map((n) => n.name)); for (const p of parts.slice(1)) assert.ok(names.has(p), `${file}: falta ${p}`); assert.equal(names.size, j.nodes.length);
+    const mid = (n) => { const t = j.nodes.find((q) => q.name === n).matrix.slice(12, 15); return [-t[0] / 1000, -t[1] / 1000, t[2] / 1000]; }; if (file === 'nave') LEGS.forEach(([x, f], i) => { const p = mid(parts[1 + i]); assert.ok(Math.hypot(p[0] - x, p[1] - f, p[2]) < 1e-6, parts[1 + i]); }); else WHEELS.forEach(([x, f], i) => { const p = mid(parts[13 + i]); assert.ok(Math.hypot(p[0] - x, p[1] - f, p[2] - WHEEL) < 0.01, parts[13 + i]); }); }
+  for (const h of [-0.2, 0, 0.26]) assert.ok(Math.abs(reach(swing(h))[1] - (h - 0.35)) < 1e-9);
 });
 test('veículo: dirige, freia, bate em pedra alta e só deixa sair parado', () => {
-  const w = land(0.38), { o, G } = w; o.p = [...o.rover.p.map((x, i) => x + o.rover.fwd[i] * 0 + [1.9, 0, 0][i])]; assert.equal(o.choice, 'drive'); assert.equal(o.act(G), 'drive'); w.run(5, { z: 1 }); assert.ok(o.speed > 11 && o.speed < 14); assert.equal(o.choice, null); assert.ok(Math.abs(G.stand(o.rover.p).alt) < 0.2);
-  w.run(2, { jump: true }); assert.ok(o.speed < 0.1); assert.equal(o.act(G), 'leave'); assert.equal(o.mode, 'foot'); assert.ok(o.toRover > 1.2 && o.toRover < 5);
-  const wall = land(1, (x, y) => (y > 30 ? 2 : 0), (p) => ({ stone: p[1] > 30 })); wall.o.act = wall.o.act.bind(wall.o); wall.o.mode = 'rover'; let far = 0; for (let i = 0; i < 300; i++) { wall.run(1 / 60, { z: 1 }); far = Math.max(far, wall.o.rover.p[1]); } assert.ok(far > 20 && far < 30.1, `${far}`);
+  const w = land(0.38), { o, G } = w; o.p = o.rover.p.map((x, i) => x + [0, 3, 0][i]); assert.equal(o.choice, 'drive'); assert.equal(o.act(G), 'drive'); w.run(5, { z: 1 }); assert.ok(o.speed > 11 && o.speed < 14); assert.equal(o.choice, null); assert.ok(Math.abs(G.stand(o.rover.p).alt) < 0.2);
+  w.run(2, { jump: true }); assert.ok(o.speed < 0.1); assert.equal(o.act(G), 'leave'); assert.equal(o.mode, 'foot'); assert.ok(o.toRover > 0.5 && o.toRover < 2.5); assert.equal(o.choice, 'drive');
+  const wall = land(1, (x) => (x > 50 ? 2 : 0), (p) => ({ stone: p[0] > 50 })); wall.o.mode = 'rover'; let far = 0; for (let i = 0; i < 480; i++) { wall.run(1 / 60, { z: 1 }); far = Math.max(far, wall.o.rover.p[0]); } assert.ok(far > 40 && far < 48, `${far}`);
+});
+test('veículo: não entra na nave, e a câmera dele também não', () => {
+  for (const [x, f, dir] of [[0, -45, [0, 1, 0]], [-35, 0, [1, 0, 0]], [30, -20, [-1, 0, 0]], [3, 45, [0, -1, 0]]]) { const w = land(), { o } = w, { base, right, fwd } = o.park; o.rover.p = base.map((v, i) => v + right[i] * x + fwd[i] * f); o.rover.fwd = dir; o.mode = 'rover';
+    for (let i = 0; i < 400; i++) { w.run(1 / 60, { z: 1 }); const [a, , b] = o.local(o.rover.p.map((v, q) => v + o.rover.fwd[q] * 3.5)); assert.ok(gap(a, b) > 0, `entrou no casco em ${a}, ${b}`); } }
+  const w = land(), { o } = w, { base, right, fwd } = o.park; o.rover.p = base.map((v, i) => v + right[i] * 26); o.rover.fwd = right; o.mode = 'rover'; for (let i = 0; i < 60; i++) { w.run(1 / 60, {}); const [x, y, f] = o.local(o.eye); assert.ok(!(y > 2.6 && y < 14 && gap(x, f) === 0), 'câmera dentro do casco'); } assert.ok(fwd);
 });
 test('fora da nave: a gravação devolve o jogador e o veículo ao mesmo lugar, e dados estragados não quebram nada', () => {
-  const w = land(), { o, G } = w; w.run(4, { z: 1, x: 0.3 }); const s = JSON.parse(JSON.stringify(o.save())), back = land().o.restore(s, G); assert.ok(len(back.p.map((x, i) => x - o.p[i])) < 0.01); assert.ok(len(back.rover.p.map((x, i) => x - o.rover.p[i])) < 0.01); assert.equal(back.mode, 'foot');
+  const w = land(), { o, G } = w, eye = land(), { base, right, fwd } = eye.o.park, old = (x, f) => base.map((v, i) => v + right[i] * x + fwd[i] * f); eye.o.restore({ mode: 'rover', p: old(6.6, 15.5), fwd: [0, 1, 0], rover: { p: old(6.6, 15.5), fwd: [0, 1, 0] } }, G); { const [x, , f] = eye.o.local(eye.o.rover.p); assert.ok(gap(x, f) > 3, 'partida antiga, com o veículo onde hoje está o casco'); } w.run(4, { z: 1, x: 0.3 }); const s = JSON.parse(JSON.stringify(o.save())), back = land().o.restore(s, G); assert.ok(len(back.p.map((x, i) => x - o.p[i])) < 0.01); assert.ok(len(back.rover.p.map((x, i) => x - o.rover.p[i])) < 0.01); assert.equal(back.mode, 'foot');
   for (const bad of [{}, { p: null, fwd: 3 }, { p: [NaN, 0, 0], fwd: [1, 0, 0] }, { mode: 'rover', p: [1, 2, 3], fwd: [0, 1, 0] }]) { const q = land().o.restore(bad, G); assert.ok(q.p.every(Number.isFinite) && q.eye.every(Number.isFinite)); }
 });
 
@@ -82,4 +111,14 @@ test('shaders: nenhum comentário esconde código, e nada sobra da montagem', ()
   const all = [...Object.values(objects.objectFrag).flatMap((o) => Object.values(o)), ...['ball', 'rock', 'cast'].flatMap((m) => [objects.stoneVert(m), objects.pebbleVert(m), objects.hullVert(m)]), objects.grassVert, objects.grassFrag, objects.castFrag];
   for (const s of all) { assert.ok(!/undefined|\[object|\$\{|\/\/@object/.test(s)); assert.equal(s.split('{').length, s.split('}').length); } for (const s of [objects.grassVert, ...['ball', 'rock', 'cast'].map(objects.stoneVert)]) assert.ok(!/shadowAt\(/.test(s)); // comparar o mapa de sombra no vértice derruba o driver no Direct3D
   assert.ok(terrain.SHADOW.includes('sampler2DShadow'));
+});
+
+test('relevo: nenhuma ponta fura a barriga da nave, e a altura é medida na vertical dela', async () => {
+  const { BELLY, KEEL, LEGS, plumb, settle } = await import('../js/flight/hull.js');
+  for (let i = 0; i < KEEL.length; i++) for (const top of [0, 2, 5, 9]) {
+    const under = KEEL.map((_, j) => (j === i ? top : 0)), q = settle(LEGS.map(() => 0), under), gap = q.lift + q.pitch * KEEL[i][1] + q.roll * KEEL[i][0] + BELLY - top;
+    assert.ok(gap >= 0.59, `sobra ${gap.toFixed(2)} m sobre uma ponta de ${top} m`);
+  }
+  const R = 80, ball = { stand: (p) => ({ alt: Math.hypot(...p) - R }) }; // asteroide redondo de 160 metros
+  for (const x of [0, 10, 25]) { const h = plumb(ball, [x, R, 0], [0, 1, 0]); assert.ok(Math.abs(Math.hypot(x, R + h) - R) < 0.3, `a ${x} m do centro, errou ${(Math.hypot(x, R + h) - R).toFixed(2)} m`); }
 });

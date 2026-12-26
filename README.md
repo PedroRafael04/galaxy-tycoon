@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Versão 0.28.0" src="https://img.shields.io/badge/vers%C3%A3o-0.28.0-a9e5c0?labelColor=0a1a14">
+  <img alt="Versão 0.29.0" src="https://img.shields.io/badge/vers%C3%A3o-0.29.0-a9e5c0?labelColor=0a1a14">
   <img alt="Three.js 0.170" src="https://img.shields.io/badge/three.js-0.170-a9e5c0?labelColor=0a1a14">
   <img alt="WebGL 2" src="https://img.shields.io/badge/WebGL-2-a9e5c0?labelColor=0a1a14">
   <img alt="Sem etapa de build" src="https://img.shields.io/badge/build-nenhum-a9e5c0?labelColor=0a1a14">
@@ -43,6 +43,7 @@ A volta também vale. Esta é uma descida só, no mesmo mundo e no mesmo lugar, 
 
 | Versão | O que chegou |
 |:-:|---|
+| **0.29** | [Nave e veículo novos](#a-pé-e-de-veículo): uma nave de 60 metros, com seis pernas que se ajustam ao terreno e rampa na popa, e um veículo de seis rodas |
 | **0.28** | [Bússola Cósmica](#bússola-cósmica) refeita: procura sete tipos de objeto, com filtros próprios, em volta da nave e no banco real, em qualquer galáxia. Os sistemas gerados ganharam cometas |
 | **0.27** | [Notebooks](#como-rodar): o jogo não trava mais ao abrir a Bússola e os sistemas, e se recupera sozinho quando a placa de vídeo reinicia |
 | **0.26** | [Vida](#vida) mais abundante, com plantas em todo mundo de ar respirável, e [nuvens em três camadas](#céu-e-nuvens), distribuídas por igual |
@@ -81,7 +82,7 @@ Dá para pousar em todo planeta, planeta anão, lua, asteroide ou cometa que ten
 | ![Colinas do asteroide Itokawa](docs/img/pouso-itokawa.jpg)<br>**Itokawa**, um asteroide de 540 metros | ![Gigante gasoso visto de uma lua irregular](docs/img/pouso-lua-irregular.jpg)<br>Uma **lua irregular** gerada, com o planeta dela no céu |
 
 - **Descida:** segure `W` em direção ao chão. A assistência reduz a velocidade até a nave parar no toque.
-- **Pouso automático:** perto do mundo, `T` ou o botão **Pousar** leva a nave até o chão. No fim da descida, ela desvia para um lugar plano e sem pedras grandes. Mover-se cancela. Pousada, ela só gira a vista, `T` decola e `X` sai da nave.
+- **Pouso automático:** perto do mundo, `T` ou o botão **Pousar** leva a nave até o chão. No fim da descida, ela desvia para um lugar onde caiba inteira, plano e sem pedras grandes. As seis pernas se ajustam ao terreno. Mover-se cancela. Pousada, ela só gira a vista, `T` decola e `X` sai da nave.
 - **Altitude:** o painel mostra os metros até o chão e a velocidade de descida.
 - **Noite:** no lado escuro, a nave acende um farol.
 - **Corpos irregulares:** também valem, de Haumea até Dimorfo, com menos de 200 metros de ponta a ponta.
@@ -125,15 +126,21 @@ As fotos usadas nos mapas de Marte, da Lua, de Io, de Europa e de Ganimedes não
 
 ### A pé e de veículo
 
-Pousada a nave, `X` ou o botão **Sair** leva o jogador para fora. O veículo fica ao lado da nave.
+Pousada a nave, `X` ou o botão **Sair** leva o jogador para fora, ao pé da rampa. O veículo espera ao lado.
+
+![A nave de 60 metros pousada em Marte](docs/img/nave-marte.jpg)
 
 | | |
 |:-:|:-:|
-| ![Veículo entre pedras em Marte](docs/img/veiculo-marte.jpg)<br>Dirigindo em **Marte** | ![Nave pousada entre as pedras de Fobos](docs/img/pedras-fobos.jpg)<br>Entre as pedras de **Fobos** |
+| ![Popa da nave com a rampa baixada e o veículo ao lado](docs/img/rampa-marte.jpg)<br>A **rampa** baixada, com o veículo ao lado | ![Veículo entre pedras em Marte](docs/img/veiculo-marte.jpg)<br>Dirigindo em **Marte** |
+
+![Nave pousada em Fobos](docs/img/pedras-fobos.jpg)
+
+- **Nave:** tem 60 metros de comprimento, 39 de largura e 19 de altura. Dá para andar por baixo dela e subir a rampa até o porão.
 
 - **A pé:** ande com `W` `A` `S` `D`, corra com `Shift` e pule com `Espaço`. O pulo segue a gravidade do mundo: na Lua, ele é mais alto e mais lento que na Terra.
 - **Veículo:** chegue perto e aperte `X`. `W` e `S` aceleram e dão ré, `A` e `D` viram, `Espaço` freia, e a roda do mouse afasta a câmera. Ele sobe pedras baixas e bate nas altas.
-- **Voltar:** perto da nave, `X` entra nela. O veículo é recolhido junto, esteja onde estiver. As marcas **Nave** e **Veículo** mostram onde eles ficaram.
+- **Voltar:** junto da nave, `X` entra nela. O veículo é recolhido junto, esteja onde estiver. As marcas **Nave** e **Veículo** mostram onde eles ficaram.
 - **Pedras:** cada mundo tem as suas, sempre nos mesmos lugares. Quinas vivas onde não há ar, gastas onde há vento e água.
 
 Em corpos minúsculos, como Fobos, um passo bastaria para sair voando. Ali, os propulsores do traje seguram o jogador no chão.

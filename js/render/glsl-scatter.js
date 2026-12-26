@@ -4,8 +4,11 @@ import { CUTS, NEAREST, PLANES } from '../planet/stones.js';
 import { AIR, DECK, DEPTH } from './glsl-air.js';
 import { LIGHT, NOISE, ROCK } from './glsl-planet.js';
 import { rockGroundFrag, SHADOW, terrainFrag } from './glsl-terrain.js';
+import { PARTS, SWEEP } from '../flight/hull.js';
 
 const num = (x) => (Number.isInteger(x) ? `${x}.` : String(x));
+/** Distância até a área que o jato da nave varreu: a mesma conta de `sweep`, em js/flight/hull.js. */
+const SWEPT = `uniform vec4 uClear; uniform vec3 uClearF; float swept(vec3 at){ vec3 q=at-uClear.xyz; float k=uClear.w/${num(SWEEP.r)}, a=dot(q,uClearF); return length(max(vec2(abs(a)-${num(SWEEP.f)}*k,length(q-uClearF*a)-${num(SWEEP.x)}*k),0.)); }`;
 /** Forma de uma pedra: a mesma conta de js/planet/stones.js. */
 const SHAPE = /* glsl */`
 const vec3 PL[12]=vec3[12](${PLANES.map((p) => `vec3(${p.map(num)})`)}); const float CT[12]=float[12](${CUTS.map(num)});
@@ -39,9 +42,9 @@ export const castFrag = /* glsl */`void main(){ gl_FragColor=vec4(1.); }`;
 
 /** Fim comum: `p` é o ponto em relação ao centro do bloco ou objeto; `foot`, o pé dele, onde se mede a luz da rocha. cast: desenha no mapa de sombra. */
 const finish = (mode) => (mode === 'cast' ? '{ vec3 sq=uShA*(uAt+p); gl_Position=vec4((sq.xy+uSlot.xy)/uSlot.z,-sq.z/SHD,1.); }' : `{ vec4 ev=modelViewMatrix*vec4(p,1.); vB=uOrigin+p; vL=uLocal+p; vV=ev.xyz; gl_Position=deepen(projectionMatrix*ev); }${mode === 'rock' ? '{ vec3 q=(uOrigin+foot)/uR, m=normalize(footN); float r, k=clamp(rock(q,3,r),-.03,.03), sh=1.; q-=m*k; if(dot(m,uSun)>-.3){ float s=.04; vec3 w=q+m*.01; for(int i=0;i<7;i++){ float h=rock(w+uSun*s,3,r); sh=min(sh,12.*h/s); if(sh<.02||s>1.6) break; s+=clamp(h*1.4,.07,.45); } rock(q,3,r); } vS=vec3(clamp(sh,0.,1.),r,k); }' : ''}`);
-const head = (mode) => (mode === 'cast' ? /* glsl */`uniform mat3 uShA; uniform vec3 uSlot; const float SHD=700.;` : `${mode === 'rock' ? `${NOISE}uniform vec3 uSun; uniform float uR; centroid varying vec3 vS;${ROCK}` : ''}${DEPTH}centroid varying vec3 vB,vL,vV; centroid varying vec4 vN; uniform vec3 uOrigin,uLocal;`) + /* glsl */`uniform vec3 uAt; uniform vec4 uClear;
+const head = (mode) => (mode === 'cast' ? /* glsl */`uniform mat3 uShA; uniform vec3 uSlot; const float SHD=700.;` : `${mode === 'rock' ? `${NOISE}uniform vec3 uSun; uniform float uR; centroid varying vec3 vS;${ROCK}` : ''}${DEPTH}centroid varying vec3 vB,vL,vV; centroid varying vec4 vN; uniform vec3 uOrigin,uLocal;`) + /* glsl */`uniform vec3 uAt; ${SWEPT}
 /** 0 dentro do espaço que a nave pousada ocupa */
-float spare(vec3 at,float s){ return uClear.w<=0.?1.:smoothstep(uClear.w,uClear.w+.4+s*.6,distance(at,uClear.xyz)); }
+float spare(vec3 at,float s){ return uClear.w<=0.?1.:smoothstep(uClear.w,uClear.w+.4+s*.6,swept(at)); }
 #define NOTHING { gl_Position=vec4(2.,2.,2.,1.); return; }
 `;
 /** Sorteio e ponto da malha para o cascalho e a grama: a malha do bloco vem em uma textura, com os mesmos triângulos da tela. */
@@ -74,18 +77,18 @@ void main(){
   ${finish(mode)}
 }`;
 export const hullVert = (mode) => /* glsl */`${head(mode)}
-attribute vec3 aCol; attribute vec2 aMat; uniform mat3 uPose; ${mode === 'cast' ? '' : 'varying vec3 vCol; varying vec2 vMat;'} ${mode === 'rock' ? 'uniform vec3 uUp;' : ''}
-void main(){ vec3 p=uPose*position, foot=vec3(0.), footN=${mode === 'rock' ? 'uUp' : 'vec3(0.)'}; ${mode === 'cast' ? '' : 'vCol=aCol; vMat=aMat; vN=vec4(uPose*normal,0.);'} ${finish(mode)} }`;
+attribute vec3 aCol; attribute vec2 aMat; attribute float aPart; uniform mat3 uPose[${PARTS}]; uniform vec3 uMove[${PARTS}]; ${mode === 'cast' ? '' : 'varying vec3 vCol; varying vec2 vMat;'} ${mode === 'rock' ? 'uniform vec3 uUp;' : ''}
+void main(){ int part=int(aPart+.5); vec3 p=uPose[part]*position+uMove[part], foot=vec3(0.), footN=${mode === 'rock' ? 'uUp' : 'vec3(0.)'}; ${mode === 'cast' ? '' : 'vCol=aCol; vMat=aMat; vN=vec4(uPose[part]*normal,0.);'} ${finish(mode)} }`;
 
 /** Grama: cada unidade é um tufo de lâminas. A luz e a névoa são calculadas por vértice, porque uma lâmina tem poucos pixels. */
 export const grassVert = /* glsl */`${NOISE}${LIGHT}
 uniform sampler2D uT0; uniform float uW,uR;${DEPTH}${AIR}${DECK}${FIELD}
 attribute vec3 aBlade;   // lado de -1 a 1, altura de 0 a 1 e número da lâmina
-uniform float uFlat,uReal,uLamp,uFlash,uClock,uTall0,uWindK,uRange,uGrow,uFull,uWide; uniform vec3 uOrigin,uLocal,uAt,uVegCol,uWindTo,uFlashAt; uniform vec4 uClear; uniform mat3 uToBody; varying vec3 vC,vSunny,vAt;
+uniform float uFlat,uReal,uLamp,uFlash,uClock,uTall0,uWindK,uRange,uGrow,uFull,uWide; uniform vec3 uOrigin,uLocal,uAt,uVegCol,uWindTo,uFlashAt; ${SWEPT} uniform mat3 uToBody; varying vec3 vC,vSunny,vAt;
 #define NOTHING { gl_Position=vec4(2.,2.,2.,1.); vC=vSunny=vAt=vec3(0.); return; }
 void main(){
   int i=gl_InstanceID; vec4 r=dice(i,3); vec3 root,n; vec2 cov; onField(r.xy,root,n,cov); vec3 at=uAt+root; float dist=length(at), rank=(float(i)+.5)/uSub.w, keep=min(1.,uFull/dist), k=uGrow*smoothstep(uRange,uRange*.72,dist)*smoothstep(keep,keep*.8,rank);
-  if(uClear.w>0.) k*=smoothstep(uClear.w*.8,uClear.w+.6,distance(at,uClear.xyz)); if(k<=0.||r.z>cov.x*1.25) NOTHING
+  if(uClear.w>0.) k*=smoothstep(uClear.w*.8,uClear.w+.6,swept(at)); if(k<=0.||r.z>cov.x*1.25) NOTHING
   vec3 b=uOrigin+root; b.z/=1.-uFlat; vec3 p=normalize(b), Ng=normalize(vec3(p.xy,p.z/(1.-uFlat))), S=uSun; vec2 uv=vec2(fract(atan(p.y,p.x)/6.2831853+.5),asin(clamp(p.z,-1.,1.))/3.14159265+.5); vec4 a=textureLod(uT0,uv,0.); vec3 land=a.rgb*a.rgb;
   float lush=1.; if(uReal>.5){ lush=smoothstep(-.16,.12,(land.g-max(land.r*.92,land.b*1.15))/(land.g+.004))*smoothstep(.3,.16,land.r); if(r.z>cov.x*lush*1.25) NOTHING }   // na Terra, a foto diz onde é verde
   vec4 w=dice(i*16+int(aBlade.z),4), z=dice(i*16+int(aBlade.z),5); vec3 E=normalize(cross(vec3(.31,.17,.93),Ng)), F=cross(Ng,E); float t=aBlade.y, turnA=w.x*6.2831853, h=uTall0*(.45+.75*w.y)*(.55+.6*cov.x*lush)*k, wide=max(.0055+.006*w.z,.0)*uWide/sqrt(max(keep,.08));

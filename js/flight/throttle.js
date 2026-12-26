@@ -28,7 +28,10 @@ export const enters = (star, want, speed, landed = false) => { const zone = zone
 export const stays = (star, landed = false) => landed || star.d < zoneOf(star) * 1.6;
 
 // ---- Perto do chão ----
-export const EYE = 2.6;     // metros entre os olhos do piloto e o chão com a nave pousada
+export const EYE = 12.8;    // metros entre os olhos do piloto, na ponte, e o chão com a nave pousada
+export const AFLOAT = 7;    // o mesmo no mar, onde o casco afunda um pouco e as pernas ficam recolhidas
+/** Até onde os olhos do piloto descem neste lugar. */
+export const lowest = (site) => (site.gas ? EYE : site.rest ?? EYE);
 /** Limite da assistência, em m/s. @param alt metros até o chão @param down quanto a nave aponta para baixo, de -1 (sobe) a 1 (desce) */
 export const groundCap = (alt, down) => (down < -0.05 ? 60 + alt * 3 : Math.max(1, alt - EYE) / Math.max(down, 0.2) + (down < 0.3 ? 25 : 0));
 export const LIFT = 20 / LY_M; // perto do chão o acelerador não desce abaixo disto (20 m/s), para a nave conseguir sair dali

@@ -111,15 +111,15 @@ export class Hud {
 
   /** Marcas da nave e do veículo, para quem está fora. */
   homeward(o, ship, cam, w, h, seen) {
-    const m = axesOf(o.b), at = (p, up, k) => toSpace(m, p.map((x, i) => (x + up[i] * k) / LY_M)), spot = (id, name, p, up, k) => { const g = this.spots[id] ??= { id, name, point: true }, d = at(p, up, k), b = o.b.pos.d ?? [0, 0, 0]; g.pos = { c: o.b.pos.c, l: o.b.pos.l, d: b.map((x, i) => x + d[i]) }; g.far = Math.hypot(...p.map((x, i) => x - (o.mode === 'rover' ? o.rover.p : o.p)[i])); if (g.far > 14) this.mark(g, 'world home', ship, cam, w, h, seen); const e = this.marks.get(id); if (e && seen.has(id)) e.el.lastChild.textContent = `${name}, ${g.far < 1000 ? `${num(g.far, 0)} m` : `${num(g.far / 1000, 1)} km`}`; };
-    spot('#nave', 'Nave', o.park.base, o.park.up, 4.5); if (o.rover && o.mode === 'foot') spot('#veiculo', 'Veículo', o.rover.p, o.rover.up, 2.2);
+    const m = axesOf(o.b), at = (p, up, k) => toSpace(m, p.map((x, i) => (x + up[i] * k) / LY_M)), spot = (id, name, p, up, k, least) => { const g = this.spots[id] ??= { id, name, point: true }, d = at(p, up, k), b = o.b.pos.d ?? [0, 0, 0]; g.pos = { c: o.b.pos.c, l: o.b.pos.l, d: b.map((x, i) => x + d[i]) }; g.far = Math.hypot(...p.map((x, i) => x - (o.mode === 'rover' ? o.rover.p : o.p)[i])); if (g.far > least) this.mark(g, 'world home', ship, cam, w, h, seen); const e = this.marks.get(id); if (e && seen.has(id)) e.el.lastChild.textContent = `${name}, ${g.far < 1000 ? `${num(g.far, 0)} m` : `${num(g.far / 1000, 1)} km`}`; };
+    spot('#nave', 'Nave', o.park.base, o.park.up, 21, 55); if (o.rover && o.mode === 'foot') spot('#veiculo', 'Veículo', o.rover.p, o.rover.up, 5.6, 25);
   }
   /** Painel de quem está a pé ou no veículo. */
   afoot(o, planets, now) {
     const drive = o.mode === 'rover', c = o.choice, sky = planets.terrain.storm.words, g = o.b.gravity ?? 1; $('#helm').classList.add('afoot'); $('#v-now').textContent = drive ? `${num(o.speed * 3.6, 0)} km/h` : o.speed < 0.1 ? 'parado' : `${num(o.speed * 3.6, 0)} km/h`;
     $('#v-c').textContent = now < this.until ? this.note : c === 'board' ? 'X para entrar na nave' : c === 'drive' ? 'X para dirigir o veículo' : drive ? 'X para sair do veículo, Shift para correr, espaço para frear' : 'WASD para andar, Shift para correr, espaço para pular';
     const go = $('#b-out'); go.hidden = !c; go.textContent = { board: 'Entrar', drive: 'Dirigir', leave: 'Sair' }[c] ?? ''; $('#b-land').hidden = true; $('#where').textContent = `${drive ? 'No veículo' : 'A pé'} em ${o.b.name}`;
-    $('#near').textContent = `Nave a ${o.toShip < 1000 ? `${num(o.toShip, 0)} m` : `${num(o.toShip / 1000, 1)} km`}, ${g < 1e-4 ? 'quase sem gravidade' : `gravidade ${num(g, g < 0.01 ? 4 : 2)} g`}${sky ? `. ${sky[0].toUpperCase()}${sky.slice(1)}` : ''}`; $('#earth').textContent = o.wet > 0.15 && !drive ? 'Água na altura das pernas' : '';
+    $('#near').textContent = `${o.toShip < 1 ? 'Junto da nave' : `Nave a ${o.toShip < 1000 ? `${num(o.toShip, 0)} m` : `${num(o.toShip / 1000, 1)} km`}`}, ${g < 1e-4 ? 'quase sem gravidade' : `gravidade ${num(g, g < 0.01 ? 4 : 2)} g`}${sky ? `. ${sky[0].toUpperCase()}${sky.slice(1)}` : ''}`; $('#earth').textContent = o.wet > 0.15 && !drive ? 'Água na altura das pernas' : '';
   }
 
   frame({ ship, cam, planets, near, inside: host, halo, star, cloud, core, shown, selected, hovered, ownedList, w, h, now, dt }) {

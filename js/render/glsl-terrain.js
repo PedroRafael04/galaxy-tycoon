@@ -30,7 +30,7 @@ float shadowAt(vec3 q){ if(uShR.z<=0.) return 1.; vec3 s=uShA*q; float z=.5-.5*s
 `;
 const SOIL = /* glsl */`
 #ifdef OBJ
-#define AWAY(N) (N)*.09
+#define AWAY(N) (N)*(GRAINY?.09:mix(.09,.42,smoothstep(20.,25.,length(vV))))
 #else
 #define GRAINY true
 #define AWAY(N) vec3(0.)

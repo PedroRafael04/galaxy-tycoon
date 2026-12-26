@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { galaxyById } from '../universe/cells.js';
 import { censusOf } from '../stellar/census.js';
 import { catalogOf, realNebulae } from '../nebula/catalog.js';
+import { loadModels } from './models.js';
 
 /** Devolve o controle ao navegador, para a barra de progresso andar. Funciona também com a aba em segundo plano. */
 export const breathe = () => new Promise((done) => { const t = setTimeout(done, 60); if (!document.hidden) requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); done(); })); });
@@ -43,7 +44,7 @@ export class Warmup {
   async compile(report) {
     const { engine: E } = this, r = E.renderer, gl = r.getContext(), old = r.getRenderTarget(), cam = E.camera, room = new THREE.Scene();
     const targets = { scene: new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, depthBuffer: false }), maps: E.planets.target(16, false), raw: E.planets.raws[0] };
-    const kit = this.kit = this.collect(), of = (k) => (k.mesh ??= Object.assign(k.geometry.attributes.iPos ? new THREE.Points(k.geometry, k.material) : new THREE.Mesh(k.geometry, k.material), { frustumCulled: false }));
+    const models = loadModels(), kit = this.kit = this.collect(), of = (k) => (k.mesh ??= Object.assign(k.geometry.attributes.iPos ? new THREE.Points(k.geometry, k.material) : new THREE.Mesh(k.geometry, k.material), { frustumCulled: false }));
     for (const k of kit) { r.setRenderTarget(targets[k.target]); r.compile(of(k), cam, room); r.setRenderTarget(old); await breathe(); }
     const all = [...r.info.programs], end = performance.now() + 90000, N = all.length + kit.length; gl.flush();
     for (;;) { const n = all.filter((p) => p.isReady()).length; report(n / N, `Compilando shaders na placa de vídeo: ${n} de ${all.length}`); if (n === all.length || performance.now() > end) break; await breathe(); this.check(); }
@@ -51,7 +52,7 @@ export class Warmup {
       this.check(); room.clear(); room.add(of(kit[i])); r.setRenderTarget(targets[kit[i].target]); r.render(room, cam); r.setRenderTarget(old); await drained(gl);
       report((all.length + i + 1) / N, `Testando shaders na placa de vídeo: ${i + 1} de ${kit.length}`); await breathe();
     }
-    room.clear(); targets.scene.dispose(); targets.maps.dispose(); E.planets.terrain.scatter.rehearse(); await drained(gl);
+    room.clear(); targets.scene.dispose(); targets.maps.dispose(); await Promise.race([models, new Promise((r) => setTimeout(r, 15000))]); E.planets.terrain.scatter.rehearse(); await drained(gl);
   }
 
   /** Mapas reais de planetas e luas: baixados, decodificados e enviados à placa. */
