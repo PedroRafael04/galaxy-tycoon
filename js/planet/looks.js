@@ -13,7 +13,7 @@ const ice = (pal, o = {}) => ({ pal, crater: 0.85, freq: 1.8, relief: 0.7, spec:
 export const LOOKS = {
   mercury: rock(['#4d4843', '#6e665e', '#8a8178', '#a0968b', '#c9c0b4'], { crater: 1, ray: 0.55, relief: 1.05, marks: [mark(31, 162, 0.32, 0, '#a5957f', 0.35), mark(-11, -31, 0.05, 4, '#e8e0d2', 1), mark(-20, 125, 0.04, 4, '#e8e0d2', 0.8)] }),
   venus: rock(['#5a3a20', '#7a5230', '#94683c', '#ab7e4b', '#c9a067'], { crater: 0.06, ridge: 0.6, clouds: { cover: 1, col: '#ead9ab', dark: '#cda868', style: 1, height: 0.011 } }),
-  earth: rock(['#1c3b24', '#40522a', '#7c6b43', '#8d7a5b', '#f2f4f6'], { map: 'earth.jpg', gain: 1.5, extra: 'earth-extra.jpg', sea: 0, seaCol: '#0b2a4f', shelf: '#1c5a78', clouds: { cover: 0.5, col: '#ffffff', style: 0, height: 0.0022 } }),
+  earth: rock(['#1c3b24', '#40522a', '#7c6b43', '#8d7a5b', '#f2f4f6'], { map: 'earth.jpg', gain: 1.5, extra: 'earth-extra.jpg', crater: 0, sea: 0, seaCol: '#0b2a4f', shelf: '#1c5a78', clouds: { cover: 0.5, col: '#ffffff', style: 0, height: 0.0022 } }),
   moon: rock(['#4b4a48', '#666462', '#84817d', '#9d9a95', '#c6c3bd'], { map: 'moon.jpg', gain: 0.9, crater: 0.5, relief: 0.7, tint: '#efe9df' }),
   mars: rock(['#5b3420', '#8a4d2b', '#b3683a', '#c98552', '#ead0b0'], { map: 'mars.jpg', tint: '#f2d3bd', crater: 0.35, dune: 0.2, relief: 0.85, clouds: { cover: 0.12, col: '#f3e6da', style: 0, height: 0.004 } }),
   phobos: { pal: ['#3d3833', '#5b544c', '#6f675e', '#7f766b', '#978c7f'], rough: 0.5, marks: [mark(1, -49, 0.42, 1)] }, deimos: { pal: ['#5b5246', '#776c5d', '#8a7e6d', '#988b79', '#aa9c89'], rough: 0.2 },

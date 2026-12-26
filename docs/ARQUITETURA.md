@@ -215,8 +215,9 @@ Vale para todo corpo com superfície, com ou sem ar, redondo ou irregular (`land
 - **Poente:** o ozônio (parcela de `od`) tira o verde, e uma parcela de luz já espalhada mais de uma vez mantém o azul depois que o Sol se põe. `dust` (Marte e desertos) deixa azulado o clarão em volta da estrela.
 - **Nuvens de longe** (`DECK`): uma casca fina com o mapa de nuvens do planeta, na altura `uDeckH`. Nos mundos de nuvens separadas há outra, mais alta (`uHighH`), para os véus de gelo (`cirrus`). Perto da nave, o volume a substitui (veja "Nuvens, ondas e tempo"). O ruído completa o que é menor que o mapa. `Planets.winds` guarda o giro delas, que perto do chão cai para um vento de 15 m/s.
 - **Olho:** `uGain` clareia a cena perto do chão. `Planets.dazzle` apaga as estrelas de dia, por `Engine.light`, e `Planets.through` avermelha a estrela no poente (`uAir`).
+- **Brilho (bloom):** em `engine.js`, ele entra aos poucos, de 0,45 a 0,95 de luz. Com o limite seco que o Three.js traz de fábrica (`smoothWidth` de 0,01), todo degradê claro do céu ganha uma mancha de borda dura.
 - **Mar:** `makeGround` devolve `sea` (nível, em metros) e `calm` (o detalhe diminui perto dele). A malha para no nível do mar, e o atributo `wet` guarda a profundidade. De perto, a margem sai dele; de longe, do mapa. Onde a água está congelada, anda-se sobre ela (`Terrain.open`). A foto da Terra não traz o gelo do mar: `solidFrag` o pinta no Ártico e em volta da Antártida.
-- **Terra:** a altitude está no azul de `earth-extra.jpg`, em raiz quadrada: 0,15 é o nível do mar, e 0,95, o topo do Everest.
+- **Terra:** a altitude está no azul de `earth-extra.jpg`, em raiz quadrada: 0,15 é o nível do mar, e 0,95, o topo do Everest. Ela declara `crater: 0`: um corpo de `LOOKS` sem `crater` recebe o padrão de 0,5, quase o da Lua, e `detail` abre crateras no chão.
 - **Cuidado:** uma crase em um comentário dentro do GLSL fecha o texto do shader. Os testes "ar" e "nuvens e mar" pegam isso. As rochas irregulares têm material próprio (`Terrain.rock`), sem os números do ar: ao mexer em `Terrain.update`, teste também Fobos.
 
 ### Nuvens, ondas e tempo

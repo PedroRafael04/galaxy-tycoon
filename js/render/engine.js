@@ -44,7 +44,7 @@ export class Engine {
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.lens = new ShaderPass(LENS); this.lens.enabled = false; this.composer.addPass(this.lens); // luz curvada por um buraco negro estelar próximo
     this.pass = new ShaderPass(STRETCH); this.pass.enabled = false; this.composer.addPass(this.pass); this.warp = new Warp(this);
-    this.composer.addPass(this.glow = new UnrealBloomPass(new THREE.Vector2(256, 256), GLOW, 0.5, 0.7));
+    this.composer.addPass(this.glow = new UnrealBloomPass(new THREE.Vector2(256, 256), GLOW, 0.5, 0.45)); this.glow.highPassUniforms.smoothWidth.value = 0.5; // o brilho entra aos poucos, de 0,45 a 0,95 de luz: com um limite seco, o céu do poente ganhava uma mancha de borda dura
     const output = new OutputPass(); // granulado de meio tom: evita degraus visíveis nos halos quase pretos
     output.material.fragmentShader = output.material.fragmentShader.replace(/\}\s*$/, '  gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;\n}');
     this.composer.addPass(output);

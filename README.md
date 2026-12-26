@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Versão 0.26.0" src="https://img.shields.io/badge/vers%C3%A3o-0.26.0-a9e5c0?labelColor=0a1a14">
+  <img alt="Versão 0.26.1" src="https://img.shields.io/badge/vers%C3%A3o-0.26.1-a9e5c0?labelColor=0a1a14">
   <img alt="Three.js 0.170" src="https://img.shields.io/badge/three.js-0.170-a9e5c0?labelColor=0a1a14">
   <img alt="WebGL 2" src="https://img.shields.io/badge/WebGL-2-a9e5c0?labelColor=0a1a14">
   <img alt="Sem etapa de build" src="https://img.shields.io/badge/build-nenhum-a9e5c0?labelColor=0a1a14">

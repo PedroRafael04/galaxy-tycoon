@@ -91,3 +91,15 @@ test('ar: planeta, chão e céu usam a mesma conta, e os shaders são textos int
   for (const s of [planet.planetFrag, ground.terrainFrag, ground.coverFrag]) assert.ok(s.includes(air.AIR)); for (const s of [ground.terrainFrag, ground.coverFrag]) assert.ok(s.includes(air.DECK));
   for (const m of [air, planet, ground]) for (const [k, s] of Object.entries(m)) { assert.equal(typeof s, 'string', k); assert.ok(!s.includes('undefined'), k); for (const [a, b] of ['()', '{}', '[]']) assert.equal(s.split(a).length, s.split(b).length, `${k}: ${a}${b}`); }
 });
+
+test('a Terra não tem crateras como as da Lua, nem no mapa nem no detalhe do chão', () => {
+  const spec = groundSpec(body('sol/terra')), image = { W: 4, H: 2, data: new Float32Array(8).fill(0.4) }, now = makeGround(spec, image), old = makeGround({ ...spec, look: { ...spec.look, crater: 0.5 } }, image);
+  assert.equal(spec.look.crater, 0); assert.ok(groundSpec(body('sol/terra-lua')).look.crater > 0.4);
+  let deep = 0; for (let i = 0; i < 4000; i++) { const x = 4e6 + i * 37, a = now.detail(x, 3e6, 3.9e6, 0).h, b = old.detail(x, 3e6, 3.9e6, 0).h; deep = Math.max(deep, a - b); }
+  assert.ok(deep > 20, `sem o ajuste, haveria buracos de ${deep.toFixed(0)} m`);
+});
+
+test('o brilho entra aos poucos, sem recortar o céu do poente', () => {
+  const src = readFileSync(new URL('../js/render/engine.js', import.meta.url), 'utf8'), low = +src.match(/new UnrealBloomPass\(.*?, GLOW, [\d.]+, ([\d.]+)\)/)[1], wide = +src.match(/smoothWidth\.value = ([\d.]+)/)[1];
+  assert.ok(wide >= 0.4, `transição de ${wide}`); assert.ok(Math.abs(low + wide / 2 - 0.7) < 0.03, 'o meio da transição fica em 0,7: o brilho das galáxias e das estrelas é o de sempre');
+});
