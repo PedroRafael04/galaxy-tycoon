@@ -195,12 +195,14 @@ void main(){
   T*=1.-cover; gl_FragColor=safe(vec4(col,1.-T)*uFade);
 }`;
 
-export const rockFrag = /* glsl */`${NOISE}${LIGHT}
-uniform vec3 uSeed,uAx,uP0,uP1,uP2,uP3,uP4; uniform float uSpin,uRough,uCrater,uBoulder,uBilobe,uRavioli,uTopShape,uBend,uSpec; uniform vec4 uMark[4]; uniform vec4 uMarkC[4]; uniform int uMarks;
+/** Forma e cor dos corpos irregulares, para o corpo visto do espaço e para o chão dele. A forma é repetida em js/planet/rock.js: mude as duas juntas. */
+export const ROCK = /* glsl */`
+uniform vec3 uSeed,uAx,uP0,uP1,uP2,uP3,uP4; uniform float uRough,uCrater,uBoulder,uBilobe,uRavioli,uTopShape,uBend,uSpec; uniform vec4 uMark[4]; uniform vec4 uMarkC[4]; uniform int uMarks;
 float ell(vec3 p,vec3 r){ float k0=length(p/r),k1=length(p/(r*r)); return k0*(k0-1.)/max(k1,1e-4); }
 float shape(vec3 p){
   if(uBend>0.) p.y+=uBend*(p.x*p.x-.33)*.9;
-  if(uBilobe>0.){ float s=.62-.1*uBilobe; vec3 a=vec3(1.-s,0.,0.), ra=vec3(s,uAx.y,uAx.z), rb=vec3(s*.8,uAx.y*.78,uAx.z*.86); float d1=ell(p+a*vec3(1.,0.,0.),ra), d2=ell(p-vec3(1.-s*.8,0.,.05),rb), k=.16/uBilobe*.6, h=clamp(.5+.5*(d2-d1)/k,0.,1.); return mix(d2,d1,h)-k*h*(1.-h); }
+  if(uBilobe>0.){ float s=.62-.1*uBilobe; vec3 a=vec3(1.-s,0.,0.), ra=vec3(s,uAx.y,uAx.z), rb=vec3(s*.8,uAx.y*.78,uAx.z*.86); float d1=ell(p+a*vec3(1.,0.,0.),ra), d2=ell(p-vec3(1.-s*.8,0.,.05),rb), k=.16/uBilobe*.6, h=clamp(.5+.5*(d2-d1)/k,0.,1.), d=mix(d2,d1,h)-k*h*(1.-h), w=.43*uAx.z*smoothstep(.7,.95,uBilobe);
+    if(w>0.){ float n=length(p-vec3(clamp(p.x,s-1.,1.-s*.8),0.,0.))-w; h=clamp(.5+.5*(d-n)/.08,0.,1.); d=mix(d,n,h)-.08*h*(1.-h); } return d; }   // pescoço: sem ele, lóbulos muito separados não se tocariam
   if(uTopShape>0.){ float r=length(p.xy); return max(ell(p,uAx),(r*.72+abs(p.z)*.86-.75)*.95); }
   float d=ell(p,uAx); if(uRavioli>0.){ float r=length(p.xy); d=min(ell(p,uAx*vec3(.8,.82,1.)),max(abs(p.z)-.12*uAx.z*3.,r-.98)*.8); } return d; }
 float rock(vec3 p,int oct,out float ray){
@@ -209,15 +211,21 @@ float rock(vec3 p,int oct,out float ray){
   for(int i=0;i<uMarks;i++){ float a=length(p-uMark[i].xyz*uAx)/uMark[i].w; if(a<1.7) d-=((a<1.?max(a*a-1.,-.7):0.)*.42+.14*exp(-sq((a-1.)*5.)))*uMark[i].w*.8; }
   if(uBoulder>0.){ vec3 u=p*17.+uSeed; d-=smoothstep(.62,.95,n3(u))*.03*uBoulder; if(oct>4) d-=smoothstep(.6,.9,n3(u*2.7))*.013*uBoulder; }
   return d; }
+vec3 rockColor(vec3 p,float ray,out float n){
+  vec3 q=p*1.7+uSeed; n=fbm(q*3.,5); float m=fbm(q*1.1+20.,3), low=shape(p); float k=clamp(.5+low*3.5+(n-.5)*.9+(m-.5)*.6,0.,1.)*4.; vec3 c=k<1.?mix(uP0,uP1,k):k<2.?mix(uP1,uP2,k-1.):k<3.?mix(uP2,uP3,k-2.):mix(uP3,uP4,k-3.); c=mix(c,uP4,min(ray,1.)*.25);
+  for(int i=0;i<uMarks;i++) if(uMarkC[i].w<.5) c=mix(c,uMarkC[i].rgb,.8*smoothstep(1.,.75,length(p-uMark[i].xyz*uAx)/uMark[i].w+(n-.5)*.6)); return c; }
+// Sombra que a própria rocha projeta
+float rockShade(vec3 p,vec3 N){ float s=.02,sh=1.,r; vec3 w=p+N*.01; for(int i=0;i<14;i++){ float h=rock(w+uSun*s,3,r); sh=min(sh,12.*h/s); if(sh<.02||s>1.6) break; s+=clamp(h,.03,.25); } return clamp(sh,0.,1.); }
+`;
+
+export const rockFrag = /* glsl */`${NOISE}${LIGHT}${ROCK}
 void main(){
   vec3 o=uCam,d=normalize(vD); float tc=-dot(o,d), b2=dot(o,o)-tc*tc; if(b2>1.44||tc<0.&&dot(o,o)>1.44){ gl_FragColor=vec4(0.); return; }
   float t=max(0.,tc-sqrt(1.44-b2)), t1=tc+sqrt(1.44-b2), ray, px=1./uPx, hit=-1.;
   for(int i=0;i<70;i++){ float h=rock(o+d*t,3,ray); if(h<max(t*px*.6,2e-4)){ hit=t; break; } t+=h*.72; if(t>t1) break; }
   if(hit<0.){ gl_FragColor=vec4(0.); return; }
   vec3 p=o+d*hit; float e=max(hit*px*1.1,.0012), r2, h0=rock(p,6,ray); vec3 N=normalize(vec3(rock(p+vec3(e,0,0),6,r2)-h0,rock(p+vec3(0,e,0),6,r2)-h0,rock(p+vec3(0,0,e),6,r2)-h0));
-  vec3 q=p*1.7+uSeed; float n=fbm(q*3.,5), m=fbm(q*1.1+20.,3), low=shape(p); float k=clamp(.5+low*3.5+(n-.5)*.9+(m-.5)*.6,0.,1.)*4.; vec3 c=k<1.?mix(uP0,uP1,k):k<2.?mix(uP1,uP2,k-1.):k<3.?mix(uP2,uP3,k-2.):mix(uP3,uP4,k-3.); c=mix(c,uP4,min(ray,1.)*.25);
-  for(int i=0;i<uMarks;i++) if(uMarkC[i].w<.5) c=mix(c,uMarkC[i].rgb,.8*smoothstep(1.,.75,length(p-uMark[i].xyz*uAx)/uMark[i].w+(n-.5)*.6));
-  float ndl=dot(N,uSun), sh=1.; if(ndl>0.){ float s=.02; vec3 w=p+N*.01; for(int i=0;i<14;i++){ float h=rock(w+uSun*s,3,r2); sh=min(sh,12.*h/s); if(sh<.02||s>1.6) break; s+=clamp(h,.03,.25); } sh=clamp(sh,0.,1.); }
+  float n; vec3 c=rockColor(p,ray,n); float ndl=dot(N,uSun), sh=ndl>0.?rockShade(p,N):1.;
   float L=max(0.,ndl); L=mix(L,sqrt(L)*.85,.35); vec3 V=-d,H=normalize(V+uSun);
   vec3 col=c*(L*sh*uSunCol*eclipse(p)+uAmb)+uSunCol*uSpec*pow(max(0.,dot(N,H)),22.)*.4*L*sh;
   gl_FragColor=safe(vec4(col,1.)*uFade);

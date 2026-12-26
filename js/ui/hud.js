@@ -42,7 +42,7 @@ export class Hud {
   }
 
   /** Explica por que não dá para pousar aqui. */
-  tell(b) { this.note = !b ? 'Não há nenhum mundo por perto para pousar' : b.gas ? `${b.name} não tem chão: é feito de gás` : b.round === false ? `Ainda não dá para pousar em corpos irregulares como ${b.name}` : !landable(b) ? `Ainda não dá para pousar em mundos com ar, como ${b.name}` : `Aproxime-se de ${b.name} para pousar`; this.until = performance.now() + 3500; }
+  tell(b) { this.note = !b ? 'Não há nenhum mundo por perto para pousar' : b.gas ? `${b.name} não tem chão: é feito de gás` : !landable(b) ? `Ainda não dá para pousar em mundos com ar, como ${b.name}` : `Aproxime-se de ${b.name} para pousar`; this.until = performance.now() + 3500; }
 
   mark(g, cls, ship, cam, w, h, seen) {
     const rel = ship.vectorTo(g), d = len(rel), v = this.v.set(rel[0] / d, rel[1] / d, rel[2] / d).applyQuaternion(cam.quaternion.clone().invert());

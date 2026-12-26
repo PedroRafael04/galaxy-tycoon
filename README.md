@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Versão 0.22.0" src="https://img.shields.io/badge/vers%C3%A3o-0.22.0-a9e5c0?labelColor=0a1a14">
+  <img alt="Versão 0.22.1" src="https://img.shields.io/badge/vers%C3%A3o-0.22.1-a9e5c0?labelColor=0a1a14">
   <img alt="Three.js 0.170" src="https://img.shields.io/badge/three.js-0.170-a9e5c0?labelColor=0a1a14">
   <img alt="WebGL 2" src="https://img.shields.io/badge/WebGL-2-a9e5c0?labelColor=0a1a14">
   <img alt="Sem etapa de build" src="https://img.shields.io/badge/build-nenhum-a9e5c0?labelColor=0a1a14">
@@ -155,11 +155,12 @@ Cada mundo tem ficha técnica em três partes: dados físicos, atmosfera e órbi
 
 ### Pousar
 
-Dá para descer do espaço até o chão, sem tela de carregamento, em todo planeta, planeta anão ou lua que seja sólido, redondo e sem ar, real ou gerado, em qualquer galáxia. As montanhas e crateras são as mesmas que se veem do espaço, no mesmo lugar, e ganham detalhe conforme a nave se aproxima.
+Dá para descer do espaço até o chão, sem tela de carregamento, em todo planeta, planeta anão, lua, asteroide ou cometa que seja sólido e sem ar, real ou gerado, em qualquer galáxia. Vale também para os irregulares, de Haumea até Dimorfo, com menos de 200 metros de ponta a ponta. As montanhas e crateras são as mesmas que se veem do espaço, no mesmo lugar, e ganham detalhe conforme a nave se aproxima.
 
 | | |
 |:-:|:-:|
 | ![Crateras de Mercúrio com o Sol baixo](docs/img/pouso-mercurio.jpg)<br>**Mercúrio**, com o Sol baixo | ![Júpiter visto do chão de Io](docs/img/pouso-io.jpg)<br>**Io**, com Júpiter no céu |
+| ![Colinas do asteroide Itokawa](docs/img/pouso-itokawa.jpg)<br>**Itokawa**, um asteroide de 540 metros | ![Gigante gasoso visto de uma lua irregular](docs/img/pouso-lua-irregular.jpg)<br>Uma **lua irregular** gerada, com o planeta dela no céu |
 
 - **Descida:** segure `W` em direção ao chão. A assistência reduz a velocidade até a nave parar no toque.
 - **Pouso automático:** perto do mundo, `T` ou o botão **Pousar** leva a nave até o chão. Mover-se cancela. Pousada, ela só gira a vista, e `T` decola.
@@ -167,7 +168,7 @@ Dá para descer do espaço até o chão, sem tela de carregamento, em todo plane
 - **Noite:** no lado escuro, a nave acende um farol.
 - **Salvamento:** quem sai do jogo pousado volta pousado, no mesmo ponto do mundo.
 
-Ainda não dá para pousar em mundos com ar, em luas e asteroides irregulares nem em gigantes gasosos. As fotos usadas nos mapas da Lua, de Io, de Europa e de Ganimedes não trazem altitude. Nesses mundos, o relevo é deduzido do claro e do escuro da imagem.
+Ainda não dá para pousar em mundos com ar nem em gigantes gasosos. As fotos usadas nos mapas da Lua, de Io, de Europa e de Ganimedes não trazem altitude. Nesses mundos, o relevo é deduzido do claro e do escuro da imagem.
 
 ### Mundos distantes
 

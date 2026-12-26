@@ -49,11 +49,11 @@ export class Mason {
   build(f, level, ix, iy) {
     const { g } = this, { R, spec } = g, n = 2 ** level, step = 2 / n / GRID, u0 = -1 + 2 * ix / n, v0 = -1 + 2 * iy / n, side = sideOf(R, level), squash = 1 - spec.flat;
     const last = Math.max(1, Math.round(Math.log2(side / GRID * 3))), seen = last <= g.top; // menor grade de detalhe que esta malha consegue mostrar
-    const P = new Float64Array(W * W * 3), C = new Float64Array(W * W * 3), tone = new Float32Array(W * W), k0 = faceDir(f, u0 + 1 / n, v0 + 1 / n), l0 = Math.hypot(...k0), c0 = k0.map((x) => x / l0), h0 = this.base(f, u0 + 1 / n, v0 + 1 / n, level, c0) + (seen ? g.detail(c0[0] * R, c0[1] * R, c0[2] * R, last).h : 0), origin = c0.map((x, i) => x * (R + h0) * (i === 2 ? squash : 1));
+    const P = new Float64Array(W * W * 3), C = new Float64Array(W * W * 3), tone = new Float32Array(W * W), k0 = faceDir(f, u0 + 1 / n, v0 + 1 / n), l0 = Math.hypot(...k0), c0 = k0.map((x) => x / l0), rock = !!g.rock, b0 = this.base(f, u0 + 1 / n, v0 + 1 / n, level, c0), q0 = rock ? R + b0 : R, h0 = b0 + (seen ? g.detail(c0[0] * q0, c0[1] * q0, c0[2] * q0, last).h : 0), origin = c0.map((x, i) => x * (R + h0) * (i === 2 ? squash : 1));
     const put = (A, k, d, r) => { A[k] = d[0] * r - origin[0]; A[k + 1] = d[1] * r - origin[1]; A[k + 2] = d[2] * r * squash - origin[2]; };
     for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
       const u = u0 + (i - PAD) * step, v = v0 + (j - PAD) * step, d = faceDir(f, u, v), l = Math.hypot(d[0], d[1], d[2]); d[0] /= l; d[1] /= l; d[2] /= l;
-      const h = this.base(f, u, v, level, d), k = (j * W + i) * 3; let a = h, c = level === WIDE && !((i | j) & 1) ? g.height(d[0], d[1], d[2]) * g.tall : h; /* o bloco maior ainda usa a conta exata */ if (seen) { const e = g.detail(d[0] * R, d[1] * R, d[2] * R, last); a += e.h; c += e.coarse; tone[j * W + i] = e.tone; }
+      const h = this.base(f, u, v, level, d), k = (j * W + i) * 3; let a = h, c = level === WIDE && !((i | j) & 1) ? g.height(d[0], d[1], d[2]) * g.tall : h; /* o bloco maior ainda usa a conta exata */ if (seen) { const q = rock ? R + h : R, e = g.detail(d[0] * q, d[1] * q, d[2] * q, last); a += e.h; tone[j * W + i] = e.tone; const t = R + c; c += rock && c !== h ? g.detail(d[0] * t, d[1] * t, d[2] * t, last).coarse : e.coarse; } // o detalhe das rochas segue a superfície, e não uma esfera
       put(P, k, d, R + a); put(C, k, d, R + c);
     }
     // Malha do bloco maior: só os vértices pares são dela; os outros caem no meio das arestas e diagonais dela

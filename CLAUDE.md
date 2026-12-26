@@ -11,7 +11,7 @@ Leia `README.md` e `docs/ARQUITETURA.md` antes de mexer no código.
 - Ele roda o jogo no próprio PC. Enviar ao GitHub e atualizar o artefato, só com a autorização dele.
 
 ## Etapas do pouso
-1. Mundos sólidos sem ar: terreno, descida, colisão, pouso e decolagem (0.22.0). Luas irregulares ficam para a 0.22.1.
+1. Mundos sólidos sem ar: terreno, descida, colisão, pouso e decolagem (0.22.0), e corpos irregulares (0.22.1).
 2. Atmosfera e céu vistos do chão.
 3. Oceanos, nuvens e clima. Inclui flutuar sobre as nuvens dos gigantes gasosos.
 4. Rochas, grama e exploração a pé ou com veículo.

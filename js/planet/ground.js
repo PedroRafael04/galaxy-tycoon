@@ -6,21 +6,23 @@
 // Sem Three.js nem DOM: roda nos processos paralelos (js/render/terrain-worker.js) e nos testes.
 import { hash, makeRng } from '../core/rng.js';
 import { airOf, lookOf } from './looks.js';
+import { makeRock, rockSpec } from './rock.js';
 
 const F = Math.fround, floor = Math.floor, abs = Math.abs, exp = Math.exp, RAD = Math.PI / 180;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export const LY_M = 9.4607e15;
 const OCT = 7; // oitavas do mapa de 2.048 pontos
 
-/** Por enquanto, só mundos sólidos, redondos e sem ar. */
+/** Por enquanto, só mundos sólidos e sem ar, redondos ou irregulares. */
 export function landable(b) {
-  if (!b?.body || b.gas || b.round === false) return false;
-  return b.landable ??= lookOf(b).mode === 'solid' && !airOf(b);
+  if (!b?.body || b.gas) return false;
+  return b.landable ??= lookOf(b).mode !== 'gas' && !airOf(b);
 }
 
 /** Tudo o que o cálculo do chão precisa saber de um corpo, em números simples, para ir a outro processo. */
 export function groundSpec(b) {
   const o = lookOf(b), r = makeRng(hash(b.seed, 0x5eed)), S = [F(r() * 40), F(r() * 40), F(r() * 40)], R = b.R * LY_M;
+  if (o.mode === 'rock') return { id: b.id, S, R, tall: R, flat: 0, seed: hash(b.seed, 0x6d0), map: null, bump: 1, rock: rockSpec(b, o), look: { crater: o.crater, crack: 0 }, marks: [] }; // a forma inteira é relevo
   // Montanhas mais altas onde a gravidade é fraca, até o limite de uma fração do raio
   const tall = o.relief * Math.min(0.012 * R, 4200 / Math.sqrt(Math.max(0.004, b.gravity)));
   return { id: b.id, S, R, tall, flat: b.flat ?? 0, seed: hash(b.seed, 0x6d0), map: o.map ?? null, bump: 0.02 * o.relief * R / tall,
@@ -29,7 +31,7 @@ export function groundSpec(b) {
 }
 
 /** Ruído da placa. Os oito cantos de cada célula ficam guardados: pontos vizinhos quase sempre caem na mesma. */
-function gpuNoise() {
+export function gpuNoise() {
   const N = 8192, keys = new Float64Array(N * 3).fill(NaN), vals = new Float64Array(N * 8), c1 = F(0.1031), k1 = F(31.32);
   const h31 = (x, y, z) => { x = F(F(x) * c1); y = F(F(y) * c1); z = F(F(z) * c1); x = F(x - floor(x)); y = F(y - floor(y)); z = F(z - floor(z)); const d = F(F(F(x * F(z + k1)) + F(y * F(y + k1))) + F(z * F(x + k1))); x = F(x + d); y = F(y + d); z = F(z + d); const r = F(F(x + y) * z); return r - floor(r); };
   return (x, y, z) => {
@@ -41,7 +43,7 @@ function gpuNoise() {
   };
 }
 /** Crateras da placa: raio e centro da que existe em cada célula. */
-function gpuCraters() {
+export function gpuCraters() {
   const N = 4096, keys = new Float64Array(N * 3).fill(NaN), vals = new Float64Array(N * 6), c = [F(0.1031), F(0.1030), F(0.0973)], k2 = F(33.33), o = [0, 0, 0];
   const h33 = (x, y, z) => { x = F(F(x) * c[0]); y = F(F(y) * c[1]); z = F(F(z) * c[2]); x = F(x - floor(x)); y = F(y - floor(y)); z = F(z - floor(z)); const d = F(F(F(x * F(y + k2)) + F(y * F(x + k2))) + F(z * F(z + k2))); x = F(x + d); y = F(y + d); z = F(z + d); const p = F(F(x + y) * z), q = F(F(x + x) * y), r = F(F(y + x) * x); o[0] = p - floor(p); o[1] = q - floor(q); o[2] = r - floor(r); };
   const cell = (i, j, k) => { const s = (Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(k, 83492791)) & (N - 1), a = s * 3, b = s * 6; if (keys[a] !== i || keys[a + 1] !== j || keys[a + 2] !== k) { keys[a] = i; keys[a + 1] = j; keys[a + 2] = k; h33(i + 3.7, j + 3.7, k + 3.7); vals[b] = 0.09 + 0.27 * o[0] * o[0]; vals[b + 1] = o[1]; vals[b + 2] = o[2]; h33(i + 11.1, j + 11.1, k + 11.1); for (let q = 0; q < 3; q++) vals[b + 3 + q] = 0.27 + 0.46 * o[q]; } return b; };
@@ -75,6 +77,7 @@ export const START = 0.0075; // radianos: onde o relevo do mapa termina e o deta
 export function makeGround(spec, image = null) {
   const { S, R, tall, look: L, marks } = spec, n3 = gpuNoise(), pits = gpuCraters(), { noise, h: dice } = fineNoise(spec.seed | 0);
   const fbm = (x, y, z, n) => { let s = 0, a = 0.5, t = 0; for (let i = 0; i < n; i++) { s += a * n3(x, y, z); t += a; const X = y * 2.03 + 1.7, Y = z * 2.03 + 9.2; z = x * 2.03 + 3.1; x = X; y = Y; a *= 0.5; } return s / t; };
+  const rock = spec.rock && makeRock(spec.rock, { n3, fbm, pits });
   const ridge = (x, y, z, n) => { let s = 0, a = 0.5, t = 0, w = 1; for (let i = 0; i < n; i++) { let r = 1 - abs(n3(x, y, z) * 2 - 1); r *= r; s += a * r * w; w = clamp(r * 1.6, 0, 1); t += a; const X = y * 2.07 + 5.1, Y = z * 2.07 + 2.7; z = x * 2.07 + 8.3; x = X; y = Y; a *= 0.5; } return s / t; };
   const cracks = (x, y, z) => { let c = 0; const a = x * 2.3, b = y * 2.3, e = z * 2.3; let X = x * 1.7 + (n3(a, b, e) - 0.5) * 0.9, Y = y * 1.7 + (n3(a + 17.3, b + 17.3, e + 17.3) - 0.5) * 0.9, Z = z * 1.7 + (n3(a + 41.7, b + 41.7, e + 41.7) - 0.5) * 0.9; for (let i = 0; i < 4; i++) { const w = 0.012 + 0.012 * (i & 1), v = abs(fbm(X, Y, Z, 3) - 0.5); c = Math.max(c, smooth(w * 1.7, w * 0.2, v) * (0.55 + 0.45 * n3(x * 4 + i * 9, y * 4 + i * 9, z * 4 + i * 9))); const x1 = Z * 1.55 + 3.3, y1 = X * 1.55 + 3.3; Z = Y * 1.55 + 3.3; X = x1; Y = y1; } return c; };
   const marksH = (x, y, z) => { let h = 0; marks.forEach((m, i) => { const t = m.type; if (!t) return; const d = Math.acos(clamp(x * m.d[0] + y * m.d[1] + z * m.d[2], -1, 1)) / m.r; if (d > 3) return; const a = d + (n3(x * 9 + i * 7, y * 9 + i * 7, z * 9 + i * 7) - 0.5) * 0.12;
@@ -86,6 +89,7 @@ export function makeGround(spec, image = null) {
 
   /** Relevo visto do espaço, sem unidade, de cerca de -1,5 a 1,5. (x, y, z): direção a partir do centro. */
   function height(x, y, z) {
+    if (rock) return rock.reach(x, y, z) - 1;
     const f = L.freq, qx = x * f + S[0], qy = y * f + S[1], qz = z * f + S[2]; let h;
     if (image) h = light(x, y, z) * 1.1 + (fbm(qx * 9, qy * 9, qz * 9, OCT) - 0.5) * 0.7 * L.relief;
     else {
@@ -100,7 +104,7 @@ export function makeGround(spec, image = null) {
     return h + marksH(x, y, z);
   }
 
-  const top = Math.max(3, Math.min(13, Math.round(Math.log2(R * START)))), pock = clamp(L.crater, 0, 1), out = { h: 0, coarse: 0, tone: 0 }; // top: a maior grade do detalhe tem 2^top metros
+  const top = Math.max(rock ? 1 : 3, Math.min(13, Math.round(Math.log2(R * START)))), pock = clamp(L.crater, 0, 1), out = { h: 0, coarse: 0, tone: 0 }; // top: a maior grade do detalhe tem 2^top metros
   /**
    * Detalhe em metros no ponto (x, y, z), também em metros. Soma grades de 2^top até 2^last metros.
    * `coarse` para uma grade antes: é a altura que o bloco maior, de onde este nasceu, tem no mesmo ponto.
@@ -125,5 +129,5 @@ export function makeGround(spec, image = null) {
       h += ((d < 1 ? (d2 - 1) * 0.42 : 0) + 0.11 * exp(-rim * rim)) * r * s * age; if (u > 0.86) fresh += (u - 0.86) * 4 * smooth(2.3, 0.7, d);
     } return h * (0.7 + 0.3 * wild);
   }
-  return { spec, height, detail, top, R, tall };
+  return { spec, height, detail, top, R, tall, rock };
 }

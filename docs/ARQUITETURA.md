@@ -193,7 +193,7 @@ Os mapas vêm do [NASA 3D Resources](https://github.com/nasa/NASA-3D-Resources) 
 
 ## Terreno e pouso
 
-Vale para corpos sólidos, redondos e sem ar (`landable`, em `js/planet/ground.js`). Nos outros, a nave para na barreira antiga (`floorOf`).
+Vale para corpos sólidos e sem ar, redondos ou irregulares (`landable`, em `js/planet/ground.js`). Nos outros, a nave para na barreira antiga (`floorOf`).
 
 - **Relevo** (`ground.js`): `height` repete no processador a função `height` de `glsl-planet.js`. `Math.fround` imita os 32 bits da placa; sem isso, o sorteio diverge. **Quem mudar uma precisa mudar a outra.** `detail` acrescenta o que é menor que o mapa: ruído e crateras em grades de 2^k metros. Nada disso usa o gerador de sorteios do universo.
 - **Blocos** (`chunk.js`): um cubo inflado em esfera, com cada face dividida em quatro até a escala de metros. Todo bloco tem 32 × 32 quadrados e uma saia que esconde frestas.
@@ -205,7 +205,18 @@ Vale para corpos sólidos, redondos e sem ar (`landable`, em `js/planet/ground.j
 - **Rotação:** `Planets.turn` gira a nave junto com o mundo (`Ship.carry`), para o chão não correr embaixo dela.
 - **Save:** `ground` guarda posição e orientação no referencial do corpo. É opcional, e saves antigos continuam valendo. Ao abrir, a nave pousada espera até 10 segundos pelo terreno.
 
-O terreno não projeta sombras: uma encosta escurece conforme o ângulo da luz, mas não faz sombra no vale.
+### Corpos irregulares
+
+- **Forma** (`js/planet/rock.js`): `rock` repete no processador a função `rock` de `glsl-planet.js` (bloco `ROCK`), que desenha o corpo visto do espaço. **Quem mudar uma precisa mudar a outra.**
+- **Altura:** o chão é a distância até a superfície, em cada direção, a partir de um ponto interno (`C`). Nos corpos de dois lóbulos, `C` fica no pescoço, de onde se veem os dois. Onde uma direção cruza a rocha mais de uma vez, vale o ponto de fora, e a reentrância fica preenchida. Isso é raro, menos no pescoço de corpos como Churyumov–Gerasimenko e Hartley 2.
+- **Detalhes finos:** as três primeiras oitavas formam a superfície, e o resto só a empurra para cima ou para baixo. É assim que a placa os sombreia de longe.
+- **Pescoço:** lóbulos muito separados (`bilobe` acima de 0,7) ganham uma ligação entre eles. Sem ela, flutuariam soltos, tanto de longe quanto de perto.
+- **Para cima** (`Terrain.rise`): no alto, o contrário da gravidade da forma inteira; perto do chão, quase de pé sobre o terreno em volta. A linha que sai do centro não serve em um corpo comprido.
+- **Tamanho dos blocos:** perto de `C` o mesmo ângulo cobre menos chão. Por isso a distância que divide um bloco é multiplicada pela distância dele a `C`.
+- **Luz** (`rockGroundFrag`): as contas de cor são as de `rockFrag`. A sombra que uma parte faz na outra é calculada por vértice; por ponto da tela, ela custava mais que todo o resto do chão.
+- **Posição:** `Planets.update` mede cada corpo com `ship.vectorTo`. A soma pela estrela errava dezenas de quilômetros, mais que um asteroide inteiro.
+
+Nos mundos redondos, o terreno não projeta sombras: uma encosta escurece conforme o ângulo da luz, mas não faz sombra no vale. Nas rochas, só as formas grandes projetam.
 
 ## Nebulosas, restos de supernova e supernovas
 

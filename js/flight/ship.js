@@ -35,7 +35,7 @@ export class Ship {
     this.motion = new THREE.Vector3(); // velocidade real, com direção: na viagem automática, vem da trajetória
     this.realSpeed = 0; this.limited = false; this.atEdge = false;
     this.land = null;            // pouso: { b, phase: 'down' descendo | 'set' pousada | 'up' subindo, t }
-    this.site = null;            // chão embaixo da nave: { b, alt: metros, sink: metros por segundo, up, normal, r }
+    this.site = null;            // chão embaixo da nave: { b, alt: metros, sink: metros por segundo, up, normal, put }
     this.zoom = 1;               // campo de visão: abaixo de 1, a câmera age como teleobjetiva
   }
 
@@ -75,15 +75,15 @@ export class Ship {
   }
   /** Um quadro de pouso ou decolagem. */
   stepLanding(dt, input, ground) {
-    const l = this.land, b = l.b; this.reanchor(b.pos); this.limited = false; this.pace = null; const before = V(this.off), s = ground.probe(this.off), up = V(s.up), r0 = len(this.off); l.t += dt; let alt = s.alt;
+    const l = this.land, b = l.b; this.reanchor(b.pos); this.limited = false; this.pace = null; const before = V(this.off), s = ground.probe(this.off), up = V(s.up); l.t += dt; let alt = s.alt;
     if (l.phase === 'set') alt = EYE; else if (l.phase === 'down') { if (input.moving) { this.land = null; return; } alt = Math.max(EYE, alt - Math.min(sinkRate(alt - EYE) * Math.min(1, l.t * 1.5) * dt, Math.max(0, alt - EYE))); if (alt - EYE < 0.02) { l.phase = 'set'; l.t = 0; alt = EYE; } }
     else { alt += Math.min(30, 3 + l.t * 14) * dt; if (alt > CLIMB) { this.land = null; this.setThrottle(Math.log10(30 / LY_M)); } }
-    const r = s.r + alt / LY_M; this.off = s.up.map((x) => x * r); this.vel.set(0, 0, 0);
+    this.off = s.put(alt); this.vel.set(0, 0, 0);
     if (l.phase === 'down' && alt < 6e4) { // endireita a nave com o horizonte, sem mudar para onde ela aponta
       const ahead = new THREE.Vector3(0, 0, -1).applyQuaternion(this.quat), top = new THREE.Vector3(0, 1, 0).applyQuaternion(this.quat), flat = ahead.clone().addScaledVector(up, -ahead.dot(up)); if (flat.length() < 0.2) flat.copy(top).multiplyScalar(-Math.sign(ahead.dot(up)) || 1).addScaledVector(up, -flat.dot(up));
       flat.normalize().addScaledVector(up, -0.1).normalize(); this.quat.slerp(lookAt(flat, up), 1 - Math.exp(-dt * 1.6));
     }
-    this.realSpeed = l.phase === 'set' ? 0 : Math.abs(r - r0) / Math.max(dt, 1e-3); this.motion.copy(V(this.off).sub(before)).divideScalar(Math.max(dt, 1e-3)); if (l.phase === 'set') this.motion.set(0, 0, 0);
+    this.realSpeed = l.phase === 'set' ? 0 : V(this.off).sub(before).length() / Math.max(dt, 1e-3); this.motion.copy(V(this.off).sub(before)).divideScalar(Math.max(dt, 1e-3)); if (l.phase === 'set') this.motion.set(0, 0, 0);
     this.site = { b, ...s, alt, sink: l.phase === 'set' ? 0 : (s.alt - alt) / Math.max(dt, 1e-3) };
   }
 
@@ -174,13 +174,14 @@ export class Ship {
     const world = body && (body.d < body.b.R * 3000 || this.anchor === body.b.pos && body.d < body.b.R * 6000) ? { s: body.b, rel: body.rel, d: body.d } : null;
     if (world) this.reanchor(world.s.pos);
     else if (star && star.d < Math.max(0.02, star.R * 400)) this.reanchor(star.s.pos);
+    else if (this.anchor.d && len(this.off) < 1e-4) ; // jogo recém-aberto junto de um corpo: medir pelo centro da galáxia perderia quilômetros
     else if (nearest && nearest.d < nearest.g.R * 40) this.reanchor(nearest.g.pos);
     else if (len(this.off) > 5e7) this.reanchor(this.position());
 
     if (this.land) { this.rotate(input.yaw * dt, input.pitch * dt, input.roll * dt); this.stepLanding(dt, input, ground); return null; }
     if (input.gas) this.setThrottle(this.throttle + input.gas * HOLD * dt);
     this.rotate(input.yaw * dt, input.pitch * dt, input.roll * dt);
-    const site = solid && world ? ground.probe(this.off) : null, from = len(this.off);
+    const site = solid && world ? ground.probe(this.off) : null, start = this.off, from = len(start);
     const dir = new THREE.Vector3(input.x, input.y, -input.z);
     if (input.moving) this.zoom += (1 - this.zoom) * (1 - Math.exp(-dt * 1.2));
     let speed = 0; this.limited = false;
@@ -210,7 +211,7 @@ export class Ship {
     const hold = (o, min) => { const r = this.vectorTo(o), d = len(r); if (d >= min) return; this.off = this.off.map((x, k) => (d ? x - r[k] * (min - d) / d : x + (k === 2 ? min : 0))); this.vel.set(0, 0, 0); };
     if (nearest) hold(nearest.g, describe(nearest.g).bh.rs * HORIZON_STOP);
     if (star) hold(star.s, star.R * stopOf(star.s)); 
-    if (site) this.touch(world.s, site, ground, dt); else if (world) hold(world.s, ground?.coming(world.s) ? Math.min(floorOf(world.s), from) : floorOf(world.s)); // o chão ainda não chegou: a nave não desce mais, mas também não é empurrada
+    if (site) this.touch(world.s, site, start, ground, dt); else if (world) hold(world.s, ground?.coming(world.s) ? Math.min(floorOf(world.s), from) : floorOf(world.s)); // o chão ainda não chegou: a nave não desce mais, mas também não é empurrada
     const home = relative(this.position(), EARTH), r = len(home);
     this.atEdge = r > UNIVERSE_RADIUS * 0.9995;
     if (r > UNIVERSE_RADIUS) this.off = this.off.map((o, i) => o - home[i] * (1 - UNIVERSE_RADIUS / r));
@@ -218,9 +219,13 @@ export class Ship {
   }
 
   /** Toque no chão: a nave desliza sobre ele em vez de atravessar. */
-  touch(b, was, ground, dt) {
-    const s = ground.probe(this.off); let { alt } = s;
-    if (alt < EYE) { const r = s.r + EYE / LY_M; this.off = s.up.map((x) => x * r); const n = V(s.normal), into = this.vel.dot(n); if (into < 0) this.vel.addScaledVector(n, -into); this.realSpeed = this.vel.length(); this.motion.copy(this.vel); alt = EYE; }
+  touch(b, was, from, ground, dt) {
+    let s = ground.probe(this.off), { alt } = s;
+    // Contra uma parede quase vertical, comum nas rochas, subir até o topo seria um salto: a nave escorrega por ela ou para
+    const step = V(this.off).sub(V(from)); if (alt < EYE && was.alt >= EYE && V(s.put(EYE)).sub(V(this.off)).length() > step.length() * 6 + 3 / LY_M) {
+      const n = V(was.normal), t = step.clone().addScaledVector(n, -Math.min(0, step.dot(n))), slide = [from[0] + t.x, from[1] + t.y, from[2] + t.z], q = ground.probe(slide); this.off = q.alt >= EYE ? slide : [...from]; s = ground.probe(this.off); alt = s.alt; this.vel.multiplyScalar(q.alt >= EYE ? 0.8 : 0); this.realSpeed = this.vel.length(); this.motion.copy(this.vel);
+    }
+    if (alt < EYE) { this.off = s.put(EYE); const n = V(s.normal), into = this.vel.dot(n); if (into < 0) this.vel.addScaledVector(n, -into); this.realSpeed = this.vel.length(); this.motion.copy(this.vel); alt = EYE; }
     this.site = { b, ...s, alt, sink: (was.alt - alt) / Math.max(dt, 1e-3) };
   }
 
