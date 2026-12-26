@@ -94,7 +94,7 @@ void main(){
   vec3 q=pos-n*.03+(Ng*t*(1.-.22*bend*t)+lean*bend*t*t+uWindTo*gust*t*t)*h; vec3 rel=uAt+q; wide=max(wide,dist*.62/uPx); q+=side*aBlade.x*wide*(1.-t*t);
   vec3 V=normalize(-(uAt+q)), N=normalize(Ng*1.2+lean*(.5-t*.3)+side*aBlade.x*.35), near=mix(land*1.7,uVegCol*mix(1.,1.5,w.z),uReal>.5?.3:.62), c=mix(near*(.75+.5*w.y),near*vec3(1.5,1.28,.72),t*.45*z.w*z.w)*mix(.42,1.18,t);
   float ndl=dot(Ng,S), ec=eclipse(b/uR), lit=(max(0.,dot(N,S))*.85+.12)*smoothstep(-.02,.06,ndl); vec3 light=uSunCol*ec*sunTint(ndl), sky=uSunCol*ec*skyGlow(ndl);
-  if(uCloudH>0.){ if(uCloudFull>.5){ sky=sky*.6+uCloudCol*light*pow(max(0.,ndl*.92+.08),.9)*.34; light*=.12; } else { vec3 u=normalize(p+S*uCloudH*(uVol>0.?.35:1.)/max(ndl,.12)); float o=1.-.6*deckMap(u,.01/uR)*smoothstep(0.,.2,ndl); if(uVol>0.){ vec4 y=skyAt(u); o=mix(o,1.-max(.86*smoothstep(.2,.62,y.r),.95*y.g)*smoothstep(0.,.12,ndl),uVol); } light*=o; sky*=mix(1.,o,.5); } }
+  if(uCloudH>0.){ if(uCloudFull>.5){ sky=sky*.6+uCloudCol*light*pow(max(0.,ndl*.92+.08),.9)*.34; light*=.12; } else { vec3 u=normalize(p+S*(uVol>0.?uCloudH*.35:uDeckH)/max(ndl,.12)); float o=1.-.6*deckMap(u,.01/uR)*smoothstep(0.,.2,ndl); if(uVol>0.){ vec4 y=skyAt(u); o=mix(o,1.-shadeOf(y)*smoothstep(0.,.12,ndl),uVol); } light*=o; sky*=mix(1.,o,.5); } }
   vec3 col=c*(sky*.95+uAmb), sun=c*lit*light+c*vec3(1.1,1.25,.5)*light*pow(max(0.,dot(-V,S)),4.)*t*.9*smoothstep(-.02,.06,ndl);   // contra o Sol, a lâmina deixa passar luz
   col+=mix(c,sqrt(max(c,0.))*.4,.5)*uLamp*max(0.,dot(N,normalize(V+Ng*.8)))/(1.+dist*dist/2e4); if(uFlash>0.){ vec3 f=uFlashAt-uOrigin-q; col+=c*vec3(.6,.75,1.)*uFlash*max(0.,dot(Ng,normalize(f)))*2.4/(1.+dot(f,f)/4e6); }
   // A sombra fica para o pixel: compará-la no vértice derruba o driver no Direct3D

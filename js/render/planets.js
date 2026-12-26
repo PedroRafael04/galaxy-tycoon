@@ -13,6 +13,7 @@ import { pointFrag, pointVert, RSUN_LY } from './glsl-stars.js';
 import { Terrain } from './terrain.js';
 import { angleOf, setAngle, turnOf } from '../planet/spin.js';
 import { LY_M } from '../config.js';
+import { BROKEN, layerOf } from '../planet/weather.js';
 import { beltFrag, beltVert, bodyVert, gasFrag, lineFrag, lineVert, planetFrag, quadVert, rockFrag, solidFrag } from './glsl-planet.js';
 
 const val = (value) => ({ value }), clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), RAD = Math.PI / 180;
@@ -20,6 +21,7 @@ const lin = (h) => { const c = new THREE.Color(h); return new THREE.Vector3(c.r,
 const V3 = () => new THREE.Vector3(), dirAt = (lat, lon) => V3().set(Math.cos(lat * RAD) * Math.cos(lon * RAD), Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD));
 const FULL = { depthTest: false, depthWrite: false }, OVER = { ...FULL, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }, ADD = { ...OVER, blendDst: THREE.OneFactor };
 const b0 = (b) => b.cls === 'terra' || b.cls === 'ocean'; // onde há chuva e vida, a pedra não tem a cor do solo
+const layered = (b) => layerOf(b)?.kind === BROKEN; // nuvens separadas, em três alturas: precisam de um mapa a mais
 const POOL = 16, ROCKS = 5, DISC = 0.7, DOTS = 400; // corpos desenhados como esfera; raio mínimo em pixels; corpos desenhados como ponto
 const floats = (names) => Object.fromEntries(names.map((n) => [n, val(0)])), vecs = (names) => Object.fromEntries(names.map((n) => [n, val(V3())])), four = (n) => val(Array.from({ length: n }, () => new THREE.Vector4(0, 0, 0, 0)));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -49,10 +51,10 @@ export class Planets {
   constructor(renderer, scene) {
     this.renderer = renderer; this.scene = scene; this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), null); this.quad.frustumCulled = false; this.bakeScene = new THREE.Scene(); this.bakeScene.add(this.quad); this.flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); blank.needsUpdate = true; this.blank = blank; this.images = new Map(); this.maps = new Map(); this.winds = new Map(); /* giro das nuvens de cada corpo */ this.glare = 0; this.rings = new Map(); this.quality = 1; this.pace = 1; /* fatias maiores quando a placa tem folga */ this.lines = true; this.near = []; this.shown = []; this.system = null; this.size = 0; this.closest = null;
-    this.solid = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: quadVert, fragmentShader: solidFrag, ...FULL, uniforms: { ...vecs(['uSeed', 'uP0', 'uP1', 'uP2', 'uP3', 'uP4', 'uSeaCol', 'uShelf', 'uVegCol', 'uTwoCol', 'uCrackCol', 'uTint']), ...floats(['uW', 'uCrater', 'uRay', 'uCrack', 'uRidge', 'uDune', 'uVolc', 'uLava', 'uFreq', 'uRelief', 'uSea', 'uVeg', 'uIce', 'uTwo', 'uBelt', 'uMare', 'uEye', 'uHot', 'uSoft', 'uGain', 'uMapOn', 'uExtraOn', 'uCover', 'uStyle', 'uBloom']), uOct: val(6), uMap: val(blank), uExtra: val(blank), uMark: four(8), uMarkC: four(8), uMarkK: val(new Array(8).fill(1)), uMarks: val(0) } });
+    this.solid = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: quadVert, fragmentShader: solidFrag, ...FULL, uniforms: { ...vecs(['uSeed', 'uP0', 'uP1', 'uP2', 'uP3', 'uP4', 'uSeaCol', 'uShelf', 'uVegCol', 'uTwoCol', 'uCrackCol', 'uTint']), ...floats(['uW', 'uCrater', 'uRay', 'uCrack', 'uRidge', 'uDune', 'uVolc', 'uLava', 'uFreq', 'uRelief', 'uSea', 'uVeg', 'uIce', 'uTwo', 'uBelt', 'uMare', 'uEye', 'uHot', 'uSoft', 'uGain', 'uMapOn', 'uExtraOn', 'uCover', 'uStyle', 'uBloom', 'uLayers']), uOct: val(6), uMap: val(blank), uExtra: val(blank), uMark: four(8), uMarkC: four(8), uMarkK: val(new Array(8).fill(1)), uMarks: val(0) } });
     this.gas = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: quadVert, fragmentShader: gasFrag, ...FULL, uniforms: { ...vecs(['uSeed', 'uP0', 'uP1', 'uP2', 'uP3', 'uP4', 'uTint']), ...floats(['uW', 'uBands', 'uTurb', 'uContrast', 'uWisps', 'uHex', 'uPolar', 'uMapOn', 'uWash', 'uSwirl', 'uGrad', 'uAurora']), uMap: val(blank), uStorms: val(0), uStorm: four(8), uStormC: four(8), uMark: four(8), uMarkC: four(8), uMarkK: val(new Array(8).fill(1)), uMarks: val(0) } });
     const mesh = (mat) => { const m = new THREE.Mesh(this.quad.geometry, mat); m.frustumCulled = false; m.visible = false; scene.add(m); return m; };
-    this.makeBall = () => new THREE.ShaderMaterial({ vertexShader: bodyVert, fragmentShader: planetFrag, ...OVER, uniforms: { ...LIGHTS(), uT0: val(blank), uT1: val(blank), uRing: val(blank), uRingR: val(new THREE.Vector4(0, 0, 0, 0)), ...vecs(['uGlowCol', 'uCloudCol', 'uCloudDark', 'uRay', 'uHaze', 'uRingTint']), ...floats(['uW', 'uFlat', 'uSpin', 'uCloudSpin', 'uCloudH', 'uCloudFull', 'uGas', 'uSpec', 'uGlow', 'uNight', 'uDay', 'uFlow', 'uDetail', 'uBands', 'uGrow', 'uGone', 'uMie', 'uH', 'uTop', 'uDust']) } });
+    this.makeBall = () => new THREE.ShaderMaterial({ vertexShader: bodyVert, fragmentShader: planetFrag, ...OVER, uniforms: { ...LIGHTS(), uT0: val(blank), uT1: val(blank), uT2: val(blank), uRing: val(blank), uRingR: val(new THREE.Vector4(0, 0, 0, 0)), ...vecs(['uGlowCol', 'uCloudCol', 'uCloudDark', 'uRay', 'uHaze', 'uRingTint']), ...floats(['uW', 'uFlat', 'uSpin', 'uCloudSpin', 'uCloudH', 'uDeckH', 'uHighH', 'uCloudFull', 'uGas', 'uSpec', 'uGlow', 'uNight', 'uDay', 'uFlow', 'uDetail', 'uBands', 'uGrow', 'uGone', 'uMie', 'uH', 'uTop', 'uDust']) } });
     this.makeRock = () => new THREE.ShaderMaterial({ vertexShader: bodyVert, fragmentShader: rockFrag, ...OVER, uniforms: { ...LIGHTS(), ...vecs(['uSeed', 'uAx', 'uP0', 'uP1', 'uP2', 'uP3', 'uP4']), ...floats(['uSpin', 'uRough', 'uCrater', 'uBoulder', 'uBilobe', 'uRavioli', 'uTopShape', 'uBend', 'uSpec']), uMark: four(4), uMarkC: four(4), uMarks: val(0) } });
     this.balls = Array.from({ length: POOL }, () => mesh(this.makeBall())); this.rocks = Array.from({ length: ROCKS }, () => mesh(this.makeRock()));
     // Corpos distantes: pontos com o brilho da luz refletida, na mesma escala das estrelas
@@ -74,11 +76,11 @@ export class Planets {
       s.forEach(([lat, lon, rad, col, k], i) => { const d = dirAt(lat, lon), c = lin(col); u.uStorm.value[i].set(d.x, d.y, d.z, rad); u.uStormC.value[i].set(c.x, c.y, c.z, k); }); return m;
     }
     for (const k of ['Crater', 'Ray', 'Crack', 'Ridge', 'Dune', 'Volc', 'Lava', 'Freq', 'Relief', 'Sea', 'Veg', 'Ice', 'Two', 'Belt', 'Mare', 'Eye', 'Hot', 'Soft', 'Gain', 'Bloom']) u[`u${k}`].value = o[k.toLowerCase()];
-    u.uExtraOn.value = extra && !extra.failed ? 1 : 0; u.uExtra.value = extra ?? this.blank; u.uCover.value = o.clouds?.cover ?? 0; u.uStyle.value = o.clouds?.style ?? 0; u.uOct.value = W > 1500 ? 7 : W > 600 ? 6 : 4;
+    u.uExtraOn.value = extra && !extra.failed ? 1 : 0; u.uExtra.value = extra ?? this.blank; u.uCover.value = o.clouds?.cover ?? 0; u.uStyle.value = o.clouds?.style ?? 0; u.uLayers.value = layered(b) ? 1 : 0; u.uOct.value = W > 1500 ? 7 : W > 600 ? 6 : 4;
     u.uSeaCol.value.copy(lin(o.seaCol)); u.uShelf.value.copy(lin(o.shelf)); u.uVegCol.value.copy(lin(o.vegCol)); u.uTwoCol.value.copy(lin(o.twoCol)); u.uCrackCol.value.copy(lin(o.crackCol));
     const l = o.marks.slice(0, 8); u.uMarks.value = l.length; l.forEach((k, i) => { const d = dirAt(k.lat, k.lon), c = lin(k.col ?? o.pal[1]); u.uMark.value[i].set(d.x, d.y, d.z, k.r); u.uMarkC.value[i].set(c.x, c.y, c.z, k.type); u.uMarkK.value[i] = k.k; }); return m;
   }
-  target(W, mip = true) { const t = new THREE.WebGLRenderTarget(W, W / 2, { count: 2, depthBuffer: false, generateMipmaps: false, magFilter: THREE.LinearFilter, minFilter: mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, wrapS: THREE.RepeatWrapping }); t.textures.forEach((x) => { x.wrapS = THREE.RepeatWrapping; x.generateMipmaps = false; }); return t; }
+  target(W, mip = true, b = null) { const t = new THREE.WebGLRenderTarget(W, W / 2, { count: b && layered(b) ? 3 : 2, depthBuffer: false, generateMipmaps: false, magFilter: THREE.LinearFilter, minFilter: mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, wrapS: THREE.RepeatWrapping }); t.textures.forEach((x) => { x.wrapS = THREE.RepeatWrapping; x.generateMipmaps = false; }); return t; }
   strip(rt, mat, y0, h, last) {
     const r = this.renderer, old = r.getRenderTarget(), auto = r.autoClear; this.quad.material = mat; rt.scissorTest = true; rt.scissor.set(0, y0, rt.width, h); if (last) rt.textures.forEach((x) => { x.generateMipmaps = true; });
     r.autoClear = false; r.setRenderTarget(rt); r.render(this.bakeScene, this.flat); r.setRenderTarget(old); r.autoClear = auto;
@@ -95,8 +97,8 @@ export class Planets {
     let best = null, body = null; for (const b of this.shown) { const e = this.maps.get(b.id); if (e?.job && e.seen === this.tick && (!best || (best.rt && !e.rt) || (!!best.rt === !!e.rt && e.want > best.want))) { best = e; body = b; } }
     let left = 3; while (best && left-- > 0) {
       const j = best.job, m = this.dressBake(body, best.rt || j.W <= 256 ? j.W : 256); if (!m) return;
-      if (!best.rt) { const W = Math.min(256, j.W), rt = this.target(W); this.strip(rt, m, 0, W / 2, true); best.rt = rt; best.W = W; if (j.W <= W) best.job = null; best = null; for (const b of this.shown) { const e = this.maps.get(b.id); if (e?.job && !e.rt && e.seen === this.tick) { best = e; body = b; break; } } continue; }
-      j.rt ??= this.target(j.W); const H = j.W / 2, h = Math.min(H - j.y, Math.max(8, Math.round((j.W > 3000 ? 12 : j.W > 1500 ? 24 : 64) * Math.min(1, this.quality) * this.pace))); this.strip(j.rt, m, j.y, h, j.y + h >= H); j.y += h;
+      if (!best.rt) { const W = Math.min(256, j.W), rt = this.target(W, true, body); this.strip(rt, m, 0, W / 2, true); best.rt = rt; best.W = W; if (j.W <= W) best.job = null; best = null; for (const b of this.shown) { const e = this.maps.get(b.id); if (e?.job && !e.rt && e.seen === this.tick) { best = e; body = b; break; } } continue; }
+      j.rt ??= this.target(j.W, true, body); const H = j.W / 2, h = Math.min(H - j.y, Math.max(8, Math.round((j.W > 3000 ? 12 : j.W > 1500 ? 24 : 64) * Math.min(1, this.quality) * this.pace))); this.strip(j.rt, m, j.y, h, j.y + h >= H); j.y += h;
       if (j.y >= H) { best.rt.dispose(); best.rt = j.rt; best.W = j.W; best.job = null; } return;
     }
     for (const [k, e] of this.maps) if (e.W > 2048 && e.seen !== this.tick) { e.rt?.dispose(); e.job?.rt?.dispose(); e.big?.rt.dispose(); this.maps.delete(k); } // os maiores ocupam muita memória: só ficam enquanto o corpo está à vista
@@ -115,7 +117,7 @@ export class Planets {
     }
     const gas = o.mode === 'gas', c = o.clouds; u.uFlat.value = b.flat ?? 0; u.uGas.value = gas ? 1 : 0; u.uSpec.value = o.spec ?? 0; u.uDetail.value = gas ? 0 : 1; u.uBands.value = o.bands ?? 0; u.uFlow.value = gas ? 0.05 : 0;
     const T = b.Teq ?? b.T, hot = lin('#ff5a14').lerp(lin('#ffd08a'), clamp((T - 1500) / 1800)); u.uGlowCol.value.copy(o.aurora ? lin(o.aurora) : gas ? hot : o.extra ? lin('#ffc36b') : lin(o.glowCol ?? '#ff5a12')); u.uGlow.value = o.aurora ? 0.55 : gas ? 1.5 * (o.glow ?? 0) : o.extra ? 1.1 : o.lava || o.volc ? 3.2 : 0; u.uNight.value = o.extra || o.aurora ? 1 : 0; u.uDay.value = gas ? o.day ?? 0 : 0;
-    u.uCloudH.value = c?.cover > 0 ? c.height : 0; u.uCloudFull.value = c?.style ? 1 : 0; u.uCloudCol.value.copy(lin(c?.col ?? '#ffffff')); u.uCloudDark.value.copy(lin(c?.dark ?? '#dddddd'));
+    u.uCloudH.value = u.uDeckH.value = c?.cover > 0 ? c.height : 0; u.uHighH.value = 0; if (layered(b)) { u.uHighH.value = c.height; u.uDeckH.value = c.height * 0.32; } u.uCloudFull.value = c?.style ? 1 : 0; u.uCloudCol.value.copy(lin(c?.col ?? '#ffffff')); u.uCloudDark.value.copy(lin(c?.dark ?? '#dddddd'));
     u.uH.value = air?.H ?? 0; u.uTop.value = air ? air.H * 9 : 0; u.uRay.value.set(...(air?.ray ?? [0, 0, 0])); u.uMie.value = air?.mie ?? 0; u.uDust.value = air?.dust ?? 0; u.uHaze.value.set(...(air?.haze ?? [1, 1, 1]));
     if (b.rings) { u.uRing.value = this.ringOf(b); u.uRingR.value.set(b.rings.in, b.rings.out, b.rings.alpha, 0); } else u.uRingR.value.set(0, 0, 0, 0);
   }
@@ -130,7 +132,7 @@ export class Planets {
     const X = side(v.x, v.z, tx), Y = side(v.y, v.z, t); mesh.visible = !!X && !!Y && X[0] < X[1] && Y[0] < Y[1] && (low || !(v.z > E * R)); if (!mesh.visible) return false; const pad = 2 / px; u.uRect.value.set(X[0] - pad, Y[0] - pad, X[1] + pad, Y[1] + pad);
     const lamp = sun ? L : this.lampOf(b, L), S = sun ?? L.star.map((x, i) => x + b.h.sun.d[i] - rel[i]), sd = Math.hypot(...S); u.uSun.value.set(S[0] / sd, S[1] / sd, S[2] / sd).applyMatrix3(inv); u.uSunCol.value.copy(lamp.color); u.uSunSize.value = sun ? 0.005 : clamp(lamp.size / sd, 0.0005, 0.35); u.uPx.value = px; u.uFade.value = fade; u.uTime.value = time % 9000; u.uAmb.value = lamp.dark ? 0.05 : 0.006;
     const occ = u.uOcc.value; let n = 0; if (!sun) for (const o of this.neighbours(b)) { if (n > 3) break; const r = o.d.map((x, i) => (x - b.d[i]) / R); v.set(...r).applyMatrix3(inv); occ[n++].set(v.x, v.y, v.z, o.R / R); } while (n < 4) occ[n++].set(0, 0, 0, 0);
-    if (u.uT0) { const m = this.maps.get(b.id); if (!m?.rt) { mesh.visible = false; return false; } u.uT0.value = m.rt.textures[0]; u.uT1.value = m.rt.textures[1]; u.uW.value = m.W; u.uCloudSpin.value = b.locked ? 0 : this.winds.get(b.id) ?? 0; }
+    if (u.uT0) { const m = this.maps.get(b.id); if (!m?.rt) { mesh.visible = false; return false; } u.uT0.value = m.rt.textures[0]; u.uT1.value = m.rt.textures[1]; u.uT2.value = m.rt.textures[2] ?? this.blank; u.uW.value = m.W; u.uCloudSpin.value = b.locked ? 0 : this.winds.get(b.id) ?? 0; }
     return true;
   }
   /** Luz do anfitrião de um corpo. Em volta de um buraco negro sem disco só há a claridade tênue das estrelas, reforçada para se ver a forma do mundo. */
@@ -234,9 +236,9 @@ export class Planets {
   thumbnail(b, canvas, studio) {
     const H = canvas.height, big = isPhoto(canvas), aspect = canvas.width / H, rock = visual(b).look.mode === 'rock', E = this.reachOf(b); let done = true;
     if (!rock) {
-      let e = this.maps.get(b.id); if (!e?.rt) { const m = this.dressBake(b, 256), rt = m && this.target(256); if (!m) return false; this.strip(rt, m, 0, 128, true); this.maps.set(b.id, e = Object.assign(e ?? { job: null, seen: -1, want: 0 }, { W: 256, rt })); }
+      let e = this.maps.get(b.id); if (!e?.rt) { const m = this.dressBake(b, 256), rt = m && this.target(256, true, b); if (!m) return false; this.strip(rt, m, 0, 128, true); this.maps.set(b.id, e = Object.assign(e ?? { job: null, seen: -1, want: 0 }, { W: 256, rt })); }
       if (big && e.W < 1024) { // a foto sai logo com o mapa pequeno e ganha nitidez em poucos quadros, sem travar a cena
-        const m = this.dressBake(b, 1024), g = e.big ??= { rt: this.target(1024), y: 0 }, h = Math.min(512 - g.y, 64 * this.pace); if (!m) return false; this.strip(g.rt, m, g.y, h, g.y + h >= 512); g.y += h;
+        const m = this.dressBake(b, 1024), g = e.big ??= { rt: this.target(1024, true, b), y: 0 }, h = Math.min(512 - g.y, 64 * this.pace); if (!m) return false; this.strip(g.rt, m, g.y, h, g.y + h >= 512); g.y += h;
         if (g.y >= 512) { e.rt.dispose(); e.rt = g.rt; e.W = 1024; e.big = null; } else { done = false; if (canvas.dataset.early) return false; canvas.dataset.early = 1; }
       }
     }

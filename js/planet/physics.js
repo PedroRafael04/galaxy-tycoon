@@ -53,6 +53,21 @@ export const placeOf = (light, zone, loose = false) => (!zone ? (light > 1.1 ? '
  * e mantém o magma por até `magma` (Hamano et al., 2013); na zona habitável ele chove, e a crosta fecha em `crust`.
  */
 export const AGES = { crust: 0.004, magma: 0.1, air: 0.6, sea: 1, microbes: 1.5, plants: 3.8 };
+/**
+ * Chance de um mundo com mar abrigar vida, de 0 a 1: { fit: quanto ele serve à vida como a conhecemos, microbes, complex }.
+ *
+ * O que vem da ciência é a ordem das coisas: água líquida, calor ameno, pressão, uma estrela calma e, acima de tudo, tempo. Na Terra os micróbios
+ * vieram em poucas centenas de milhões de anos, e as plantas e os animais, só depois de 4 bilhões. O que ninguém sabe é com que frequência
+ * isso se repete. O jogo escolhe um universo generoso: onde há mar e tempo, a vida quase sempre surge, e nos melhores mundos ela costuma ficar complexa.
+ * @param w { T (K), P (bar), age (bilhões de anos), water (fração coberta), sunT (K da estrela) }
+ */
+export function lifeOdds({ T, P, age, water, sunT = 5700 }) {
+  const s = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); }, p = Math.log10(P), since = (from, to) => clamp((age - from) / (to - from));
+  const warm = s(254, 277, T) * (1 - s(304, 330, T)), press = s(-1.1, -0.4, p) * (1 - 0.8 * s(0.5, 1.5, p)); // ar rarefeito deixa passar a radiação; ar esmagador fecha o céu às plantas
+  const star = sunT < 3900 ? 0.78 + 0.22 * s(2700, 3900, sunT) : 1 - 0.4 * s(6100, 7600, sunT), fit = warm * (0.3 + 0.7 * press) * star; // anãs vermelhas têm erupções; as estrelas quentes, muito ultravioleta
+  const complex = age < AGES.plants || T < 262 || P > 12 ? 0 : fit * (0.38 + 0.57 * since(AGES.plants, 9)) * (water < 1 ? 1 : 0.55); // sem terra firme, faltam nutrientes no mar
+  return { fit, complex, microbes: age < AGES.microbes ? 0 : Math.max(complex, (0.5 + 0.45 * since(AGES.microbes, 4)) * (0.55 + 0.45 * fit)) };
+}
 /** Quanto tempo depois da estrela (bilhões de anos) um corpo se forma. */
 export function delay(b, rng) {
   if (b.kind === 'asteroid' || b.kind === 'comet' || b.kind === 'dwarf' || b.cls === 'captured') return rng.range(0.0008, 0.006); // sobras do disco: os mais velhos
@@ -164,13 +179,13 @@ export function interior(b, rng) {
 }
 
 /**
- * Decide a superfície e a atmosfera de um corpo sólido. Altera b: cls, P, air, T, water, A, life, bio.
+ * Decide a superfície e a atmosfera de um corpo sólido. Altera b: cls, P, air, T, water, A, life, bio (0 nada, 1 micróbios ou vida só no mar, 2 plantas em terra firme), deep (vida complexa no mar) e bio0.
  *
  * Garantias: sem ar, a temperatura sai só da luz, do reflexo e das marés · nenhum gás existe abaixo do ponto em que congelaria · acima de `MELT` a
  * superfície é de lava · mundo de água perto da estrela tem vapor ou perdeu a água · antes de `AGES.air` não há atmosfera, salvo o vapor primordial, e antes de `AGES.sea` não há mar · água líquida só dentro da zona habitável, de uma estrela
  * estável, com pressão e entre 0 e 55 °C · perto demais, quem tem ar passa de 60 °C · longe demais, ninguém passa de −28 °C · gelo só onde a luz é fraca.
  * @param b { M, r, bulk, light (luz recebida, Terra = 1), Teq0 (equilíbrio sem albedo), tidal (0..1) }
- * @param o { age, zone (de `habitable`), calm (falso se a estrela é gigante ou já morreu), P, water, real, lift }
+ * @param o { age, zone (de `habitable`), sunT (temperatura da estrela, para a vida), calm (falso se a estrela é gigante ou já morreu), P, water, real, lift }
  */
 export function weather(b, rng, o = {}) {
   const age = o.age ?? 4.5, where = placeOf(b.light, o.zone, o.real), ratio = holdsAir(b.M, b.r, b.light), luck = rng(), draw = rng.gauss(), dice = rng(), eq = (A) => b.Teq0 * (1 - A) ** 0.25, heat = innerHeat(b.M, age);
@@ -183,7 +198,7 @@ export function weather(b, rng, o = {}) {
     let p = P * share; if (p > co2Frost(at(p))) { let lo = -30, hi = Math.log10(p); for (let k = 0; k < 60; k++) { const m = (lo + hi) / 2; if (10 ** m > co2Frost(at(10 ** m))) hi = m; else lo = m; } p = 10 ** lo; }
     const total = rest + p; return set(cls, A, eq(A) * greenhouse(total * clamp(p / total * 8)), total, air.map((x, k) => (k === i ? [x[0], p] : [x[0], rest * x[1] / (air.reduce((t, y) => t + y[1], 0) - air[i][1])])));
   };
-  const icy = b.bulk === 'ice' || b.bulk === 'aquaria', wet = o.water ?? (b.bulk === 'aquaria' ? 1 : rng() < 0.72 ? clamp(0.6 + rng.gauss() * 0.26, 0, 0.97) : rng.range(0, 0.1)); b.water = 0; b.bio = 0; b.life = null; b.sub = null;
+  const icy = b.bulk === 'ice' || b.bulk === 'aquaria', wet = o.water ?? (b.bulk === 'aquaria' ? 1 : rng() < 0.72 ? clamp(0.6 + rng.gauss() * 0.26, 0, 0.97) : rng.range(0, 0.1)); b.water = 0; b.bio = b.bio0 = 0; b.deep = false; b.life = null; b.sub = null;
   if (b.tidal > 0.75 && b.M < 0.2 && eq(0.55) < MELT - 100) return set('volcanic', 0.55, eq(0.55) + 12, rng.range(1e-10, 3e-8), [['Dióxido de enxofre', 0.92], ['Monóxido de enxofre', 0.06], ['Enxofre', 0.02]]);
   const given = o.P != null, holds = given ? o.P > 1e-4 : age >= AGES.air && ratio < 1 && !(luck < 0.1 && b.M < 1.5 && !icy) && !(where === 'hot' && ratio > 0.55);
 
@@ -224,10 +239,11 @@ export function weather(b, rng, o = {}) {
     if (T >= 258) {
       T = Math.min(T, 326); if (b.bulk === 'aquaria' && b.M > 2.2 && !given && dice > 0.62) { b.water = 1; b.bio = 0; b.life = 'Desconhecida: a pressão e o céu fechado escondem o oceano'; return set('hycean', 0.35, clamp(T + 14, 285, 326), rng.range(4, 60), [['Hidrogênio molecular', 0.86], ['Hélio', 0.1], ['Vapor de água', 0.02], ['Metano', 0.015], ['Dióxido de carbono', 0.006]]); }
       b.water = wet > 0.95 ? 1 : wet; const all = b.water === 1, seed = rng(), mild = T > 270 && T < 313 && P < 3, was = age >= AGES.plants && mild && seed < 0.42 || age >= AGES.microbes && seed < 0.68; // `was`: a regra antiga ainda decide quantos sorteios se gastam, para os outros mundos do sistema não mudarem
-      const life = age >= AGES.plants && mild && seed < 0.1 + 0.55 * clamp((age - AGES.plants) / 5) ? (all ? 1 : 2) : age >= AGES.microbes && seed < 0.35 + 0.45 * clamp((age - AGES.microbes) / 3.5) ? 1 : 0, ox = was ? rng() : makeRng(hash(b.seed ?? 1, 0x02))(); // a vida tem mais chance quanto mais tempo teve
-      b.life = ['Nenhum sinal', 'Microbiana, só no oceano', 'Complexa, com vegetação em terra firme'][life]; b.bio = life; const co = life === 2 ? rng.range(3e-4, 0.008) : clamp(0.02 + 0.13 * P, 0.02, 0.9) * rng.range(0.8, 1);
+      b.bio0 = age >= AGES.plants && mild && seed < 0.1 + 0.55 * clamp((age - AGES.plants) / 5) ? (all ? 1 : 2) : age >= AGES.microbes && seed < 0.35 + 0.45 * clamp((age - AGES.microbes) / 3.5) ? 1 : 0; // a chance até a 0.25.0. `lookOf` ainda gasta os sorteios dela, para nenhum relevo mudar
+      const odds = lifeOdds({ T, P, age, water: b.water, sunT: o.sunT }), grown = seed < odds.complex, life = Math.max(b.bio0, grown && !all ? 2 : seed < odds.microbes ? 1 : 0), ox = was ? rng() : makeRng(hash(b.seed ?? 1, 0x02))(), most = (0.21 + 0.14 * ox) / P; // `most`: acima de uns 0,35 bar de oxigênio, os incêndios o consomem
+      b.bio = life; b.deep = all && grown; b.life = b.deep ? 'Complexa, só no oceano' : ['Nenhum sinal', 'Microbiana, só no oceano', 'Complexa, com vegetação em terra firme'][life]; const co = life === 2 && P < 3 ? rng.range(3e-4, 0.008) : clamp(0.02 + 0.13 * P, 0.02, 0.9) * rng.range(0.8, 1); // no ar espesso o gás carbônico sobra: há plantas, mas não dá para respirar
       b.sub = all ? null : b.water > 0.86 ? 'Mundo de arquipélagos' : b.water < 0.3 ? 'Mundo de mares rasos' : T < 271 ? 'Mundo de tundra' : life === 2 && T > 297 ? 'Mundo de selvas' : life === 2 ? 'Mundo de florestas' : null;
-      return set(all ? 'ocean' : 'terra', 0.3, T, P, [['Nitrogênio', 0.99 - co - (life === 2 ? 0.2 : 0)], ['Dióxido de carbono', co], ['Oxigênio', life === 2 ? 0.14 + 0.12 * ox : life ? 0.001 + 0.019 * ox : 1e-6], ['Argônio', rng.range(0.003, 0.02)], ['Vapor de água', rng.range(0.004, 0.02)]]);
+      return set(all ? 'ocean' : 'terra', 0.3, T, P, [['Nitrogênio', 0.99 - co - (life === 2 ? Math.min(0.2, most) : 0)], ['Dióxido de carbono', co], ['Oxigênio', life === 2 ? Math.min(0.14 + 0.12 * ox, most) : life ? 0.001 + 0.019 * ox : 1e-6], ['Argônio', rng.range(0.003, 0.02)], ['Vapor de água', rng.range(0.004, 0.02)]]);
     }
   }
   if ((wet > 0.12 || icy) && !thin && calm && (T0(eq, P) < 262 || b.light < 0.8)) { b.water = icy ? 1 : wet; P = Math.max(2e-3, Math.min(P, pressureFor(254, eq(0.6)))); return chill('snowball', 0.6, P, n2); }

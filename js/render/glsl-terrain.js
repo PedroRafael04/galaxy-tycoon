@@ -104,8 +104,8 @@ void main(){
   if(uRingR.y>0.&&abs(S.z)>1e-3){ float k=-p.z/S.z; if(k>0.){ float r=length((p+S*k).xy); if(r>uRingR.x&&r<uRingR.y) ec*=1.-.9*textureLod(uRing,vec2((r-uRingR.x)/(uRingR.y-uRingR.x),.5),0.).a*uRingR.z; } }
   // Do ponto até a nave, nas unidades de planetFrag: raios, com o achatamento desfeito
   vec3 V=normalize(uToBody*-vV), light=uSunCol*ec*sunTint(ndl), sky=uSunCol*ec*skyGlow(ndl), way=uToBody*vV/uR, o=uCam; way.z/=1.-uFlat; o.z/=1.-uFlat; float len=length(way); way/=len;
-  float open=1.; if(uCloudH>0.){ if(uCloudFull>.5){ sky=sky*.6+uCloudCol*light*pow(max(0.,ndl*.92+.08),.9)*.34; light*=.12; } else { vec3 q=normalize(p+S*uCloudH*(uVol>0.?.35:1.)/max(ndl,.12)); float k=1.-.6*deckMap(q,foot/uR)*smoothstep(0.,.2,ndl);
-    if(uVol>0.){ vec4 w=skyAt(q); k=mix(k,1.-max(.86*smoothstep(.2,.62,w.r),.95*w.g)*smoothstep(0.,.12,ndl),uVol*smoothstep(1.,.5,length(q*uR-uCam*uR)/uRng)); } open=smoothstep(.1,.75,k); light*=k; sky*=mix(1.,k,.5); } }
+  float open=1.; if(uCloudH>0.){ if(uCloudFull>.5){ sky=sky*.6+uCloudCol*light*pow(max(0.,ndl*.92+.08),.9)*.34; light*=.12; } else { vec3 q=normalize(p+S*(uVol>0.?uCloudH*.35:uDeckH)/max(ndl,.12)); float k=1.-.6*deckMap(q,foot/uR)*smoothstep(0.,.2,ndl);
+    if(uVol>0.){ vec4 w=skyAt(q); k=mix(k,1.-shadeOf(w)*smoothstep(0.,.12,ndl),uVol*smoothstep(1.,.5,length(q*uR-uCam*uR)/uRng)); } open=smoothstep(.1,.75,k); light*=k; sky*=mix(1.,k,.5); } }
 #ifdef OBJ
   vec3 r=objectLit(c,N,Ng,V,shade*light,light*max(0.,ndl),sky);
 #else

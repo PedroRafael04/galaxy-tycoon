@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Versão 0.25.0" src="https://img.shields.io/badge/vers%C3%A3o-0.25.0-a9e5c0?labelColor=0a1a14">
+  <img alt="Versão 0.26.0" src="https://img.shields.io/badge/vers%C3%A3o-0.26.0-a9e5c0?labelColor=0a1a14">
   <img alt="Three.js 0.170" src="https://img.shields.io/badge/three.js-0.170-a9e5c0?labelColor=0a1a14">
   <img alt="WebGL 2" src="https://img.shields.io/badge/WebGL-2-a9e5c0?labelColor=0a1a14">
   <img alt="Sem etapa de build" src="https://img.shields.io/badge/build-nenhum-a9e5c0?labelColor=0a1a14">
@@ -180,9 +180,10 @@ As fotos usadas nos mapas de Marte, da Lua, de Io, de Europa e de Ganimedes não
 | ![Nuvens da Terra vistas de 30 quilômetros](docs/img/nuvens-terra.jpg)<br>Nuvens da **Terra**, a 30 quilômetros de altura | ![Mar com ondas ao pôr do sol](docs/img/mar-ondas.jpg)<br>**Mar** ao pôr do sol |
 | ![Tempestade em alto-mar](docs/img/mar-tempestade.jpg)<br>**Tempestade** em alto-mar | ![Tempestade de poeira em Marte](docs/img/poeira-marte.jpg)<br>Tempestade de poeira em **Marte** |
 | ![Topo das nuvens de Júpiter](docs/img/nuvens-jupiter.jpg)<br>Flutuando sobre **Júpiter** | ![Nuvens de Saturno com os anéis no céu](docs/img/nuvens-saturno.jpg)<br>Flutuando sobre **Saturno**, com os anéis no céu |
+| ![Nuvens baixas e densas sobre o mar, com véus altos no céu](docs/img/nuvens-camadas.jpg)<br>**Nuvens em camadas** em um mundo gerado: densas embaixo, véus no alto | |
 
 - **Mar:** tem ondas, espuma e reflexo do céu. As ondas crescem nas tempestades, e a nave pousada balança com elas.
-- **Nuvens:** têm volume. Dá para passar por baixo, por dentro e por cima. Elas ficam nos mesmos lugares em que aparecem do espaço e fazem sombra no chão.
+- **Nuvens:** têm volume. Dá para passar por baixo, por dentro e por cima. Em mundos como a Terra há três camadas: as baixas são densas e rasas, as médias formam bancos de flocos, e as altas são véus finos de gelo. Só as de tempestade atravessam todas. Nenhum continente fica inteiro sem nuvens, nem inteiro coberto. Elas ficam nos mesmos lugares em que aparecem do espaço e fazem sombra no chão.
 - **Tempo:** cada mundo tem o que o ar e a temperatura permitem. Na Terra, chuva, neve e raios. Em Titã, chuva de metano, em gotas lentas. Em Vênus, uma chuva ácida que evapora antes de chegar ao chão. Em Marte e nos desertos, tempestades de poeira. Nos mundos de magma, cinzas. O painel diz o que está caindo.
 - **Gigantes gasosos:** não têm chão, mas a nave flutua no topo das nuvens. Desça com `W` ou use `T` (**Flutuar**). `T` de novo sobe.
 
@@ -194,12 +195,13 @@ Pousada a nave, `X` ou o botão **Sair** leva o jogador para fora. O veículo fi
 |:-:|:-:|
 | ![Veículo entre pedras em Marte](docs/img/veiculo-marte.jpg)<br>Dirigindo em **Marte** | ![Grama roxa ao lado da nave em um mundo gerado](docs/img/grama-roxa.jpg)<br>**Grama roxa** em um mundo gerado com vida |
 | ![Grama na Amazônia, na Terra](docs/img/grama-terra.jpg)<br>**Terra**, onde a foto de satélite é verde | ![Nave pousada entre as pedras de Fobos](docs/img/pedras-fobos.jpg)<br>Entre as pedras de **Fobos** |
+| ![Tufos de grama escura no chão alaranjado de Ross 128 b](docs/img/grama-ross-128b.jpg)<br>**Ross 128 b**: a vida em exoplanetas reais é suposição do jogo | |
 
 - **A pé:** ande com `W` `A` `S` `D`, corra com `Shift` e pule com `Espaço`. O pulo segue a gravidade do mundo: na Lua, ele é mais alto e mais lento que na Terra.
 - **Veículo:** chegue perto e aperte `X`. `W` e `S` aceleram e dão ré, `A` e `D` viram, `Espaço` freia, e a roda do mouse afasta a câmera. Ele sobe pedras baixas e bate nas altas.
 - **Voltar:** perto da nave, `X` entra nela. O veículo é recolhido junto, esteja onde estiver. As marcas **Nave** e **Veículo** mostram onde eles ficaram.
 - **Pedras:** cada mundo tem as suas, sempre nos mesmos lugares. Quinas vivas onde não há ar, gastas onde há vento e água.
-- **Grama:** só nasce em mundos com vida complexa, na cor da vegetação de cada um, e balança com o vento.
+- **Grama:** só nasce em mundos com vida complexa, na cor da vegetação de cada um, e balança com o vento. Todo mundo com ar respirável tem plantas, porque são elas que produzem o oxigênio. Mesmo neles, a grama falta no gelo, nos desertos e nos lugares muito altos.
 
 Em corpos minúsculos, como Fobos, um passo bastaria para sair voando. Ali, os propulsores do traje seguram o jogador no chão.
 
@@ -233,6 +235,8 @@ A temperatura também precisa fechar com a aparência. Os testes refazem a conta
 - Cinturões e luas pequenas não existem onde a poeira evaporaria.
 
 Outros testes conferem o resto da física: as órbitas vizinhas guardam a distância que a gravidade exige, nenhuma lua está dentro do limite de Roche nem longe a ponto de escapar, a matéria do interior fecha com a densidade, e a vida complexa só surge depois de 3,8 bilhões de anos, com mais chance quanto mais velho o mundo.
+
+Ninguém sabe com que frequência a vida aparece. O jogo respeita o que se conhece (temperatura, pressão, idade, água e tipo de estrela) e, no que ninguém mediu, escolhe um universo generoso: cerca de um terço dos mundos com continentes tem plantas, e mais da metade dos que passam de 7 bilhões de anos.
 
 ![Ficha de um gigante gasoso gerado](docs/img/tela-mundo-gerado.jpg)
 

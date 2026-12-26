@@ -50,7 +50,7 @@ import { getCell } from '../js/universe/cells.js';
 import { frame, sky, turn } from '../js/universe/sky.js';
 import { PASSING, closeBy, ranked } from '../js/core/rank.js';
 import { burnt, settling } from '../js/stellar/evolution.js';
-import { solidRadius } from '../js/planet/physics.js';
+import { lifeOdds, solidRadius } from '../js/planet/physics.js';
 import { STAR_GROUPS } from '../js/stellar/famous.js';
 import { clampThrottle, enters, follow, NOTCH, pace, stays, TICKS, wheelStep, zoneOf } from '../js/flight/throttle.js';
 
@@ -521,6 +521,14 @@ test('mundos: órbitas estáveis, luas no lugar, matéria que fecha com a densid
         if (!b.gas && b.core?.length && b.kind !== 'asteroid') { const f = (r) => b.core.reduce((t, x) => t + (r.test(x[0]) ? x[1] : 0), 0), ice = f(/Gelo|Água/), iron = f(/Ferro/), solid = 1 / (ice + iron / 7.9 + (1 - ice - iron) / (b.bulk === 'carbonia' ? 2.73 : 3.3)); assert.ok(b.density > solid * (b.M < 4e-6 ? 0.3 : 0.78), `${b.id}: ${b.density} contra ${solid}`); }
         if (b.kind === 'planet' && ['terra', 'ocean'].includes(b.cls) && b.age >= 3.8) { const k = +(b.age > 7); life[k][0]++; life[k][1] += b.bio === 2; } } } }
   const [young, old] = life.map(([n, x]) => x / n); assert.ok(old > young * 1.4, `complexa: ${young} antes e ${old} depois de 7 bilhões de anos`);
+});
+test('vida: abundante, mas só onde a física permite, e sem apagar a de antes', () => {
+  const at = (o) => lifeOdds({ T: 288, P: 1, age: 4.5, water: 0.7, sunT: 5772, ...o }), E = at(); assert.ok(E.complex > 0.3 && E.complex < 0.9 && E.microbes >= E.complex, JSON.stringify(E));
+  for (const o of [{ age: 3 }, { T: 250 }, { T: 345 }, { P: 40 }]) assert.ok(at(o).complex < 0.02, JSON.stringify(o)); assert.equal(at({ age: 1 }).microbes, 0); for (const o of [{ T: 265 }, { P: 0.1 }, { sunT: 2600 }, { sunT: 8000 }, { water: 1 }]) assert.ok(at(o).complex < E.complex, JSON.stringify(o)); assert.ok(at({ age: 8.5 }).complex > E.complex);
+  const part = (b, gas) => (b.air?.find(([n]) => n === gas)?.[1] ?? 0) * b.P, breathes = (b) => part(b, 'Oxigênio') > 0.1 && part(b, 'Oxigênio') < 0.5 && part(b, 'Dióxido de carbono') < 0.03, c = censusOf(galaxyById('0.0.0.0.0')); let land = 0, green = 0, air = 0;
+  for (let i = 1; i <= 3000; i++) { const s = c.byNumber(Math.floor(c.total * (i - 0.5) / 3000)); if (!s || s.real) continue; for (const b of systemOf(s).bodies) { if (b.gas) continue; assert.ok((b.bio ?? 0) >= (b.bio0 ?? 0), `${b.id}: perdeu a vida`); if (breathes(b)) { air++; assert.equal(b.bio, 2, `${b.id}: respirável sem plantas`); } if (b.cls === 'terra') { land++; green += b.bio === 2; } if (b.bio === 2) assert.ok(lookOf(b).veg > 0, `${b.id}: plantas sem cor`); } }
+  assert.ok(air > 10 && green / land > 0.25 && green / land < 0.5, `${green} de ${land} com plantas, ${air} respiráveis`);
+  for (const id of ['ross128/b', 'trappist1/e']) { const b = bodyById(`0.0.0.0.0*${id}`, starFor); assert.equal(b.bio, 2, id); assert.ok(lookOf(b).veg > 0, id); } // reais: se o ar se respira, há plantas
 });
 const h0 = (b) => b.h.s.kind !== 'bh';
 test('fichas do Sistema Solar não mostram números inválidos', () => {

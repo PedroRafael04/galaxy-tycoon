@@ -104,7 +104,7 @@ function exo(sys, entry) {
     const rho = 5.514 * M / r ** 3, solid = n.cls ? !isGas(n.cls) : r < 1.75 || (r < 2.4 && rho > 4.2), b = { h, key: slug(name.slice(name.lastIndexOf(' ') + 1)), kind: 'planet', name, alias: n.alias, note: n.note, seed: text(name), real: true, est, year, how, M, r, Teq: tq, light: h.s.L / a ** 2, Teq0: Teq, pal: n.pal, rings: n.rings, flat: n.flat, hours: n.hours, tidal: 0,
       bulk: n.bulk ?? (rho > 8.5 && M < 8 ? 'ferria' : rho < 3.4 && solid && rad && m ? 'aquaria' : 'terra'), orbit: { a, e: Math.min(0.95, e ?? 0), i: Math.abs(r2.gauss()) * 0.6 * RAD, node: r2() * TAU, w: r2() * TAU, M: r2() * TAU, days } };
     b.age = star.age - Math.min(delay(b, makeRng(hash(b.seed, 0xa9e))), star.age * 0.4); est.add('age');
-    if (solid) { weather(b, r2, { P: n.P, water: n.water ?? (n.cls === 'ocean' ? 1 : undefined), age: b.age, zone, calm, real: true, lift: n.water > 0.12 && !n.cls }); if (n.cls && b.cls !== n.cls) { b.cls = n.cls; b.sub = null; if (n.cls === 'ocean') { b.water = 1; b.bio = 0; } if (n.cls === 'lava') b.water = 0; } b.life = b.life && 'Desconhecida'; b.bio = 0; b.core = interior(b, r2); }
+    if (solid) { weather(b, r2, { P: n.P, water: n.water ?? (n.cls === 'ocean' ? 1 : undefined), age: b.age, zone, calm, sunT: h.s.T, real: true, lift: n.water > 0.12 && !n.cls }); if (n.cls && b.cls !== n.cls) { b.cls = n.cls; b.sub = null; if (n.cls === 'ocean') { b.water = 1; if (b.bio === 2) { b.bio = 1; b.deep = true; b.life = 'Complexa, só no oceano'; } } else { b.bio = 0; b.life = null; } if (n.cls === 'lava') b.water = 0; } b.bio0 = 0; b.core = interior(b, r2); }
     else { gasify(b, n.cls, zone, r2, n.Tq || n.hot || how === 'imaging' ? tq : null); }
     b.key = b.key || 'x'; if (sys.bodies.some((x) => x.key === b.key)) b.key += sys.bodies.length; finish(b, sys);
   }
@@ -140,7 +140,7 @@ function planet(sys, h, rng, a, frost, key, prev) {
   } else { b.r = gasRadius(b.M, Teq, rng()) * (light > 15 && b.M < 160 && rng() < 0.3 ? rng.range(1.3, 1.7) : 1); b.cls = 'clear'; if (kind === 'mini') b.r = Math.max(b.r, solidRadius(b.M, 'terra') * 1.28); } // com um envelope de hidrogênio, nunca é tão compacto quanto rocha pura
   const safe = nearestStable(b, prev, h); if (safe > a) { if (safe > h.hi) return null; a = b.orbit.a = safe; light = b.light = L / a ** 2 + h.extra; Teq = b.Teq0 = equilibrium(light, 1, 0); if (kind === 'rock') { const to = settle(b.bulk, light, b.M); b.r *= solidRadius(b.M, to) / solidRadius(b.M, b.bulk); b.bulk = to; } }
   const time = star.age - h.wait, early = rng.range(0.1, 0.75); b.age = time - delay(b, rng); if (b.age <= 0) { if (time < 0.0004) return null; b.age = time * early; } // em estrelas muito novas, embriões de planeta ainda em formação
-  if (kind === 'rock') { const was = b.bulk; weather(b, rng, { age: b.age, zone: h.zone, calm: h.calm }); b.core = interior(b, rng); if (was !== b.bulk) rng(); } // `rng()`: o interior de água usa um sorteio a mais
+  if (kind === 'rock') { const was = b.bulk; weather(b, rng, { age: b.age, zone: h.zone, calm: h.calm, sunT: h.s.T }); b.core = interior(b, rng); if (was !== b.bulk) rng(); } // `rng()`: o interior de água usa um sorteio a mais
   else { if (b.M > 45 && b.age < 0.1) b.r *= 1.25 - 2.5 * b.age; gasify(b, null, h.zone, rng); } // gigantes novos ainda estão encolhendo
   b.rings = ringsFor(b, rng, h.s.m); return b;
 }
@@ -151,7 +151,7 @@ function moons(sys, p, rng, frost) {
   for (let i = 0; i < count && a < room; i++) {
     const seed = hash(p.seed, i, 0x1007), r = makeRng(seed), ratio = giant ? 10 ** (r.gauss() * 0.5 - 4.5) : 10 ** r.range(-6.5, -1.9), M = clamp(p.M * ratio, 2e-9, giant ? 0.45 : p.M * 0.02), tidal = giant ? clamp(1.35 - a / 11) * clamp(p.M / 90) * (0.5 + r()) : 0, bulk = settle(cold && tidal <= 0.75 ? 'ice' : 'terra', p.light, M), round = M > 5e-6;
     const b = { key: `${++n}`, kind: 'moon', parent: p, name: `${p.name} ${roman(n)}`, seed, M, bulk, r: solidRadius(M, bulk) * (0.96 + 0.1 * makeRng(hash(seed, 0xde5))()), /* umas têm mais gelo, outras mais rocha */ Teq0: p.Teq0, light: p.light, tidal, round, orbit: orbit(r, a * rAu, r.gauss() * 0.008, r.gauss() * 0.7) }; b.orbit.frame = eq; b.age = p.age - (giant ? r.range(1e-4, 2e-3) : r.range(0.004, 0.06)); if (b.age <= 0) break; // luas de gigantes nascem do disco; as de rochosos, de um grande choque
-    if (round) weather(b, r, { age: b.age, zone: h.zone, calm: h.calm }); else { b.cls = 'captured'; b.A = 0.08; b.P = 0; b.water = 0; b.T = p.Teq0 * 0.98; b.axes = [r.range(1.05, 1.4), 1, r.range(0.7, 0.95)]; b.shape = {}; }
+    if (round) weather(b, r, { age: b.age, zone: h.zone, calm: h.calm, sunT: h.s.T }); else { b.cls = 'captured'; b.A = 0.08; b.P = 0; b.water = 0; b.T = p.Teq0 * 0.98; b.axes = [r.range(1.05, 1.4), 1, r.range(0.7, 0.95)]; b.shape = {}; }
     if (round || b.T < DUST) { b.core = interior(b, r); finish(b, sys); } else n--; a *= rich ? r.range(1.35, 1.8) : r.range(1.45, 2.3);
   }
   const extra = giant ? (rich ? rng.int(2, p.M > 45 ? 10 : 4) : rng.int(0, p.M > 45 ? 5 : 2)) : !giant && p.M < 2 && rng() < 0.2 ? rng.int(1, 2) : 0;

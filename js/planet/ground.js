@@ -112,8 +112,8 @@ export function makeGround(spec, image = null) {
   /** Quanta vegetação há em um ponto, de 0 a 1: a mancha que solidFrag pinta com a cor das plantas. Na Terra, quem decide é a cor da foto, na placa. @param over altura sobre o mar, sem unidade */
   function green(x, y, z, over) {
     if (!spec.green) return 0; if (spec.real) return 1; const f = L.freq, qx = x * f + S[0], qy = y * f + S[1], qz = z * f + S[2], cold = abs(z) + (fbm(qx * 4, qy * 4, qz * 4, 4) - 0.5) * 0.16;
-    const wet = smooth(0.36, 0.6, fbm(qx * 1.7 + 71, qy * 1.7 + 71, qz * 1.7 + 71, 4) + 0.12 * Math.cos(Math.asin(clamp(z, -1, 1)) * 6)), warm = smooth(L.ice + 0.02, L.ice - 0.25, cold) * smooth(0.95, 0.35, over), m = -0.25 + 0.5 * (L.eye - 0.5);
-    return smooth(0.12, 0.6, wet * warm * spec.green) * (L.eye > 0 ? smooth(m - 0.1, m + 0.2, x) : 1);
+    const wet = smooth(0.3, 0.5, fbm(qx * 1.7 + 71, qy * 1.7 + 71, qz * 1.7 + 71, 4) + 0.07 * Math.cos(Math.asin(clamp(z, -1, 1)) * 6)), warm = smooth(L.ice + 0.02, L.ice - 0.14, cold) * smooth(1.1, 0.5, over), m = -0.25 + 0.5 * (L.eye - 0.5);
+    return smooth(0.1, 0.45, wet * warm * spec.green) * (L.eye > 0 ? smooth(m - 0.1, m + 0.2, x) : 1);
   }
 
   const top = Math.max(rock ? 1 : 3, Math.min(13, Math.round(Math.log2(R * START)))), pock = clamp(L.crater, 0, 1), out = { h: 0, coarse: 0, tone: 0 }; // top: a maior grade do detalhe tem 2^top metros

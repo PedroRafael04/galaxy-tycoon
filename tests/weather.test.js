@@ -4,8 +4,10 @@ import { galaxyById } from '../js/universe/cells.js';
 import { starById } from '../js/stellar/census.js';
 import { bodyById } from '../js/planet/system.js';
 import { ALL, MOST, swell, wavesAt } from '../js/planet/waves.js';
-import { airTemp, fallSpeed, FULL, GAS, hoverOf, layerOf, snowAt, THIN, weatherOf } from '../js/planet/weather.js';
+import { airTemp, BROKEN, fallSpeed, FULL, GAS, hoverOf, layerOf, snowAt, THIN, weatherOf } from '../js/planet/weather.js';
 import { LY_M } from '../js/config.js';
+import { readFileSync } from 'node:fs';
+import { planetFrag, solidFrag } from '../js/render/glsl-planet.js';
 import * as clouds from '../js/render/glsl-clouds.js';
 import * as terrain from '../js/render/glsl-terrain.js';
 
@@ -39,5 +41,13 @@ test('tempo: cada mundo recebe o que o ar e a temperatura dele permitem', () => 
   const kind = (n) => weatherOf(body(n))?.fall; assert.equal(kind('sol/terra'), 'water'); assert.equal(kind('sol/marte'), 'dust'); assert.equal(kind('sol/venus'), 'acid'); assert.equal(kind('sol/saturno-tita'), 'methane'); assert.equal(kind('681000000/f'), 'ash'); assert.equal(weatherOf(body('sol/marte')).bolts, 0);
   const T = body('sol/terra'); assert.ok(snowAt(T, 0, 0) < 0.01 && snowAt(T, 0.98, 0) > 0.9 && snowAt(T, 0, 7000) > 0.9); assert.ok(airTemp(T, 0) > 290 && airTemp(T, 1) < 270); assert.ok(fallSpeed(T, 'water', 0) > 5 && fallSpeed(T, 'water', 1) < 2);
   assert.ok(fallSpeed(body('sol/saturno-tita'), 'methane') < 3); // gravidade fraca e ar denso: as gotas caem devagar
+});
+test('nuvens: três alturas só onde elas são separadas, e o mapa a mais chega a todos os shaders que o leem', () => {
+  for (const [id, kind] of [['sol/terra', BROKEN], ['sol/marte', THIN], ['sol/venus', FULL], ['sol/jupiter', GAS]]) assert.equal(layerOf(body(id)).kind, kind, id);
+  assert.match(solidFrag, /layout\(location=2\) out vec4 o2/); assert.match(solidFrag, /o2=vec4\(tiers/); for (const [k, s] of Object.entries({ planetFrag, coverFrag: terrain.coverFrag, weatherFrag: clouds.weatherFrag, cloudFrag: clouds.cloudFrag })) assert.match(s, /uniform sampler2D [^;]*\buT2\b/, k);
+  for (const f of ['clouds', 'terrain', 'planets']) for (const u of ['uDeckH', 'uHighH', 'uT2']) assert.ok(readFileSync(new URL(`../js/render/${f}.js`, import.meta.url), 'utf8').includes(u), `${f}.js sem ${u}`);
+});
+test('nuvens: o véu alto é calculado fora de qualquer if, que derruba o compilador da placa', () => {
+  const line = clouds.cloudFrag.split('\n').filter((l) => /=cirrus\(o,d,uAlt/.test(l)); assert.equal(line.length, 1); assert.match(line[0], /^\s*\{ float t; vec4 h=cirrus\(/);
 });
 test('nuvens e mar: os shaders chegam inteiros, sem sobras da montagem', () => { for (const m of [clouds, terrain]) for (const [k, s] of Object.entries(m)) { assert.ok(s.trimEnd().endsWith('}') && s.length > 60, k); assert.ok(!/undefined|\[object|\$\{/.test(s), k); assert.equal(s.split('{').length, s.split('}').length, k); } });

@@ -36,7 +36,7 @@ vec3 pal(float t){ t=clamp(t,0.,1.)*4.; return t<1.?mix(uP0,uP1,t):t<2.?mix(uP1,
 `;
 
 export const solidFrag = /* glsl */`${NOISE}${BAKE}
-uniform float uCrater,uRay,uCrack,uRidge,uDune,uVolc,uLava,uFreq,uRelief,uSea,uVeg,uIce,uTwo,uBelt,uMare,uEye,uHot,uSoft,uGain,uMapOn,uExtraOn,uCover,uStyle,uBloom; uniform int uOct;
+uniform float uCrater,uRay,uCrack,uRidge,uDune,uVolc,uLava,uFreq,uRelief,uSea,uVeg,uIce,uTwo,uBelt,uMare,uEye,uHot,uSoft,uGain,uMapOn,uExtraOn,uCover,uStyle,uBloom,uLayers; uniform int uOct; layout(location=2) out vec4 o2; /* nuvens em separado: baixas, médias e altas */
 uniform vec3 uSeaCol,uShelf,uVegCol,uTwoCol,uCrackCol,uTint; uniform sampler2D uMap,uExtra;
 float rays;
 float lum(vec3 c){ return dot(c,vec3(.3,.55,.15)); }
@@ -63,6 +63,22 @@ float height(vec3 p){
   if(uBelt>0.) h+=1.1*uBelt*exp(-sq(p.z*28.))*(.6+.8*n3(p*30.));
   return h+marksH(p);
 }
+vec3 tiers=vec3(0.);
+/** De ruído a fração: o ruído somado se acumula perto de 0,5, e aqui cada valor de 0 a 1 passa a cobrir a mesma área */
+float even(float x,float w){ return smoothstep(.5-w,.5+w,x); }
+/**
+ * Nuvens separadas, em três alturas. Os grandes sistemas (sys) só aumentam ou diminuem a chance de haver nuvem: quem decide onde cada uma está é um
+ * ruído bem menor que um continente. Por isso nenhuma região inteira fica sem nada nem fechada por completo. photo: nuvens da foto da Terra
+ */
+float skies(vec3 p,float lat,float photo){
+  float wet=.5+.5*cos(lat*6.); vec3 z=p*2.2+uSeed.zxy; z+=warp3(z*1.1)*1.5; z+=warp3(z*2.7+7.)*.55;   // chuvosas no equador e a 60 graus, secas a 30
+  float sys=even(fbm(z*vec3(1.,1.,1.5),6),.24), g=fbm(p*vec3(8.,8.,11.)+uSeed+warp3(p*3.)*1.5+warp3(p*9.+3.)*.7,6), s=fbm(p*46.+uSeed.yzx+warp3(p*17.)*1.8,5);
+  float want=clamp(uCover*(.5+.42*wet)+(sys-.5)*.62*min(1.,uCover*2.),uCover*.38,.9), u=even(g*.66+s*.34,.2);
+  float low=smoothstep(.88-want,1.42-want*.8,u)*mix(.72,1.,smoothstep(.45,.9,sys))*mix(.7,1.12,smoothstep(.35,.62,s)); low=min(1.,low); if(uLayers<.5) return low*.8;
+  float mid=0., high=0.; { vec3 m=p*3.4+uSeed.yzx*1.3; m+=warp3(m*1.4)*1.3; float v=even(fbm(m*vec3(1.,1.,1.7),5)*.55+fbm(p*24.+warp3(p*9.)*2.2,4)*.45,.19), w=.1+uCover*(.3+.35*sys); mid=smoothstep(1.-w,1.3-w,v)*.9; }
+  { vec3 m=vec3(p.xy,p.z*2.6)*2.4+uSeed.zxy; m+=warp3(p*2.6+uSeed)*1.8; vec3 r=p+warp3(p*2.2+uSeed.yzx)*.16+warp3(p*9.)*.035; float v=even(fbm(m,5)*.75+fbm(p*17.+uSeed,4)*.25,.2), f=even(fbm(vec3(r.xy*9.,r.z*50.)+uSeed,6),.26), w=.3+uCover*.5; high=smoothstep(1.-w,1.6-w,v*.72+f*.28)*(.6+.4*f); }
+  if(uExtraOn>.5){ low=max(photo,low*.55*smoothstep(.35,.05,photo)); mid*=.55; high*=.8; }
+  tiers=vec3(low,mid,high); return 1.-(1.-low)*(1.-.62*mid); }
 void main(){
   vec3 p=dirOf(vUv), q=p*uFreq+uSeed; float lat=(vUv.y-.5)*3.14159265, h=height(p), ray=rays, e=3.14159265*2./uW;
   vec3 pe=dirOf(vUv+vec2(e/max(cos(lat),.02)/6.2831853,0.)), pn=dirOf(vUv+vec2(0.,e/3.14159265));
@@ -87,7 +103,7 @@ void main(){
     float f=3.; for(int k=0;k<3;k++){ vec3 u=p*f+uSeed, i=floor(u), s=step(.5,u-i)*2.-1.; for(int j=0;j<8;j++){ vec3 g=i+vec3(j&1,(j>>1)&1,j>>2)*s, r=h33(g+2.2); if(r.z>.5*uVolc) continue; vec3 o=g+.3+.4*h33(g+8.); float d=length(u-o)/(.08+.2*r.x)+(n3(u*6.)-.5)*.5;
       c=mix(c,r.y>.6?uP4:r.y>.3?uP3*1.1:uP0,.75*smoothstep(1.3,.7,d)); float pit=smoothstep(.36,.22,d); c=mix(c,vec3(.02,.015,.012),pit); if(r.y>.45) glow=max(glow,pit*smoothstep(.3,.05,d+n3(u*22.)*.25)); } f*=1.9; } }
   float cold=abs(p.z)+(fbm(q*4.,4)-.5)*.16;
-  if(uVeg>0.){ float wet=smoothstep(.36,.6,fbm(q*1.7+71.,4)+.12*cos(lat*6.)), warm=smoothstep(uIce+.02,uIce-.25,cold)*smoothstep(.95,.35,h-uSea); c=mix(c,uVegCol*(.6+.8*fine),uVeg*wet*warm); }
+  if(uVeg>0.){ float wet=smoothstep(.3,.5,fbm(q*1.7+71.,4)+.07*cos(lat*6.)), warm=smoothstep(uIce+.02,uIce-.14,cold)*smoothstep(1.1,.5,h-uSea); c=mix(c,uVegCol*(.6+.8*fine),uVeg*wet*warm); }
   if(uSea>-1.5){ float d=uSea-h; sea=smoothstep(-.012,.012,d); vec3 w=mix(uShelf,uSeaCol,smoothstep(0.,.42,d))*(.92+.16*patches); if(uBloom>0.){ vec3 s=p*2.6+uSeed.yzx; s+=warp3(s*1.2)*1.6; s+=warp3(s*3.1+5.)*.5; w=mix(w,uShelf*1.15,uBloom*.8*smoothstep(.5,.74,fbm(s,6))); w*=1.-.25*uBloom*smoothstep(.5,.25,fbm(s*.6+9.,4)); } c=mix(c*mix(1.,1.18,smoothstep(.06,0.,-d)),w,sea); }
   if(uExtraOn>.5){ vec4 x=texture(uExtra,vUv); sea=x.b>.1?0.:1.; vec3 t=c; c=mix(c,mix(uSeaCol,c*1.3,.28),sea*step(lum(t),.25)); glow=x.g*(1.-sea); if(lum(t)>.3) sea=0.;
     float e=(fbm(q*9.,5)-.5)*.022, f=sea*max(smoothstep(.976,.988,p.z+e),smoothstep(.935,.955,e-p.z)); c=mix(c,vec3(.8,.86,.92)*(.82+.26*fine),f); sea*=1.-f; } /* a foto não traz o gelo que flutua no Ártico e em volta da Antártida */
@@ -102,9 +118,9 @@ void main(){
   if(uCover>0.){
     if(uExtraOn>.5) cl=texture(uExtra,vUv).r;
     else if(uStyle>.5){ vec3 z=vec3(p.xy*mat2(cos(lat*lat*2.),-sin(lat*lat*2.),sin(lat*lat*2.),cos(lat*lat*2.)),p.z*(uStyle>1.5?2.5:4.)); z+=warp3(z*1.6+uSeed)*.9; cl=.55+.45*smoothstep(.3,.72,fbm(z*vec3(1.3,1.3,2.2)+uSeed,5)); if(uStyle>1.5) cl=mix(.85,cl,.35); if(uCover<.99) cl*=smoothstep(uCover,uCover-.35,fbm(q*1.4+5.,4)); }
-    else { vec3 z=p*2.2+uSeed.zxy; float co=.5+.5*cos(lat*6.); z+=warp3(z*1.1)*1.5; z+=warp3(z*2.7+7.)*.55; float f=fbm(z*vec3(1.,1.,1.5),6), g=fbm(p*9.+uSeed+warp3(p*5.)*1.5,5); float k=.66-uCover*.34-.05*co; cl=smoothstep(k,k+.2,f*.72+g*.28)*(.45+.55*smoothstep(.35,.62,g)); }
+    if(uStyle<.5) cl=skies(p,lat,cl);
   }
-  o0=vec4(sqrt(clamp(c,0.,1.)),cl); o1=vec4(clamp(sl,-1.,1.)*.5+.5,sea,clamp(glow,0.,1.));
+  o0=vec4(sqrt(clamp(c,0.,1.)),cl); o1=vec4(clamp(sl,-1.,1.)*.5+.5,sea,clamp(glow,0.,1.)); o2=vec4(tiers,1.);
 }`;
 
 export const gasFrag = /* glsl */`${NOISE}${BAKE}
@@ -140,7 +156,7 @@ float eclipse(vec3 p){ float l=1.; for(int i=0;i<4;i++){ if(uOcc[i].w<=0.) conti
 `;
 
 export const planetFrag = /* glsl */`${NOISE}${LIGHT}${AIR}
-uniform sampler2D uT0,uT1,uRing; uniform vec4 uRingR; uniform vec3 uRingTint; uniform float uW,uFlat,uSpin,uCloudSpin,uCloudH,uCloudFull,uGas,uSpec,uGlow,uNight,uDay,uFlow,uDetail,uBands,uGrow,uGone;
+uniform sampler2D uT0,uT1,uT2,uRing; uniform vec4 uRingR; uniform vec3 uRingTint; uniform float uW,uFlat,uSpin,uCloudSpin,uCloudH,uDeckH,uHighH,uCloudFull,uGas,uSpec,uGlow,uNight,uDay,uFlow,uDetail,uBands,uGrow,uGone;
 uniform vec3 uGlowCol,uCloudCol,uCloudDark;
 const float PI=3.14159265;
 vec2 uvOf(vec3 p,float a){ return vec2(fract((atan(p.y,p.x)-a)/(2.*PI)+.5),asin(clamp(p.z,-1.,1.))/PI+.5); }
@@ -174,11 +190,13 @@ void main(){
     vec3 r=c*(lit*light+sky+uAmb);
     if(uSpec>0.||m.z>0.){ vec3 H=normalize(V+S); float nh=max(0.,dot(m.z>.5?Ng:N,H)), fr=.02+.98*pow(1.-max(0.,dot(V,H)),5.); r+=light*m.z*(pow(nh,520.)*fr*26.+pow(nh,60.)*.04)*smoothstep(0.,.1,ndl); r+=light*uSpec*pow(nh,18.)*.25*shade*(1.-m.z); }
     if(uGlow>0.){ float g=m.w, dark=mix(1.,smoothstep(.12,-.1,ndl),uNight), hot=mix(1.,.25+1.4*smoothstep(-.35,1.,ndl),uDay); r+=uGlowCol*uGlow*g*g*dark*hot; }
-    // Nuvens: uma camada um pouco acima do chão, com sombra e relevo
-    if(uCloudH>0.){ vec3 pc=normalize(p+V*uCloudH/mu); vec2 u0=uvOf(pc,uCloudSpin), u1=uvOf(normalize(pc+S*uCloudH*2.5),uCloudSpin); float k=textureLod(uT0,u0,lod).a, k1=textureLod(uT0,u1,lod+.5).a;
+    // Nuvens: uma camada um pouco acima do chão, com sombra e relevo, e os véus das altas por cima dela
+    if(uCloudH>0.){ vec3 pc=normalize(p+V*uDeckH/mu); vec2 u0=uvOf(pc,uCloudSpin), u1=uvOf(normalize(pc+S*uCloudH*2.5),uCloudSpin); float k=textureLod(uT0,u0,lod).a, k1=textureLod(uT0,u1,lod+.5).a;
       if(det>0.&&k>.02&&k<.98) k=clamp(k+(fbm(q*exp2(floor(log2(.12/max(foot,1e-7)))),3)-.5)*.35*det,0.,1.);
       if(uCloudFull>.5){ vec3 cc=mix(uCloudDark,uCloudCol,smoothstep(.5,1.,k)); r=mix(r,cc*(pow(max(0.,ndl*.92+.08),.9)*light+sky*.7),min(1.,k*3.)); }
-      else { r*=1.-.55*k1*smoothstep(0.,.2,ndl); float cs=clamp(1.+(k-k1)*1.4,.55,1.35), al=k*mix(1.,.9,mu); r=mix(r,uCloudCol*(max(0.,ndl)*light*1.05*cs+sky*1.2+uAmb),al); } }
+      else { float high=0.; if(uHighH>0.){ vec3 ph=normalize(p+V*uHighH/mu); high=textureLod(uT2,uvOf(ph,uCloudSpin),lod).b; if(det>0.&&high>.02) high=clamp(high+(fbm(vec3(q.xy,q.z*4.)*exp2(floor(log2(.1/max(foot,1e-7)))),3)-.5)*.4*det,0.,1.); r*=1.-.14*high*smoothstep(0.,.2,ndl); }
+        r*=1.-.55*k1*smoothstep(0.,.2,ndl); float cs=clamp(1.+(k-k1)*1.4,.55,1.35), al=(uHighH>0.?smoothstep(.02,.8,k)*.96:k)*mix(1.,.9,mu); r=mix(r,uCloudCol*(max(0.,ndl)*light*1.05*cs+sky*1.2+uAmb),al);
+        if(high>0.) r=mix(r,uCloudCol*(pow(max(0.,ndl*.95+.05),.9)*light+sky*1.3+uAmb),high*.55*mix(1.25,.9,mu)); } }
     vec3 At=vec3(1.),As=vec3(0.); if(uH>0.){ float R2=1.+uTop, q0=R2*R2-b2, t0=max(0.,tc-sqrt(max(0.,q0))); As=air(o,d,t0,th,12,At); }
     col+=T*cover*(r*At+As);
   }
