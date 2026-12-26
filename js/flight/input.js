@@ -52,7 +52,7 @@ export class Input {
   read() {
     const s = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, gas: 0, boost: this.shift };
     for (const code of new Set([...this.down, ...this.touch])) if (KEYS[code]) s[KEYS[code][0]] += KEYS[code][1];
-    s.moving = !!(s.x || s.y || s.z);
+    s.moving = !!(s.x || s.y || s.z); s.jump = this.down.has('Space');
     return s;
   }
 }

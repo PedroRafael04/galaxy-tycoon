@@ -7,6 +7,7 @@
 import { hash, makeRng } from '../core/rng.js';
 import { lookOf } from './looks.js';
 import { makeRock, rockSpec } from './rock.js';
+import { stonesOf } from './stones.js';
 
 const F = Math.fround, floor = Math.floor, abs = Math.abs, exp = Math.exp, RAD = Math.PI / 180;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -22,11 +23,12 @@ export function landable(b) {
 /** Tudo o que o cálculo do chão precisa saber de um corpo, em números simples, para ir a outro processo. */
 export function groundSpec(b) {
   const o = lookOf(b), r = makeRng(hash(b.seed, 0x5eed)), S = [F(r() * 40), F(r() * 40), F(r() * 40)], R = b.R * LY_M;
-  if (o.mode === 'rock') return { id: b.id, S, R, tall: R, flat: 0, seed: hash(b.seed, 0x6d0), map: null, bump: 1, rock: rockSpec(b, o), look: { crater: o.crater, crack: 0 }, marks: [] }; // a forma inteira é relevo
+  if (o.mode === 'rock') return { id: b.id, S, R, tall: R, flat: 0, seed: hash(b.seed, 0x6d0), map: null, bump: 1, rock: rockSpec(b, o), stones: stonesOf(b, o), green: 0, look: { crater: o.crater, crack: 0 }, marks: [] }; // a forma inteira é relevo
   // Montanhas mais altas onde a gravidade é fraca, até o limite de uma fração do raio
   const tall = o.relief * Math.min(0.012 * R, 4200 / Math.sqrt(Math.max(0.004, b.gravity)));
-  return { id: b.id, S, R, tall, flat: b.flat ?? 0, seed: hash(b.seed, 0x6d0), map: o.extra ?? o.map ?? null, real: !!o.extra, bump: 0.02 * o.relief * R / tall,
-    look: Object.fromEntries(['freq', 'relief', 'ridge', 'dune', 'crater', 'crack', 'lava', 'belt', 'sea'].map((k) => [k, o[k]])),
+  return { id: b.id, S, R, tall, flat: b.flat ?? 0, seed: hash(b.seed, 0x6d0), map: o.extra ?? o.map ?? null, real: !!o.extra, bump: 0.02 * o.relief * R / tall, stones: stonesOf(b, o), green: o.extra ? 1 : b.bio === 2 ? o.veg : 0, // na Terra, quem diz onde é verde é a foto
+   
+    look: Object.fromEntries(['freq', 'relief', 'ridge', 'dune', 'crater', 'crack', 'lava', 'belt', 'sea', 'ice', 'eye'].map((k) => [k, o[k]])),
     marks: o.marks.slice(0, 8).map((m) => ({ type: m.type, r: m.r, k: m.k, d: [Math.cos(m.lat * RAD) * Math.cos(m.lon * RAD), Math.cos(m.lat * RAD) * Math.sin(m.lon * RAD), Math.sin(m.lat * RAD)] })) };
 }
 
@@ -107,6 +109,13 @@ export function makeGround(spec, image = null) {
     return h + marksH(x, y, z);
   }
 
+  /** Quanta vegetação há em um ponto, de 0 a 1: a mancha que solidFrag pinta com a cor das plantas. Na Terra, quem decide é a cor da foto, na placa. @param over altura sobre o mar, sem unidade */
+  function green(x, y, z, over) {
+    if (!spec.green) return 0; if (spec.real) return 1; const f = L.freq, qx = x * f + S[0], qy = y * f + S[1], qz = z * f + S[2], cold = abs(z) + (fbm(qx * 4, qy * 4, qz * 4, 4) - 0.5) * 0.16;
+    const wet = smooth(0.36, 0.6, fbm(qx * 1.7 + 71, qy * 1.7 + 71, qz * 1.7 + 71, 4) + 0.12 * Math.cos(Math.asin(clamp(z, -1, 1)) * 6)), warm = smooth(L.ice + 0.02, L.ice - 0.25, cold) * smooth(0.95, 0.35, over), m = -0.25 + 0.5 * (L.eye - 0.5);
+    return smooth(0.12, 0.6, wet * warm * spec.green) * (L.eye > 0 ? smooth(m - 0.1, m + 0.2, x) : 1);
+  }
+
   const top = Math.max(rock ? 1 : 3, Math.min(13, Math.round(Math.log2(R * START)))), pock = clamp(L.crater, 0, 1), out = { h: 0, coarse: 0, tone: 0 }; // top: a maior grade do detalhe tem 2^top metros
   /**
    * Detalhe em metros no ponto (x, y, z), também em metros. Soma grades de 2^top até 2^last metros.
@@ -134,5 +143,5 @@ export function makeGround(spec, image = null) {
   }
   // Mar: uma superfície lisa, na altura em que solidFrag o pinta. O detalhe diminui perto dela, para o litoral não virar mil ilhas
   const sea = L.sea > -1.5 ? L.sea * tall : -Infinity, calm = (h) => (sea === -Infinity ? 1 : h - sea < -80 ? 0 : 0.05 + 0.95 * smooth(0, 900, h - sea));
-  return { spec, height, detail, top, R, tall, rock, sea, calm };
+  return { spec, height, detail, green, noise, top, R, tall, rock, sea, calm };
 }

@@ -9,6 +9,7 @@ import { RSUN_LY } from '../render/glsl-stars.js';
 import { EARTH, relative, len } from '../universe/position.js';
 import { SpeedBar } from './speed-bar.js';
 import { EYE } from '../flight/throttle.js';
+import { axesOf, toSpace } from '../planet/spin.js';
 import { bigOf, dist, money, big, num } from '../core/format.js';
 
 const $ = (s) => document.querySelector(s);
@@ -34,12 +35,14 @@ const off = (e) => (e.s.s.kind === 'bh' ? `a ${num(e.d / e.R, e.d < e.R * 30 ? 1
 export class Hud {
   static zoom = 1; // tamanho da interface escolhido pelo jogador
   constructor(game, act) {
-    this.game = game; this.layer = $('#marks'); this.marks = new Map(); this.v = new THREE.Vector3(); this.next = 0;
+    this.game = game; this.layer = $('#marks'); this.marks = new Map(); this.v = new THREE.Vector3(); this.next = 0; this.spots = {};
     this.bar = new SpeedBar($('#speed'), act.throttle);
     const money$ = () => { $('#balance').textContent = money(game.balance); $('#count').textContent = game.owned.length; };
     game.on(money$); money$();
   }
 
+  /** Recado curto no lugar da velocidade em palavras. */
+  say(text) { this.note = text; this.until = performance.now() + 3500; }
   /** Explica por que não dá para pousar aqui. */
   tell(b) { this.note = !b ? 'Não há nenhum mundo por perto para pousar' : b.gas ? `Aproxime-se de ${b.name} para flutuar sobre as nuvens` : `Aproxime-se de ${b.name} para pousar`; this.until = performance.now() + 3500; }
 
@@ -106,6 +109,19 @@ export class Hud {
     if (gap > 0.09 && gap < 12 && Math.min(p.a.s.m, p.b.s.m) / (p.a.s.m + p.b.s.m) > 0.02) this.mark(c, 'world bary', ship, cam, w, h, seen);
   }
 
+  /** Marcas da nave e do veículo, para quem está fora. */
+  homeward(o, ship, cam, w, h, seen) {
+    const m = axesOf(o.b), at = (p, up, k) => toSpace(m, p.map((x, i) => (x + up[i] * k) / LY_M)), spot = (id, name, p, up, k) => { const g = this.spots[id] ??= { id, name, point: true }, d = at(p, up, k), b = o.b.pos.d ?? [0, 0, 0]; g.pos = { c: o.b.pos.c, l: o.b.pos.l, d: b.map((x, i) => x + d[i]) }; g.far = Math.hypot(...p.map((x, i) => x - (o.mode === 'rover' ? o.rover.p : o.p)[i])); if (g.far > 14) this.mark(g, 'world home', ship, cam, w, h, seen); const e = this.marks.get(id); if (e && seen.has(id)) e.el.lastChild.textContent = `${name}, ${g.far < 1000 ? `${num(g.far, 0)} m` : `${num(g.far / 1000, 1)} km`}`; };
+    spot('#nave', 'Nave', o.park.base, o.park.up, 4.5); if (o.rover && o.mode === 'foot') spot('#veiculo', 'Veículo', o.rover.p, o.rover.up, 2.2);
+  }
+  /** Painel de quem está a pé ou no veículo. */
+  afoot(o, planets, now) {
+    const drive = o.mode === 'rover', c = o.choice, sky = planets.terrain.storm.words, g = o.b.gravity ?? 1; $('#helm').classList.add('afoot'); $('#v-now').textContent = drive ? `${num(o.speed * 3.6, 0)} km/h` : o.speed < 0.1 ? 'parado' : `${num(o.speed * 3.6, 0)} km/h`;
+    $('#v-c').textContent = now < this.until ? this.note : c === 'board' ? 'X para entrar na nave' : c === 'drive' ? 'X para dirigir o veículo' : drive ? 'X para sair do veículo, Shift para correr, espaço para frear' : 'WASD para andar, Shift para correr, espaço para pular';
+    const go = $('#b-out'); go.hidden = !c; go.textContent = { board: 'Entrar', drive: 'Dirigir', leave: 'Sair' }[c] ?? ''; $('#b-land').hidden = true; $('#where').textContent = `${drive ? 'No veículo' : 'A pé'} em ${o.b.name}`;
+    $('#near').textContent = `Nave a ${o.toShip < 1000 ? `${num(o.toShip, 0)} m` : `${num(o.toShip / 1000, 1)} km`}, ${g < 1e-4 ? 'quase sem gravidade' : `gravidade ${num(g, g < 0.01 ? 4 : 2)} g`}${sky ? `. ${sky[0].toUpperCase()}${sky.slice(1)}` : ''}`; $('#earth').textContent = o.wet > 0.15 && !drive ? 'Água na altura das pernas' : '';
+  }
+
   frame({ ship, cam, planets, near, inside: host, halo, star, cloud, core, shown, selected, hovered, ownedList, w, h, now, dt }) {
     this.selected = selected; this.needle(selected, ship, cam, w, h);
     const seen = new Set();
@@ -114,15 +130,15 @@ export class Hud {
     if (selected && !seen.has(selected.id)) this.mark(selected, 'sel', ship, cam, w, h, seen);
     if (star?.s.s.kind === 'bh' && !seen.has(star.s.id)) this.mark(star.s, 'hov', ship, cam, w, h, seen); // sem marca, um buraco negro passaria despercebido
     if (core && !seen.has(core.id)) this.mark(core, 'hov', ship, cam, w, h, seen);
-    this.worlds(planets, ship, cam, w, h, seen);
+    if (!ship.out) this.worlds(planets, ship, cam, w, h, seen); else this.homeward(ship.out, ship, cam, w, h, seen);
     for (const [id, m] of this.marks) if (!seen.has(id)) { m.el.remove(); this.marks.delete(id); }
 
     this.bar.frame(ship.throttle, () => speedText(10 ** ship.throttle), dt);
     if (now < this.next) return; this.next = now + 100;
-    const v = ship.realSpeed;
+    const v = ship.realSpeed; if (ship.out) return this.afoot(ship.out, planets, now); $('#helm').classList.remove('afoot');
     $('#v-now').textContent = speedText(v);
-    const land = ship.land, site = ship.site, btn = $('#b-land'); btn.hidden = !land && !site; const stay = site?.gas ? 'Flutuar' : 'Pousar'; btn.textContent = land?.phase === 'set' ? (site?.gas ? 'Subir' : 'Decolar') : land && land.phase !== 'up' ? 'Cancelar' : stay;
-    $('#v-c').textContent = now < this.until ? this.note : land ? (site?.gas ? { down: 'descida automática até as nuvens, mova-se para cancelar', set: 'flutuando, T para subir', up: 'subindo' } : { down: 'pouso automático, mova-se para cancelar', set: site?.sea ? 'flutuando no mar, T para decolar' : 'pousada, T para decolar', up: 'decolando' })[land.phase] : ship.trip ? 'viagem automática, mova-se para cancelar' : ship.atEdge ? 'borda do universo observável, não há luz além daqui' : ship.limited ? 'reduzida pela assistência de aproximação'
+    const land = ship.land, site = ship.site, btn = $('#b-land'); btn.hidden = !land && !site; const go = $('#b-out'); go.hidden = !(land?.phase === 'set' && site && !site.gas && !site.sea); go.textContent = 'Sair'; const stay = site?.gas ? 'Flutuar' : 'Pousar'; btn.textContent = land?.phase === 'set' ? (site?.gas ? 'Subir' : 'Decolar') : land && land.phase !== 'up' ? 'Cancelar' : stay;
+    $('#v-c').textContent = now < this.until ? this.note : land ? (site?.gas ? { down: 'descida automática até as nuvens, mova-se para cancelar', set: 'flutuando, T para subir', up: 'subindo' } : { down: 'pouso automático, mova-se para cancelar', set: site?.sea ? 'flutuando no mar, T para decolar' : 'pousada, X para sair, T para decolar', up: 'decolando' })[land.phase] : ship.trip ? 'viagem automática, mova-se para cancelar' : ship.atEdge ? 'borda do universo observável, não há luz além daqui' : ship.limited ? 'reduzida pela assistência de aproximação'
       : v && ship.pace !== null && ship.pace < ship.throttle - 0.1 ? `acelerando até ${speedText(10 ** ship.throttle)}` : v ? (v * LY_M < 1e4 ? `${num(v * LY_M * 3.6, 0)} km/h` : v * SEC_PER_YEAR < 0.01 ? `${num(v * SEC_PER_YEAR * 100, v * SEC_PER_YEAR < 1e-4 ? 5 : 3)}% da velocidade da luz` : `${big(v * SEC_PER_YEAR)} × a velocidade da luz`) : `acelerador em ${speedText(10 ** ship.throttle)}`;
     const inside = near && near.d < near.g.R * 1.1, hole = near && describe(near.g).bh, rs = near && (hole.none ? 0 : hole.rs);
     $('#where').textContent = !near ? 'Espaço intergaláctico' : near.d < rs * 3000 ? `${describe(near.g).name}, buraco negro central` : inside ? `${describe(near.g).name}, interior` : 'Espaço intergaláctico';

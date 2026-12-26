@@ -89,7 +89,8 @@ void main(){
   float cold=abs(p.z)+(fbm(q*4.,4)-.5)*.16;
   if(uVeg>0.){ float wet=smoothstep(.36,.6,fbm(q*1.7+71.,4)+.12*cos(lat*6.)), warm=smoothstep(uIce+.02,uIce-.25,cold)*smoothstep(.95,.35,h-uSea); c=mix(c,uVegCol*(.6+.8*fine),uVeg*wet*warm); }
   if(uSea>-1.5){ float d=uSea-h; sea=smoothstep(-.012,.012,d); vec3 w=mix(uShelf,uSeaCol,smoothstep(0.,.42,d))*(.92+.16*patches); if(uBloom>0.){ vec3 s=p*2.6+uSeed.yzx; s+=warp3(s*1.2)*1.6; s+=warp3(s*3.1+5.)*.5; w=mix(w,uShelf*1.15,uBloom*.8*smoothstep(.5,.74,fbm(s,6))); w*=1.-.25*uBloom*smoothstep(.5,.25,fbm(s*.6+9.,4)); } c=mix(c*mix(1.,1.18,smoothstep(.06,0.,-d)),w,sea); }
-  if(uExtraOn>.5){ vec4 x=texture(uExtra,vUv); sea=x.b>.1?0.:1.; vec3 t=c; c=mix(c,mix(uSeaCol,c*1.3,.28),sea*step(lum(t),.25)); glow=x.g*(1.-sea); if(lum(t)>.3) sea=0.; }
+  if(uExtraOn>.5){ vec4 x=texture(uExtra,vUv); sea=x.b>.1?0.:1.; vec3 t=c; c=mix(c,mix(uSeaCol,c*1.3,.28),sea*step(lum(t),.25)); glow=x.g*(1.-sea); if(lum(t)>.3) sea=0.;
+    float e=(fbm(q*9.,5)-.5)*.022, f=sea*max(smoothstep(.976,.988,p.z+e),smoothstep(.935,.955,e-p.z)); c=mix(c,vec3(.8,.86,.92)*(.82+.26*fine),f); sea*=1.-f; } /* a foto não traz o gelo que flutua no Ártico e em volta da Antártida */
   if(uIce<1.5){ float f=smoothstep(uIce-.015,uIce+.03,cold+max(0.,h-max(uSea,-.2))*.16); c=mix(c,vec3(.82,.87,.92)*(.86+.22*fine),f); sea*=1.-f; }
   if(uEye>0.){ float f=smoothstep(.12,-.1,p.x+(fbm(q*3.,4)-.5)*.35-mix(-.25,.25,uEye-.5)); c=mix(c,vec3(.78,.85,.9)*(.82+.28*fine),f); sea*=1.-f; }
   if(uLava>0.){ // rede de fendas incandescentes; nos mundos travados, um oceano de magma do lado diurno

@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Versão 0.24.0" src="https://img.shields.io/badge/vers%C3%A3o-0.24.0-a9e5c0?labelColor=0a1a14">
+  <img alt="Versão 0.25.0" src="https://img.shields.io/badge/vers%C3%A3o-0.25.0-a9e5c0?labelColor=0a1a14">
   <img alt="Three.js 0.170" src="https://img.shields.io/badge/three.js-0.170-a9e5c0?labelColor=0a1a14">
   <img alt="WebGL 2" src="https://img.shields.io/badge/WebGL-2-a9e5c0?labelColor=0a1a14">
   <img alt="Sem etapa de build" src="https://img.shields.io/badge/build-nenhum-a9e5c0?labelColor=0a1a14">
@@ -164,12 +164,12 @@ Dá para descer do espaço até o chão, sem tela de carregamento, em todo plane
 | ![Pôr do sol em Marte](docs/img/pouso-marte.jpg)<br>**Marte**: o poente é azulado, como na vida real | ![Anéis vistos do chão de um mundo gelado](docs/img/pouso-aneis.jpg)<br>Um **mundo gerado com anéis**, visto do chão |
 
 - **Descida:** segure `W` em direção ao chão. A assistência reduz a velocidade até a nave parar no toque.
-- **Pouso automático:** perto do mundo, `T` ou o botão **Pousar** leva a nave até o chão. Mover-se cancela. Pousada, ela só gira a vista, e `T` decola.
+- **Pouso automático:** perto do mundo, `T` ou o botão **Pousar** leva a nave até o chão. No fim da descida, ela desvia para um lugar plano e sem pedras grandes. Mover-se cancela. Pousada, ela só gira a vista, `T` decola e `X` sai da nave.
 - **Altitude:** o painel mostra os metros até o chão e a velocidade de descida.
 - **Noite:** no lado escuro, a nave acende um farol.
 - **Céu:** a cor vem do ar de cada mundo: azul na Terra, cor de poeira em Marte, alaranjado sob as nuvens de Titã. Ele muda com a hora do dia, avermelha no poente, e as estrelas só aparecem quando escurece. As montanhas distantes somem na névoa.
 - **Terra:** o relevo segue a altitude real, do nível do mar ao Everest, e as cidades se acendem à noite.
-- **Salvamento:** quem sai do jogo pousado volta pousado, no mesmo ponto do mundo.
+- **Salvamento:** quem sai do jogo pousado volta pousado, no mesmo ponto do mundo. Quem sai a pé ou no veículo volta a pé ou no veículo.
 
 As fotos usadas nos mapas de Marte, da Lua, de Io, de Europa e de Ganimedes não trazem altitude. Nesses mundos, o relevo é deduzido do claro e do escuro da imagem.
 
@@ -185,6 +185,23 @@ As fotos usadas nos mapas de Marte, da Lua, de Io, de Europa e de Ganimedes não
 - **Nuvens:** têm volume. Dá para passar por baixo, por dentro e por cima. Elas ficam nos mesmos lugares em que aparecem do espaço e fazem sombra no chão.
 - **Tempo:** cada mundo tem o que o ar e a temperatura permitem. Na Terra, chuva, neve e raios. Em Titã, chuva de metano, em gotas lentas. Em Vênus, uma chuva ácida que evapora antes de chegar ao chão. Em Marte e nos desertos, tempestades de poeira. Nos mundos de magma, cinzas. O painel diz o que está caindo.
 - **Gigantes gasosos:** não têm chão, mas a nave flutua no topo das nuvens. Desça com `W` ou use `T` (**Flutuar**). `T` de novo sobe.
+
+### Explorar o chão
+
+Pousada a nave, `X` ou o botão **Sair** leva o jogador para fora. O veículo fica ao lado da nave.
+
+| | |
+|:-:|:-:|
+| ![Veículo entre pedras em Marte](docs/img/veiculo-marte.jpg)<br>Dirigindo em **Marte** | ![Grama roxa ao lado da nave em um mundo gerado](docs/img/grama-roxa.jpg)<br>**Grama roxa** em um mundo gerado com vida |
+| ![Grama na Amazônia, na Terra](docs/img/grama-terra.jpg)<br>**Terra**, onde a foto de satélite é verde | ![Nave pousada entre as pedras de Fobos](docs/img/pedras-fobos.jpg)<br>Entre as pedras de **Fobos** |
+
+- **A pé:** ande com `W` `A` `S` `D`, corra com `Shift` e pule com `Espaço`. O pulo segue a gravidade do mundo: na Lua, ele é mais alto e mais lento que na Terra.
+- **Veículo:** chegue perto e aperte `X`. `W` e `S` aceleram e dão ré, `A` e `D` viram, `Espaço` freia, e a roda do mouse afasta a câmera. Ele sobe pedras baixas e bate nas altas.
+- **Voltar:** perto da nave, `X` entra nela. O veículo é recolhido junto, esteja onde estiver. As marcas **Nave** e **Veículo** mostram onde eles ficaram.
+- **Pedras:** cada mundo tem as suas, sempre nos mesmos lugares. Quinas vivas onde não há ar, gastas onde há vento e água.
+- **Grama:** só nasce em mundos com vida complexa, na cor da vegetação de cada um, e balança com o vento.
+
+Em corpos minúsculos, como Fobos, um passo bastaria para sair voando. Ali, os propulsores do traje seguram o jogador no chão.
 
 ### Mundos distantes
 
@@ -258,10 +275,13 @@ O saldo inicial é de US$ 10 tredecilhões (10⁴³). A Via Láctea custa cerca 
 | `N` `L` | entrar no sistema da estrela, mostrar ou esconder as órbitas |
 | `C` `P` | Bússola Cósmica, propriedades |
 | `T` | pousar ou decolar |
+| `X` | sair da nave pousada, entrar nela ou no veículo |
 | `O` `V` | modo órbita, assistência de aproximação |
 | `Espaço` | parar |
 | `H` `M` | esconder a interface, medidor de desempenho |
 | `Esc` | fechar o painel ou a ficha aberta e, depois, pausar |
+
+Fora da nave, `W` `A` `S` `D` andam ou dirigem, `Shift` corre e `Espaço` pula ou freia.
 
 No celular, arraste para girar e segure **Avançar** para voar.
 

@@ -4,7 +4,7 @@
 // Em cada quadro: 1) weatherFrag desenha o tempo em volta da nave, visto de cima; 2) cloudFrag caminha por cada raio, com metade da
 // resolução; 3) resolveFrag junta o quadro com os anteriores, o que apaga o granulado; 4) coverFrag põe o resultado sobre o chão e o céu.
 import { LIGHT, NOISE } from './glsl-planet.js';
-import { AIR, DECK } from './glsl-air.js';
+import { AIR, DECK, DEPTH } from './glsl-air.js';
 
 export const passVert = /* glsl */`varying vec2 vUv; void main(){ vUv=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }`;
 
@@ -35,7 +35,7 @@ void main(){
 
 const MARCH = /* glsl */`
 precision highp sampler3D; uniform sampler3D uNoise;
-uniform vec3 uNA,uNB,uNC; uniform float uLA,uBase,uTopM,uSig,uFar,uJit,uAltM,uKind,uShafts; uniform int uSteps; uniform vec4 uBolt; uniform vec3 uBoltCol;
+uniform vec3 uNA,uNB,uNC; uniform float uLA,uBase,uTopM,uSig,uJit,uAltM,uKind,uShafts; uniform int uSteps; uniform vec4 uBolt; uniform vec3 uBoltCol;
 /** Altura do ponto a t metros da nave, sem subtrair números enormes */
 float rise(float t,float mu){ float r=uR+uAltM; return uAltM+(t*t+2.*r*mu*t)/(sqrt(max(0.,r*r+2.*r*mu*t+t*t))+r); }
 /** Entrada e saída da esfera de altura h */
@@ -53,13 +53,13 @@ float puff(vec3 q,float y,vec4 w,float t){
 `;
 
 export const cloudFrag = /* glsl */`${NOISE}${LIGHT}
-uniform sampler2D uT0; uniform float uW,uR,uFlat; uniform mat3 uToBody; uniform vec2 uTan; uniform sampler2D uDepth;${AIR}${DECK}${MARCH}
+uniform sampler2D uT0; uniform float uW,uR,uFlat; uniform mat3 uToBody; uniform vec2 uTan; uniform sampler2D uDepth;${DEPTH}${AIR}${DECK}${MARCH}
 varying vec2 vUv; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
 /** Luz da estrela a uma altura h, já filtrada pelo ar acima dela */
 vec3 sunAt(float c,float y){ return exp(-(uRay+uMie*.6)*min(chap(1./uH,max(c,0.)),40.)*.75*exp(-y/(uH*uR))); }
 void main(){
   float z=1./(1.-uFlat); vec3 o=uCam, d=uToBody*vec3((vUv*2.-1.)*uTan,-1.); o.z*=z; d.z*=z; float dl=length(d); d/=dl;
-  float dep=textureLod(uDepth,vUv,0.).r, seen=dep>=1.?1e9:(exp2(dep*uFar)-1.)*dl; vec3 up=normalize(o); float mu=dot(up,d); o1=vec4(16.,log2(1.+min(seen,1e9)),0.,1.); o0=vec4(0.);
+  float dep=textureLod(uDepth,vUv,0.).r, seen=dep>=1.?1e9:metres(dep)*dl; vec3 up=normalize(o); float mu=dot(up,d); o1=vec4(16.,log2(1.+min(seen,1e9)),0.,1.); o0=vec4(0.);
   vec2 T=shell(uTopM,mu), B=shell(uBase,mu); if(uKind>1.5&&uKind<2.5&&mu<0.&&B.y>B.x) seen=min(seen,max(B.x,0.));
   float t0,t1; bool under=uAltM<uBase, over=uAltM>uTopM; if(under){ t0=B.y; t1=T.y; } else if(over){ if(T.y<T.x||T.y<0.) { return; } t0=T.x; t1=B.y>B.x&&B.x>0.?B.x:T.y; } else { t0=0.; t1=B.y>B.x&&B.x>0.?B.x:T.y; }
   t1=min(min(t1,seen),uRng); vec3 col=vec3(0.); float tr=1., tm=0.;

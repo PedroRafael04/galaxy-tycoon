@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { fallSpeed, FULL, GAS, snowAt, weatherOf } from '../planet/weather.js';
 import { toSpace } from '../planet/spin.js';
-import { AIR } from './glsl-air.js';
+import { AIR, DEPTH } from './glsl-air.js';
 import { LIGHT, NOISE } from './glsl-planet.js';
 
 const val = (value) => ({ value }), clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); }, fract = (x) => x - Math.floor(x);
@@ -20,10 +20,10 @@ void main(){
   vec3 col=uForm<.5?vec3(.86,.9,.95):uForm<2.5?vec3(.85,.6,.4):vec3(.16,.15,.15); if(uForm>2.5&&pick>.93) L+=vec3(9.,2.4,.4);   // brasas
   float al=min(1.,thin*(flake?1.6:1.1))*smoothstep(box*.5,box*.36,d)*smoothstep(.3,1.2,d)*(flake?.9:uForm>1.5?.26:.5); if(keep>uAmount) al=0.; vC=vec4(col*L*uGain,al); gl_Position=al>0.&&p.z<-.12?projectionMatrix*vec4(p,1.):vec4(0.,0.,2.,1.);
 }`;
-const dropFrag = /* glsl */`varying vec2 vQ; varying vec4 vC; varying float vW; uniform sampler2D uDepth; uniform float uFar,uForm;
-void main(){ float dep=texelFetch(uDepth,ivec2(gl_FragCoord.xy),0).r; if(dep<1.&&exp2(dep*uFar)-1.<vW) discard; float a=vC.a*exp(-dot(vQ,vQ)*1.8); gl_FragColor=vec4(vC.rgb*a,a); }`;
-const boltVert = /* glsl */`attribute vec3 aTo; attribute vec2 aSide; uniform float uFar,uPx; varying float vS;
-void main(){ vec4 a=modelViewMatrix*vec4(position,1.), b=modelViewMatrix*vec4(aTo,1.); vec2 n=normalize(vec2(-(b.y-a.y),b.x-a.x)+1e-6)*(aSide.y<0.?-1.:1.); float w=max(5.*abs(aSide.y),-a.z*1.5*abs(aSide.y)/uPx); a.xy+=n*aSide.x*w; vS=aSide.x; gl_Position=projectionMatrix*a; gl_Position.z=(2.*log2(max(1e-6,1.+gl_Position.w))/uFar-1.)*gl_Position.w; }`;
+const dropFrag = /* glsl */`varying vec2 vQ; varying vec4 vC; varying float vW; uniform sampler2D uDepth; uniform float uForm;${DEPTH}
+void main(){ float dep=texelFetch(uDepth,ivec2(gl_FragCoord.xy),0).r; if(dep<1.&&metres(dep)<vW) discard; float a=vC.a*exp(-dot(vQ,vQ)*1.8); gl_FragColor=vec4(vC.rgb*a,a); }`;
+const boltVert = /* glsl */`attribute vec3 aTo; attribute vec2 aSide; uniform float uPx;${DEPTH} varying float vS;
+void main(){ vec4 a=modelViewMatrix*vec4(position,1.), b=modelViewMatrix*vec4(aTo,1.); vec2 n=normalize(vec2(-(b.y-a.y),b.x-a.x)+1e-6)*(aSide.y<0.?-1.:1.); float w=max(5.*abs(aSide.y),-a.z*1.5*abs(aSide.y)/uPx); a.xy+=n*aSide.x*w; vS=aSide.x; gl_Position=deepen(projectionMatrix*a); }`;
 const boltFrag = /* glsl */`uniform float uPower; varying float vS; void main(){ gl_FragColor=vec4(vec3(5.,6.5,11.)*uPower*exp(-vS*vS*2.5),0.); }`;
 
 export class Storm {

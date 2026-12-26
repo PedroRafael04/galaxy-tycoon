@@ -16,7 +16,7 @@ Não há etapa de build: são módulos ES e Three.js 0.170 via CDN.
 | `js/planet/` | Sistemas estelares: gerador, física, aparência, ficha, banco de mundos reais, relevo e rotação |
 | `js/nebula/` | Catálogo de nebulosas de cada galáxia, aparência e ficha |
 | `js/render/` | Campo de pontos, galáxias volumétricas, céu interno, estrelas de perto, buraco negro, shaders |
-| `js/flight/` | Nave, assistência, viagem automática, entrada |
+| `js/flight/` | Nave, assistência, viagem automática, entrada, passeio a pé e no veículo |
 | `js/game/` | Saldo, propriedades, salvamento, configurações |
 | `js/ui/` | HUD, ficha, contrato, Bússola Cósmica e catálogo |
 | `assets/maps/` | Mapas reais da Terra, da Lua, de Marte, de Júpiter e de três luas de Júpiter |
@@ -212,7 +212,7 @@ Vale para todo corpo com superfície, com ou sem ar, redondo ou irregular (`land
 - **Poente:** o ozônio (parcela de `od`) tira o verde, e uma parcela de luz já espalhada mais de uma vez mantém o azul depois que o Sol se põe. `dust` (Marte e desertos) deixa azulado o clarão em volta da estrela.
 - **Nuvens de longe** (`DECK`): uma casca fina com o mapa de nuvens do planeta. Perto da nave, o volume a substitui (veja "Nuvens, ondas e tempo"). O ruído completa o que é menor que o mapa. `Planets.winds` guarda o giro delas, que perto do chão cai para um vento de 15 m/s.
 - **Olho:** `uGain` clareia a cena perto do chão. `Planets.dazzle` apaga as estrelas de dia, por `Engine.light`, e `Planets.through` avermelha a estrela no poente (`uAir`).
-- **Mar:** `makeGround` devolve `sea` (nível, em metros) e `calm` (o detalhe diminui perto dele). A malha para no nível do mar, e o atributo `wet` guarda a profundidade. De perto, a margem sai dele; de longe, do mapa.
+- **Mar:** `makeGround` devolve `sea` (nível, em metros) e `calm` (o detalhe diminui perto dele). A malha para no nível do mar, e o atributo `wet` guarda a profundidade. De perto, a margem sai dele; de longe, do mapa. Onde a água está congelada, anda-se sobre ela (`Terrain.open`). A foto da Terra não traz o gelo do mar: `solidFrag` o pinta no Ártico e em volta da Antártida.
 - **Terra:** a altitude está no azul de `earth-extra.jpg`, em raiz quadrada: 0,15 é o nível do mar, e 0,95, o topo do Everest.
 - **Cuidado:** uma crase em um comentário dentro do GLSL fecha o texto do shader. Os testes "ar" e "nuvens e mar" pegam isso. As rochas irregulares têm material próprio (`Terrain.rock`), sem os números do ar: ao mexer em `Terrain.update`, teste também Fobos.
 
@@ -233,6 +233,31 @@ Vale para todo corpo com superfície, com ou sem ar, redondo ou irregular (`land
 - `gasFloor`, em `coverFrag`, pinta o piso opaco com o mapa do planeta. Ao longe, ele sobe até a altura média das nuvens e se desfaz no céu.
 - `moorable`, em `js/flight/ship.js`, diz onde `T` funciona, com ou sem chão.
 
+### Pedras, cascalho e grama
+
+- **Lugar** (`js/planet/stones.js`): sorteio próprio, semeado pelo corpo e pelo bloco do terreno, sem tocar no gerador do universo. `TIERS` separa as pedras em três faixas de tamanho, cada uma presa a um nível dos blocos: as grandes moram em blocos maiores e aparecem de mais longe. Todos os sorteios de uma pedra vêm antes de qualquer recusa.
+- **Custo:** `scatter` decide pela malha pronta do bloco e só calcula o ponto exato, que é caro, das pedras que ficam.
+- **Forma:** uma esfera cortada por doze planos. `stoneAt` repete no processador o `SHAPE` de `glsl-scatter.js`. **Quem mudar um precisa mudar o outro**, ou o jogador pisará fora da pedra que vê.
+- **Cascalho e grama:** sorteados pela placa (`gl_InstanceID`) sobre `field`, uma textura com a malha do bloco. O quarto número guarda a grama na parte inteira e o cascalho na fração. Na Terra, que não tem `bio`, o shader procura o verde da foto.
+- **Luz** (`glsl-scatter.js`): os shaders do chão são reaproveitados com `#define OBJ`, e `//@object` recebe a forma e a cor de cada coisa. As pedras não trazem inclinação no vértice (`vN` é zero): quem mexer no shader do chão não pode normalizar `vN` sem testar.
+- **Sombras** (`Scatter.shadows`): dois mapas em volta da câmera, de 26 e 230 metros. Só pedras, nave e veículo projetam.
+- **Nas rochas**, cada vértice de pedra refaz a sombra do relevo. Por isso `LEAST` corta ali as menores que 2,2 pixels, e `inView`, as que estão fora da tela.
+- **Aquecimento:** `rehearse` desenha uma de cada em um alvo igual ao do jogo. Compilar não basta: o driver deixa parte do trabalho para o primeiro desenho.
+
+Três cuidados, todos por erros que já aconteceram e que o Direct3D não perdoa:
+
+- Um `//` seguido de código na mesma linha do GLSL apaga o resto da linha. O teste "shaders" pega isso.
+- Comparar o mapa de sombra no shader de vértice derruba o driver. A comparação fica no pixel.
+- O mapa de sombra precisa existir desde o começo (`initRenderTarget`). Sem ele, a placa recusa o desenho do chão inteiro.
+
+### Fora da nave
+
+- **Passeio** (`js/flight/outing.js`): a pé e no veículo, em metros e no referencial do corpo, que gira. Não depende de Three.js nem do DOM. `Ship.view` transforma o resultado em câmera, e por isso o resto do motor não muda.
+- **Chão** (`Terrain.stand`): o mesmo da colisão da nave, com o topo das pedras por cima.
+- **Gravidade** (`pull`): a do corpo, com um mínimo de 0,8 m/s². Sem ele, um passo em Fobos poria o jogador em órbita.
+- **Pouso** (`Ship.seek`): abaixo de 90 metros, compara até 41 lugares em volta, três por quadro, e desliza para o mais plano e sem pedra grande.
+- **Save:** `ground.out` é opcional. Uma versão antiga do jogo o ignora e abre com a nave pousada.
+
 ### Corpos irregulares
 
 - **Forma** (`js/planet/rock.js`): `rock` repete no processador a função `rock` de `glsl-planet.js` (bloco `ROCK`), que desenha o corpo visto do espaço. **Quem mudar uma precisa mudar a outra.**
@@ -244,7 +269,7 @@ Vale para todo corpo com superfície, com ou sem ar, redondo ou irregular (`land
 - **Luz** (`rockGroundFrag`): as contas de cor são as de `rockFrag`. A sombra que uma parte faz na outra é calculada por vértice; por ponto da tela, ela custava mais que todo o resto do chão.
 - **Posição:** `Planets.update` mede cada corpo com `ship.vectorTo`. A soma pela estrela errava dezenas de quilômetros, mais que um asteroide inteiro.
 
-Nos mundos redondos, o terreno não projeta sombras: uma encosta escurece conforme o ângulo da luz, mas não faz sombra no vale. Nas rochas, só as formas grandes projetam.
+Nos mundos redondos, só pedras, nave e veículo projetam sombras. O terreno não: uma encosta escurece conforme o ângulo da luz, mas não faz sombra no vale. Nas rochas, só as formas grandes projetam.
 
 ## Nebulosas, restos de supernova e supernovas
 

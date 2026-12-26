@@ -23,6 +23,16 @@ vec3 sunTint(float c){ return uH>0.?exp(-(uRay+uMie*.6)*min(chap(1./uH,max(c,0.)
 vec3 skyGlow(float c){ return uH>0.?(uRay*1.6+uMie*uHaze*.6)*max(smoothstep(-.15,.4,c),.5*smoothstep(-.2,.02,c))*.2:vec3(0.); }
 `;
 
+// Profundidade do passe do chão. Longe, logarítmica: de metros a milhares de quilômetros. Até DEEP metros, a comum, em perspectiva: só ela é
+// exata no meio de um triângulo, e sem isso o chão de 1,4 m entre dois vértices cobriria, ou mostraria demais, a grama e as pedras aos pés do jogador
+export const DEPTH = /* glsl */`
+uniform float uFar; const float DEEP=12., SKIN=.08;
+float depthA(){ return 2.*log2(1.+DEEP)/uFar-1.; } float depthB(){ return (depthA()+1.)/(1./SKIN-1./DEEP); }
+vec4 deepen(vec4 p){ float A=depthA(), B=depthB(); p.z=p.w<DEEP?(A+B/DEEP)*p.w-B:(2.*log2(1.+p.w)/uFar-1.)*p.w; return p; }
+/** Metros à frente da câmera, a partir do que está na textura de profundidade */
+float metres(float dep){ float z=dep*2.-1., A=depthA(), B=depthB(); return z<A?B/(A+B/DEEP-z):exp2(dep*uFar)-1.; }
+`;
+
 // Camada fina de nuvens vista de qualquer altura, com o mapa de nuvens do planeta. Perto dela, as nuvens com volume (glsl-clouds.js) a substituem. Precisa ainda de uT0, uW, uR (raio em metros) e uPx.
 export const DECK = /* glsl */`
 uniform float uCloudH,uCloudFull,uCloudSpin,uAlt,uGain; /* uGain: a vista se acostuma à luz do chão */ uniform vec3 uCloudCol,uCloudDark;

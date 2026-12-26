@@ -19,6 +19,7 @@ const val = (value) => ({ value }), clamp = (x, a = 0, b = 1) => Math.max(a, Mat
 const lin = (h) => { const c = new THREE.Color(h); return new THREE.Vector3(c.r, c.g, c.b); };
 const V3 = () => new THREE.Vector3(), dirAt = (lat, lon) => V3().set(Math.cos(lat * RAD) * Math.cos(lon * RAD), Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD));
 const FULL = { depthTest: false, depthWrite: false }, OVER = { ...FULL, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }, ADD = { ...OVER, blendDst: THREE.OneFactor };
+const b0 = (b) => b.cls === 'terra' || b.cls === 'ocean'; // onde há chuva e vida, a pedra não tem a cor do solo
 const POOL = 16, ROCKS = 5, DISC = 0.7, DOTS = 400; // corpos desenhados como esfera; raio mínimo em pixels; corpos desenhados como ponto
 const floats = (names) => Object.fromEntries(names.map((n) => [n, val(0)])), vecs = (names) => Object.fromEntries(names.map((n) => [n, val(V3())])), four = (n) => val(Array.from({ length: n }, () => new THREE.Vector4(0, 0, 0, 0)));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -199,7 +200,7 @@ export class Planets {
   ground(e, ball, seen, out, cam, view) {
     const o = visual(e.b).look, u = ball.material.uniforms, rock = o.mode === 'rock'; if (!rock) u.uGone.value = 0; if (o.mode === 'gas') u.uFlow.value = 0.05 * smooth(0.12, 0.45, e.d / e.b.R - 1); /* de perto, o vento das faixas é o das nuvens */ if (!seen && !(e.d < e.b.R * (rock ? 1.9 : 1.2))) { if (this.terrain.body && this.terrain.body !== e.b) this.terrain.update(null); return; }
     if (!rock && !u.uT0.value) return; const cover = this.terrain.update(e, cam, { ...view, ball: ball.material, image: (o.extra ?? o.map) && this.image(o.extra ?? o.map), dress: (U, spec) => {
-      for (const [k, v] of Object.entries({ uSea: o.sea, uTall: spec.tall, uFreq: o.freq, uIce: o.ice, uEye: o.eye, uReal: o.extra ? 1 : 0 })) U[k].value = v; for (const [k, c] of Object.entries({ uSeaCol: o.seaCol, uShelf: o.shelf, uP2: o.pal[2], uP3: o.pal[3] })) U[k].value.copy(lin(c)); U.uSeed.value.set(...spec.S);
+      for (const [k, v] of Object.entries({ uSea: o.sea, uTall: spec.tall, uFreq: o.freq, uIce: o.ice, uEye: o.eye, uReal: o.extra ? 1 : 0 })) U[k].value = v; for (const [k, c] of Object.entries({ uSeaCol: o.seaCol, uShelf: o.shelf, uP2: o.pal[2], uP3: o.pal[3] })) U[k].value.copy(lin(c)); U.uSeed.value.set(...spec.S); return { stone: lin(b0(e.b) ? '#7d7870' : o.pal[1]), veg: lin(o.vegCol) };
     } }); if (!cover) return;
     out.push({ mesh: cover, d: e.d * 0.9999 }); if (this.terrain.storm.drops.visible) out.push({ mesh: this.terrain.storm.drops, d: e.d * 0.9998 }); if (this.terrain.alpha >= 1) { if (!rock) u.uGone.value = 1; ball.visible = !rock && !!e.b.rings; }
   }

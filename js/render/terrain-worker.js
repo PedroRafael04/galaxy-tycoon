@@ -1,6 +1,7 @@
 // Processo paralelo que constrói blocos de terreno, para a cena não travar. Recebe o corpo uma vez e, depois, um pedido por bloco.
 import { makeGround } from '../planet/ground.js';
 import { Mason } from '../planet/chunk.js';
+import { field, scatter } from '../planet/stones.js';
 
 let mason = null, body = null;
 /** Brilho do mapa real, na mesma proporção que o shader usa. Na Terra (`real`), a altitude, que está no azul do segundo mapa. */
@@ -11,5 +12,6 @@ function brightness(bitmap, real) {
 onmessage = ({ data: m }) => {
   if (m.spec) { body = m.turn; mason = new Mason(makeGround(m.spec, m.map ? brightness(m.map, m.spec.real) : null)); return; }
   if (m.turn !== body) return;
-  const c = mason.build(m.f, m.level, m.x, m.y); postMessage({ turn: body, id: m.id, c }, [c.pos.buffer, c.low.buffer, c.nrm.buffer, c.lowN.buffer, c.wet.buffer]);
+  const c = mason.build(m.f, m.level, m.x, m.y); c.stones = scatter(mason, c, m.f, m.level, m.x, m.y, m.deep); c.field = field(mason, c, m.f, m.level, m.x, m.y, m.deep);
+  postMessage({ turn: body, id: m.id, c }, [c.pos, c.low, c.nrm, c.lowN, c.wet, c.stones, c.field].filter(Boolean).map((a) => a.buffer));
 };

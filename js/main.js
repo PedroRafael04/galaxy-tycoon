@@ -46,10 +46,10 @@ function start() {
   // ---- Ações compartilhadas pela interface ----
   const act = {
     select(g) { selected = g; dossier.show(g); if (g && tight()) drawer.mode && drawer.open(drawer.mode); document.body.classList.toggle('has-dossier', !!g); },
-    visit(g) { if (g.central) return act.dive(g.g); act.select(g); if (g.body) ship.travelBody(g); else if (g.neb) ship.travelNebula(g); else if (g.star) ship.travelStar(g); else ship.travel(g); closeSmall(); },
-    enter(g) { act.select(null); ship.travel(g, 'inside'); closeSmall(); },
+    visit(g) { if (outside()) return; if (g.central) return act.dive(g.g); act.select(g); if (g.body) ship.travelBody(g); else if (g.neb) ship.travelNebula(g); else if (g.star) ship.travelStar(g); else ship.travel(g); closeSmall(); },
+    enter(g) { if (outside()) return; act.select(null); ship.travel(g, 'inside'); closeSmall(); },
     host(s) { act.select(s.body ? s.parent ?? s.star : s.g); },
-    system(s) { const star = s.star === true ? s : s.star, sys = star && systemOf(star); if (!sys?.alive) return; dossier.starTab = 'system'; act.select(star); ship.travelSystem(sys); closeSmall(); },
+    system(s) { if (outside()) return; const star = s.star === true ? s : s.star, sys = star && systemOf(star); if (!sys?.alive) return; dossier.starTab = 'system'; act.select(star); ship.travelSystem(sys); closeSmall(); },
     byId, systemHere: () => engine.planets.system,
     current: () => inside,
     byNumber: (g, n) => censusOf(g).byNumber(n),
@@ -58,7 +58,7 @@ function start() {
     /** Vizinhança da nave nesta galáxia. kind: 'hole' buracos negros, 'pair' estrelas duplas, 'duo' planetas de duas estrelas. */
     nearStars(g, kind) { const c = censusOf(g), eye = g === inside ? ship.vectorTo(g).map((x) => -x) : c.home ?? [g.R * 0.4, 0, 0]; if (kind === 'hole') return c.nearest(eye, 80, true); const all = c.nearest(eye, 700).filter((s) => pairOf(s)); return (kind === 'duo' ? all.filter((s) => systemOf(s).bodies.some((b) => b.h?.key === 'AB')) : all).slice(0, 80); },
     nebulaByCode: (g, code) => catalogOf(g).search(code),
-    dive(g) { act.select(coreOf(g) ?? g); if (describe(g).bh.none) return; ship.travel(g, 'hole'); closeSmall(); },
+    dive(g) { if (outside()) return; act.select(coreOf(g) ?? g); if (describe(g).bh.none) return; ship.travel(g, 'hole'); closeSmall(); },
     close() { act.select(null); },
     contract(g) { contract.open(g); },
     /** Pinta o retrato de um objeto. Falso: ainda falta algo, chame de novo no próximo quadro. */
@@ -74,6 +74,7 @@ function start() {
       return [...seen].map(([g, ly]) => ({ g, ly })).sort((a, b) => a.ly - b.ly).slice(0, 700);
     },
   };
+  const outside = () => { if (ship.out) hud.say('Volte à nave antes de viajar'); return !!ship.out; };
   const closeSmall = () => { if (narrow()) { if (drawer.mode) drawer.open(drawer.mode); $('#dossier').hidden = true; } };
   const dossier = new Dossier(game, act), contract = new Contract(game, act), drawer = new Drawer(game, act, byId), hud = new Hud(game, act), arrival = new Arrival(), perf = new Perf(engine, (on) => settings.set({ perf: on }));
 
@@ -120,13 +121,13 @@ function start() {
     drag(dx, dy, orbit) {
       hovered = null; canvas.style.cursor = '';
       if (ship.trip) return; if (ship.land) orbit = false;
-      const k = 1.15 * Math.PI / 180 * engine.camera.fov / engine.h * 1;
+      const k = 1.15 * Math.PI / 180 * engine.camera.fov / engine.h * 1; if (ship.out) return ship.out.drag(dx * k, dy * k);
       const w = engine.planets.closest, c = w && w.d < w.b.R * 3000 ? w.b : engine.star && engine.star.d < engine.star.R * 400 ? engine.star.s : near && near.d < near.g.R * 30 ? near.g : selected;
       if ((orbit || orbitMode && !ship.land) && c) ship.orbit(c, dx * 0.005, dy * 0.005); else ship.rotate(-dx * k, -dy * k, 0); // a vista vai para onde o cursor vai
     },
     click(x, y) { if (playing) act.select(hud.hit(x, y) ?? pick(x, y, 16)); },
     hover(x, y) { if (playing && performance.now() - hoverAt > 90) { hoverAt = performance.now(); hovered = hud.hit(x, y) ?? pick(x, y, 12); canvas.style.cursor = hovered ? 'pointer' : ''; } },
-    wheel(d) { ship.setThrottle(ship.throttle + d); },
+    wheel(d) { if (ship.out) ship.out.zoom(d); else ship.setThrottle(ship.throttle + d); },
     key(code, e) {
       if (code === 'Space') ship.halt();
       if (code === 'KeyG' && selected) act.visit(selected);
@@ -139,6 +140,7 @@ function start() {
       if (code === 'KeyV') toggleAssist();
       if (code === 'KeyO') toggleOrbit();
       if (code === 'KeyT') landing();
+      if (code === 'KeyX') outing();
       if (code === 'KeyM') settings.set({ perf: !settings.data.perf });
       if (code === 'KeyH') document.body.classList.toggle('bare');
       if (code === 'Escape') { if (document.body.classList.contains('bare')) document.body.classList.remove('bare'); else if (drawer.mode) drawer.open(drawer.mode); else if (selected) act.select(null); else { e.preventDefault(); pause(); } } // sem o preventDefault, o mesmo Esc fecharia o menu recém-aberto
@@ -146,8 +148,9 @@ function start() {
   });
   for (const b of document.querySelectorAll('[data-hold]')) input.bind(b, b.dataset.hold);
   const toggleAssist = () => { ship.assist = !ship.assist; $('#b-assist').setAttribute('aria-pressed', ship.assist); };
-  const landing = () => { if (!ship.toggleLanding()) hud.tell(engine.planets.closest?.b); };
-  $('#b-land').onclick = landing;
+  const landing = () => { if (ship.out) hud.say('Entre na nave para decolar'); else if (!ship.toggleLanding()) hud.tell(engine.planets.closest?.b); };
+  const outing = () => { const r = ship.toggleOuting(engine.planets.terrain), o = ship.out; if (r === 'out') act.select(null); const why = { fly: 'Pouse a nave antes de sair', gas: 'Aqui não há chão para pisar', sea: 'A nave está sobre a água. Pouse em terra firme para sair', far: o && (o.mode === 'rover' ? 'Pare o veículo para sair dele' : `A nave está a ${num(o.toShip, 0)} metros. Chegue mais perto para entrar`) }[r]; if (why) hud.say(why); };
+  $('#b-land').onclick = landing; $('#b-out').onclick = () => { outing(); $('#b-out').blur(); };
   const toggleOrbit = () => { orbitMode = !orbitMode; $('#b-orbit').setAttribute('aria-pressed', orbitMode); };
   const toggleLines = () => { const p = engine.planets; p.lines = !p.lines; $('#b-lines').setAttribute('aria-pressed', p.lines); };
   $('#b-lines').onclick = toggleLines; $('#b-assist').onclick = toggleAssist; $('#b-orbit').onclick = toggleOrbit;
@@ -199,7 +202,7 @@ function start() {
   function resume() { if (!held) return; held = false; document.body.classList.remove('paused'); if (playing) { input.enable(true); engine.governor.rest(); } }
   function toTitle() {
     const trip = ship.trip; if (trip) { trip.t = 1; ship.stepTrip(0); game.data.ship = ship.save(trip.g.body ? trip.g : null); game.saveLocal(); } // no meio de uma viagem, vale o destino
-    playing = false; $('#pause').close(); resume(); input.enable(false); ship.halt(); ship.zoom = 1; ship.focus = null; act.select(null); if (drawer.mode) drawer.open(drawer.mode); inside = within = queued = hovered = near = null; $('#arrival').classList.remove('show');
+    playing = false; $('#pause').close(); resume(); input.enable(false); ship.out = ship.again = null; ship.halt(); ship.zoom = 1; ship.focus = null; act.select(null); if (drawer.mode) drawer.open(drawer.mode); inside = within = queued = hovered = near = null; $('#arrival').classList.remove('show');
     document.body.classList.add('title', 'veil'); canContinue(); $('#t-msg').textContent = ''; requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('veil'))); $('#t-play').focus({ preventScroll: true });
   }
   $('#b-menu').onclick = pause; $('#pause').addEventListener('close', resume); $('#p-play').onclick = () => $('#pause').close(); $('#p-help').onclick = () => $('#help').showModal(); $('#p-title').onclick = toTitle;
