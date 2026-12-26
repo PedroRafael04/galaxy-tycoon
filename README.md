@@ -17,18 +17,39 @@
 </p>
 
 <p align="center">
+  <a href="#novidades">Novidades</a> ·
+  <a href="#pousar-e-explorar">Pousar e explorar</a> ·
+  <a href="#vida">Vida</a> ·
+  <a href="#planetas-e-luas">Planetas</a> ·
   <a href="#galáxias">Galáxias</a> ·
   <a href="#buracos-negros">Buracos negros</a> ·
   <a href="#estrelas">Estrelas</a> ·
-  <a href="#estrelas-duplas">Estrelas duplas</a> ·
-  <a href="#pulsares-e-magnetares">Pulsares</a> ·
   <a href="#nebulosas-e-supernovas">Nebulosas</a> ·
-  <a href="#planetas-e-luas">Planetas e luas</a> ·
   <a href="#o-jogo-de-magnata">O jogo</a> ·
+  <a href="#controles">Controles</a> ·
   <a href="#como-rodar">Como rodar</a>
 </p>
 
-Galaxy Tycoon é um jogo de magnata em escala cósmica, que roda no navegador. O voo é livre, sem telas de carregamento entre um lugar e outro: dá para sair da órbita da Lua, deixar a Via Láctea para trás e chegar a um quasar a bilhões de anos-luz.
+Galaxy Tycoon é um jogo de magnata em escala cósmica, que roda no navegador. O voo é livre, sem telas de carregamento entre um lugar e outro: dá para levantar da grama de um planeta, deixar a galáxia dele para trás e chegar a um quasar a bilhões de anos-luz.
+
+A volta também vale. Esta é uma descida só, no mesmo mundo e no mesmo lugar, do espaço até sair da nave:
+
+| | |
+|:-:|:-:|
+| ![O planeta HZS QN6977-S4K2 i inteiro, visto do espaço](docs/img/descida-1-espaco.jpg)<br>**1.** O planeta visto do espaço | ![O mesmo planeta visto de 300 quilômetros, com o horizonte curvo](docs/img/descida-2-orbita.jpg)<br>**2.** A 300 quilômetros do chão |
+| ![Nuvens densas com o chão verde aparecendo entre elas](docs/img/descida-3-nuvens.jpg)<br>**3.** Entre as nuvens, com o verde aparecendo embaixo | ![Campo de grama ao lado da nave pousada](docs/img/descida-4-chao.jpg)<br>**4.** Fora da nave, na grama |
+
+## Novidades
+
+| Versão | O que chegou |
+|:-:|---|
+| **0.26** | [Vida](#vida) mais abundante, com plantas em todo mundo de ar respirável, e [nuvens em três camadas](#céu-e-nuvens), distribuídas por igual |
+| **0.25** | [Exploração a pé e com veículo](#a-pé-e-de-veículo), com pedras e grama |
+| **0.24** | [Mar com ondas](#mar-e-tempo), nuvens com volume, chuva, neve, raios e poeira, e a nave flutuando sobre os gigantes gasosos |
+| **0.23** | Pouso em mundos com ar, com céu, pôr do sol e névoa próprios de cada um |
+| **0.22** | [Pouso](#pousar) em mundos sem ar, de Mercúrio a asteroides de poucas centenas de metros |
+
+## O universo
 
 O universo tem 93 bilhões de anos-luz de diâmetro e cerca de 2 trilhões de galáxias. Todo ponto de luz no espaço intergaláctico é uma galáxia que se pode visitar e comprar, e cada uma tem estrelas, nebulosas, planetas e luas próprios. Quase tudo é gerado por algoritmo, sempre igual para todos os jogadores. O que existe de verdade no céu está no lugar certo:
 
@@ -45,6 +66,152 @@ O universo tem 93 bilhões de anos-luz de diâmetro e cerca de 2 trilhões de ga
 Cada objeto tem uma ficha técnica com foto, desenhada na hora pelos mesmos shaders do voo. Dá para ver como ele é antes de decidir viajar até lá:
 
 ![Fichas da Galáxia do Sombrero, de Betelgeuse, de Saturno e de Europa, cada uma com a foto do objeto](docs/img/fichas.jpg)
+
+## Pousar e explorar
+
+Dá para pousar em todo planeta, planeta anão, lua, asteroide ou cometa que tenha superfície, com ou sem ar, real ou gerado, em qualquer galáxia. As montanhas e crateras são as mesmas que se veem do espaço, no mesmo lugar, e ganham detalhe conforme a nave se aproxima.
+
+### Pousar
+
+| | |
+|:-:|:-:|
+| ![Crateras de Mercúrio com o Sol baixo](docs/img/pouso-mercurio.jpg)<br>**Mercúrio**, com o Sol baixo | ![Júpiter visto do chão de Io](docs/img/pouso-io.jpg)<br>**Io**, com Júpiter no céu |
+| ![Colinas do asteroide Itokawa](docs/img/pouso-itokawa.jpg)<br>**Itokawa**, um asteroide de 540 metros | ![Gigante gasoso visto de uma lua irregular](docs/img/pouso-lua-irregular.jpg)<br>Uma **lua irregular** gerada, com o planeta dela no céu |
+
+- **Descida:** segure `W` em direção ao chão. A assistência reduz a velocidade até a nave parar no toque.
+- **Pouso automático:** perto do mundo, `T` ou o botão **Pousar** leva a nave até o chão. No fim da descida, ela desvia para um lugar plano e sem pedras grandes. Mover-se cancela. Pousada, ela só gira a vista, `T` decola e `X` sai da nave.
+- **Altitude:** o painel mostra os metros até o chão e a velocidade de descida.
+- **Noite:** no lado escuro, a nave acende um farol.
+- **Corpos irregulares:** também valem, de Haumea até Dimorfo, com menos de 200 metros de ponta a ponta.
+- **Terra:** o relevo segue a altitude real, do nível do mar ao Everest, e as cidades se acendem à noite.
+- **Salvamento:** quem sai do jogo pousado volta pousado, no mesmo ponto do mundo. Quem sai a pé ou no veículo volta a pé ou no veículo.
+
+As fotos usadas nos mapas de Marte, da Lua, de Io, de Europa e de Ganimedes não trazem altitude. Nesses mundos, o relevo é deduzido do claro e do escuro da imagem.
+
+### Céu e nuvens
+
+![Céu de um mundo gerado visto do chão, com flocos de nuvens e véus finos acima deles](docs/img/nuvens-camadas-chao.jpg)
+
+| | |
+|:-:|:-:|
+| ![Nuvens baixas e densas sobre o mar, com véus altos no céu](docs/img/nuvens-camadas.jpg)<br>**Camadas** vistas de cima: densas embaixo, véus no alto | ![Nuvens da Terra vistas de 30 quilômetros](docs/img/nuvens-terra.jpg)<br>Nuvens da **Terra**, a 30 quilômetros de altura |
+| ![Pôr do sol em Marte](docs/img/pouso-marte.jpg)<br>**Marte**: o poente é azulado, como na vida real | ![Anéis vistos do chão de um mundo gelado](docs/img/pouso-aneis.jpg)<br>Um **mundo gerado com anéis**, visto do chão |
+
+- **Céu:** a cor vem do ar de cada mundo: azul na Terra, cor de poeira em Marte, alaranjado sob as nuvens de Titã. Ele muda com a hora do dia, avermelha no poente, e as estrelas só aparecem quando escurece. As montanhas distantes somem na névoa.
+- **Três camadas:** em mundos como a Terra, as nuvens baixas são densas e rasas, as médias formam bancos de flocos, e as altas são véus finos de gelo. Só as de tempestade atravessam todas.
+- **Volume:** dá para passar por baixo, por dentro e por cima. Elas ficam nos mesmos lugares em que aparecem do espaço e fazem sombra no chão.
+- **Distribuição:** nesses mundos, nenhum continente fica inteiro sem nuvens, nem inteiro coberto.
+
+### Mar e tempo
+
+| | |
+|:-:|:-:|
+| ![Mar com ondas ao pôr do sol](docs/img/mar-ondas.jpg)<br>**Mar** ao pôr do sol | ![Tempestade em alto-mar](docs/img/mar-tempestade.jpg)<br>**Tempestade** em alto-mar |
+| ![Topo das nuvens de Júpiter](docs/img/nuvens-jupiter.jpg)<br>Flutuando sobre **Júpiter** | ![Nuvens de Saturno com os anéis no céu](docs/img/nuvens-saturno.jpg)<br>Flutuando sobre **Saturno**, com os anéis no céu |
+
+- **Mar:** tem ondas, espuma e reflexo do céu. As ondas crescem nas tempestades, e a nave pousada balança com elas.
+- **Tempo:** cada mundo tem o que o ar e a temperatura permitem, e o painel diz o que está caindo.
+- **Gigantes gasosos:** não têm chão, mas a nave flutua no topo das nuvens. Desça com `W` ou use `T` (**Flutuar**). `T` de novo sobe.
+
+| Onde | O que cai do céu |
+|---|---|
+| Terra | chuva, neve e raios |
+| Titã | chuva de metano, em gotas lentas |
+| Vênus | chuva ácida, que evapora antes de chegar ao chão |
+| Marte e desertos | [tempestades de poeira](docs/img/poeira-marte.jpg) |
+| Mundos de magma | cinzas |
+
+### A pé e de veículo
+
+Pousada a nave, `X` ou o botão **Sair** leva o jogador para fora. O veículo fica ao lado da nave.
+
+| | |
+|:-:|:-:|
+| ![Veículo entre pedras em Marte](docs/img/veiculo-marte.jpg)<br>Dirigindo em **Marte** | ![Nave pousada entre as pedras de Fobos](docs/img/pedras-fobos.jpg)<br>Entre as pedras de **Fobos** |
+
+- **A pé:** ande com `W` `A` `S` `D`, corra com `Shift` e pule com `Espaço`. O pulo segue a gravidade do mundo: na Lua, ele é mais alto e mais lento que na Terra.
+- **Veículo:** chegue perto e aperte `X`. `W` e `S` aceleram e dão ré, `A` e `D` viram, `Espaço` freia, e a roda do mouse afasta a câmera. Ele sobe pedras baixas e bate nas altas.
+- **Voltar:** perto da nave, `X` entra nela. O veículo é recolhido junto, esteja onde estiver. As marcas **Nave** e **Veículo** mostram onde eles ficaram.
+- **Pedras:** cada mundo tem as suas, sempre nos mesmos lugares. Quinas vivas onde não há ar, gastas onde há vento e água.
+
+Em corpos minúsculos, como Fobos, um passo bastaria para sair voando. Ali, os propulsores do traje seguram o jogador no chão.
+
+## Vida
+
+Ninguém sabe com que frequência a vida aparece. O jogo respeita o que se conhece (temperatura, pressão, idade, água e tipo de estrela) e, no que ninguém mediu, escolhe um universo generoso: cerca de um terço dos mundos com continentes tem plantas, e mais da metade dos que passam de 7 bilhões de anos.
+
+| | |
+|:-:|:-:|
+| ![Grama vermelho-escura ao lado da nave em TRAPPIST-1 e](docs/img/grama-trappist-1e.jpg)<br>**TRAPPIST-1 e**, a 41 anos-luz da Terra | ![Tufos de grama escura no chão alaranjado de Ross 128 b](docs/img/grama-ross-128b.jpg)<br>**Ross 128 b**, a 11 anos-luz |
+| ![Grama roxa ao lado da nave em um mundo gerado](docs/img/grama-roxa.jpg)<br>**Grama roxa** em um mundo gerado | ![Grama na Amazônia, na Terra](docs/img/grama-terra.jpg)<br>**Terra**, onde a foto de satélite é verde |
+
+- **Grama:** tem a cor da vegetação de cada mundo e balança com o vento.
+- **Ar respirável:** onde ele existe há plantas, porque são elas que produzem o oxigênio. Mesmo ali, a grama falta no gelo, nos desertos e nos lugares muito altos.
+- **Tempo:** a vida complexa só surge depois de 3,8 bilhões de anos, com mais chance quanto mais velho o mundo.
+- **Exoplanetas reais:** a vida neles é suposição do jogo, porque ninguém a mediu, e a ficha avisa.
+
+## Planetas e luas
+
+### Sistema Solar
+
+O Sistema Solar é o real, com os planetas na posição do dia em que a página é aberta. A Terra, a Lua, Marte, Júpiter, Io, Europa e Ganimedes usam mapas obtidos por sondas e satélites.
+
+| | | |
+|:-:|:-:|:-:|
+| ![Terra](docs/img/terra.jpg)<br>**Terra** | ![Marte](docs/img/marte.jpg)<br>**Marte** | ![Júpiter](docs/img/jupiter.jpg)<br>**Júpiter** |
+| ![Saturno](docs/img/saturno.jpg)<br>**Saturno** | ![Urano](docs/img/urano.jpg)<br>**Urano** | ![Plutão](docs/img/plutao.jpg)<br>**Plutão** |
+| ![Lua](docs/img/lua.jpg)<br>**Lua** | ![Europa](docs/img/europa.jpg)<br>**Europa**, com Júpiter ao fundo | ![Io](docs/img/io.jpg)<br>**Io** |
+| ![Titã](docs/img/tita.jpg)<br>**Titã** | ![Encélado](docs/img/encelado.jpg)<br>**Encélado** | ![Mimas](docs/img/mimas.jpg)<br>**Mimas** |
+
+Cada mundo tem ficha técnica em três partes: dados físicos, atmosfera e órbita.
+
+![Saturno com a ficha técnica aberta](docs/img/tela-saturno.jpg)
+
+### Mundos distantes
+
+Os exoplanetas têm órbita, massa e raio medidos sempre que existe medição. Aparência e clima são hipóteses do jogo, e a ficha marca como estimado o que não foi observado.
+
+| | | |
+|:-:|:-:|:-:|
+| ![TRAPPIST-1 e](docs/img/trappist-1e.jpg)<br>**TRAPPIST-1 e** | ![TOI-700 d](docs/img/toi-700d.jpg)<br>**TOI-700 d** | ![WASP-12 b, deformado pela estrela](docs/img/wasp-12b.jpg)<br>**WASP-12 b**, deformado pela estrela |
+
+### Mundos gerados
+
+Em volta das outras estrelas, o gerador cria mundos de quase 30 classes: gigantes de todas as cores, superjúpiteres, superterras, oceanos globais, protoplanetas derretidos. Cada cor exótica tem uma causa plausível, que a ficha explica: o verde de um gigante vem do metano com enxofre, e um mar púrpura, de micróbios que usam a retina em vez da clorofila. Anéis podem ir até o limite de Roche do planeta, sete vezes o raio dele nos casos extremos.
+
+| | | |
+|:-:|:-:|:-:|
+| ![Gigante roxo com anéis de gelo](docs/img/mundo-roxo.jpg)<br>Gigante roxo com anéis de gelo | ![Gigante índigo e ouro](docs/img/mundo-indigo.jpg)<br>Gigante índigo e ouro | ![Gigante magenta](docs/img/mundo-magenta.jpg)<br>Gigante magenta |
+| ![Superterra com superanel](docs/img/mundo-superanel.jpg)<br>Superterra com superanel | ![Superanel tingido por tolinas](docs/img/mundo-superanel-rosa.jpg)<br>Superanel tingido por tolinas | ![Gigante sem faixas, de ventos caóticos](docs/img/mundo-marmore.jpg)<br>Gigante sem faixas, de ventos caóticos |
+| ![Mundo oceânico](docs/img/mundo-oceanico.jpg)<br>Mundo oceânico | ![Mares púrpura](docs/img/mundo-mar-purpura.jpg)<br>Mares púrpura | ![Mundo com vida e anéis verdes](docs/img/mundo-vivo-aneis.jpg)<br>Mundo com vida e anéis |
+| ![Hiceânico: oceano sob céu de hidrogênio](docs/img/mundo-hiceanico.jpg)<br>Hiceânico: oceano sob céu de hidrogênio | ![Primordial, com 336 milhões de anos](docs/img/mundo-primordial.jpg)<br>Primordial, com 336 milhões de anos | ![Megaterra de lava](docs/img/mundo-lava.jpg)<br>Megaterra de lava |
+
+As fichas são coesas. Tudo sai de uma cadeia só: a idade da estrela limita a do planeta, a luz recebida e a massa decidem se há ar, e o ar decide a temperatura. Por isso nenhum mundo gerado é mais velho que a sua estrela, um mundo sólido só tem ar estável a partir de 600 milhões de anos e mares a partir de 1 bilhão, e água líquida só existe na zona habitável. Uma régua mostra onde o planeta está em relação a ela, e testes automáticos conferem essas regras em dezenas de milhares de mundos.
+
+<details>
+<summary><b>As regras que todo mundo gerado precisa cumprir</b></summary>
+
+A temperatura também precisa fechar com a aparência. Os testes refazem a conta por fora do gerador (luz absorvida igual a calor emitido) e reprovam o mundo que não bate:
+
+- Sem ar, vale a temperatura de equilíbrio, com o brilho da própria superfície e um resto de calor interno.
+- Rocha acima de cerca de 1.080 °C aparece derretida. Um planeta recém-nascido só continua derretido por inteiro se a gravidade dele segura uma atmosfera de vapor, que prende o calor. Os pequenos esfriam depressa e criam crosta.
+- Gás carbônico que passa do ponto de congelar cai como neve e deixa o ar.
+- Num mundo de lava, o ar é a própria rocha evaporada, e fica mais espesso quanto mais quente é o lado do dia.
+- Cinturões e luas pequenas não existem onde a poeira evaporaria.
+
+Outros testes conferem o resto da física: as órbitas vizinhas guardam a distância que a gravidade exige, nenhuma lua está dentro do limite de Roche nem longe a ponto de escapar, a matéria do interior fecha com a densidade, e a vida complexa só surge depois de 3,8 bilhões de anos, com mais chance quanto mais velho o mundo.
+
+</details>
+
+![Ficha de um gigante gasoso gerado](docs/img/tela-mundo-gerado.jpg)
+
+### Sistemas estelares
+
+Nove em cada dez estrelas geradas da Via Láctea têm planetas, e mais de um em cada cinco sistemas é enorme: chegam a 20 planetas, mais de cem luas e cinco cinturões.
+
+| Sistema Solar | Sistema gerado, com 18 planetas e 133 luas |
+|:-:|:-:|
+| ![O Sistema Solar visto de cima, com as órbitas](docs/img/tela-sistema-solar.jpg) | ![Sistema HZS HN6803-L7V7, com 18 planetas, 133 luas e 4 cinturões](docs/img/tela-sistema-enorme.jpg) |
 
 ## Galáxias
 
@@ -138,116 +305,6 @@ Dentro da Roseta:
 
 ![O interior da Nebulosa da Roseta](docs/img/dentro-da-roseta.jpg)
 
-## Planetas e luas
-
-O Sistema Solar é o real, com os planetas na posição do dia em que a página é aberta. A Terra, a Lua, Marte, Júpiter, Io, Europa e Ganimedes usam mapas obtidos por sondas e satélites.
-
-| | | |
-|:-:|:-:|:-:|
-| ![Terra](docs/img/terra.jpg)<br>**Terra** | ![Marte](docs/img/marte.jpg)<br>**Marte** | ![Júpiter](docs/img/jupiter.jpg)<br>**Júpiter** |
-| ![Saturno](docs/img/saturno.jpg)<br>**Saturno** | ![Urano](docs/img/urano.jpg)<br>**Urano** | ![Plutão](docs/img/plutao.jpg)<br>**Plutão** |
-| ![Lua](docs/img/lua.jpg)<br>**Lua** | ![Europa](docs/img/europa.jpg)<br>**Europa**, com Júpiter ao fundo | ![Io](docs/img/io.jpg)<br>**Io** |
-| ![Titã](docs/img/tita.jpg)<br>**Titã** | ![Encélado](docs/img/encelado.jpg)<br>**Encélado** | ![Mimas](docs/img/mimas.jpg)<br>**Mimas** |
-
-Cada mundo tem ficha técnica em três partes: dados físicos, atmosfera e órbita.
-
-![Saturno com a ficha técnica aberta](docs/img/tela-saturno.jpg)
-
-### Pousar
-
-Dá para descer do espaço até o chão, sem tela de carregamento, em todo planeta, planeta anão, lua, asteroide ou cometa que tenha superfície, com ou sem ar, real ou gerado, em qualquer galáxia. Vale também para os irregulares, de Haumea até Dimorfo, com menos de 200 metros de ponta a ponta. As montanhas e crateras são as mesmas que se veem do espaço, no mesmo lugar, e ganham detalhe conforme a nave se aproxima.
-
-| | |
-|:-:|:-:|
-| ![Crateras de Mercúrio com o Sol baixo](docs/img/pouso-mercurio.jpg)<br>**Mercúrio**, com o Sol baixo | ![Júpiter visto do chão de Io](docs/img/pouso-io.jpg)<br>**Io**, com Júpiter no céu |
-| ![Colinas do asteroide Itokawa](docs/img/pouso-itokawa.jpg)<br>**Itokawa**, um asteroide de 540 metros | ![Gigante gasoso visto de uma lua irregular](docs/img/pouso-lua-irregular.jpg)<br>Uma **lua irregular** gerada, com o planeta dela no céu |
-| ![Pôr do sol em Marte](docs/img/pouso-marte.jpg)<br>**Marte**: o poente é azulado, como na vida real | ![Anéis vistos do chão de um mundo gelado](docs/img/pouso-aneis.jpg)<br>Um **mundo gerado com anéis**, visto do chão |
-
-- **Descida:** segure `W` em direção ao chão. A assistência reduz a velocidade até a nave parar no toque.
-- **Pouso automático:** perto do mundo, `T` ou o botão **Pousar** leva a nave até o chão. No fim da descida, ela desvia para um lugar plano e sem pedras grandes. Mover-se cancela. Pousada, ela só gira a vista, `T` decola e `X` sai da nave.
-- **Altitude:** o painel mostra os metros até o chão e a velocidade de descida.
-- **Noite:** no lado escuro, a nave acende um farol.
-- **Céu:** a cor vem do ar de cada mundo: azul na Terra, cor de poeira em Marte, alaranjado sob as nuvens de Titã. Ele muda com a hora do dia, avermelha no poente, e as estrelas só aparecem quando escurece. As montanhas distantes somem na névoa.
-- **Terra:** o relevo segue a altitude real, do nível do mar ao Everest, e as cidades se acendem à noite.
-- **Salvamento:** quem sai do jogo pousado volta pousado, no mesmo ponto do mundo. Quem sai a pé ou no veículo volta a pé ou no veículo.
-
-As fotos usadas nos mapas de Marte, da Lua, de Io, de Europa e de Ganimedes não trazem altitude. Nesses mundos, o relevo é deduzido do claro e do escuro da imagem.
-
-### Mar, nuvens e tempo
-
-| | |
-|:-:|:-:|
-| ![Nuvens da Terra vistas de 30 quilômetros](docs/img/nuvens-terra.jpg)<br>Nuvens da **Terra**, a 30 quilômetros de altura | ![Mar com ondas ao pôr do sol](docs/img/mar-ondas.jpg)<br>**Mar** ao pôr do sol |
-| ![Tempestade em alto-mar](docs/img/mar-tempestade.jpg)<br>**Tempestade** em alto-mar | ![Tempestade de poeira em Marte](docs/img/poeira-marte.jpg)<br>Tempestade de poeira em **Marte** |
-| ![Topo das nuvens de Júpiter](docs/img/nuvens-jupiter.jpg)<br>Flutuando sobre **Júpiter** | ![Nuvens de Saturno com os anéis no céu](docs/img/nuvens-saturno.jpg)<br>Flutuando sobre **Saturno**, com os anéis no céu |
-| ![Nuvens baixas e densas sobre o mar, com véus altos no céu](docs/img/nuvens-camadas.jpg)<br>**Nuvens em camadas** em um mundo gerado: densas embaixo, véus no alto | |
-
-- **Mar:** tem ondas, espuma e reflexo do céu. As ondas crescem nas tempestades, e a nave pousada balança com elas.
-- **Nuvens:** têm volume. Dá para passar por baixo, por dentro e por cima. Em mundos como a Terra há três camadas: as baixas são densas e rasas, as médias formam bancos de flocos, e as altas são véus finos de gelo. Só as de tempestade atravessam todas. Nenhum continente fica inteiro sem nuvens, nem inteiro coberto. Elas ficam nos mesmos lugares em que aparecem do espaço e fazem sombra no chão.
-- **Tempo:** cada mundo tem o que o ar e a temperatura permitem. Na Terra, chuva, neve e raios. Em Titã, chuva de metano, em gotas lentas. Em Vênus, uma chuva ácida que evapora antes de chegar ao chão. Em Marte e nos desertos, tempestades de poeira. Nos mundos de magma, cinzas. O painel diz o que está caindo.
-- **Gigantes gasosos:** não têm chão, mas a nave flutua no topo das nuvens. Desça com `W` ou use `T` (**Flutuar**). `T` de novo sobe.
-
-### Explorar o chão
-
-Pousada a nave, `X` ou o botão **Sair** leva o jogador para fora. O veículo fica ao lado da nave.
-
-| | |
-|:-:|:-:|
-| ![Veículo entre pedras em Marte](docs/img/veiculo-marte.jpg)<br>Dirigindo em **Marte** | ![Grama roxa ao lado da nave em um mundo gerado](docs/img/grama-roxa.jpg)<br>**Grama roxa** em um mundo gerado com vida |
-| ![Grama na Amazônia, na Terra](docs/img/grama-terra.jpg)<br>**Terra**, onde a foto de satélite é verde | ![Nave pousada entre as pedras de Fobos](docs/img/pedras-fobos.jpg)<br>Entre as pedras de **Fobos** |
-| ![Tufos de grama escura no chão alaranjado de Ross 128 b](docs/img/grama-ross-128b.jpg)<br>**Ross 128 b**: a vida em exoplanetas reais é suposição do jogo | |
-
-- **A pé:** ande com `W` `A` `S` `D`, corra com `Shift` e pule com `Espaço`. O pulo segue a gravidade do mundo: na Lua, ele é mais alto e mais lento que na Terra.
-- **Veículo:** chegue perto e aperte `X`. `W` e `S` aceleram e dão ré, `A` e `D` viram, `Espaço` freia, e a roda do mouse afasta a câmera. Ele sobe pedras baixas e bate nas altas.
-- **Voltar:** perto da nave, `X` entra nela. O veículo é recolhido junto, esteja onde estiver. As marcas **Nave** e **Veículo** mostram onde eles ficaram.
-- **Pedras:** cada mundo tem as suas, sempre nos mesmos lugares. Quinas vivas onde não há ar, gastas onde há vento e água.
-- **Grama:** só nasce em mundos com vida complexa, na cor da vegetação de cada um, e balança com o vento. Todo mundo com ar respirável tem plantas, porque são elas que produzem o oxigênio. Mesmo neles, a grama falta no gelo, nos desertos e nos lugares muito altos.
-
-Em corpos minúsculos, como Fobos, um passo bastaria para sair voando. Ali, os propulsores do traje seguram o jogador no chão.
-
-### Mundos distantes
-
-Os exoplanetas têm órbita, massa e raio medidos sempre que existe medição. Aparência e clima são hipóteses do jogo, e a ficha marca como estimado o que não foi observado.
-
-| | | |
-|:-:|:-:|:-:|
-| ![TRAPPIST-1 e](docs/img/trappist-1e.jpg)<br>**TRAPPIST-1 e** | ![TOI-700 d](docs/img/toi-700d.jpg)<br>**TOI-700 d** | ![WASP-12 b, deformado pela estrela](docs/img/wasp-12b.jpg)<br>**WASP-12 b**, deformado pela estrela |
-
-### Mundos gerados
-
-Em volta das outras estrelas, o gerador cria mundos de quase 30 classes: gigantes de todas as cores, superjúpiteres, superterras, oceanos globais, protoplanetas derretidos. Cada cor exótica tem uma causa plausível, que a ficha explica: o verde de um gigante vem do metano com enxofre, e um mar púrpura, de micróbios que usam a retina em vez da clorofila. Anéis podem ir até o limite de Roche do planeta, sete vezes o raio dele nos casos extremos.
-
-| | | |
-|:-:|:-:|:-:|
-| ![Gigante roxo com anéis de gelo](docs/img/mundo-roxo.jpg)<br>Gigante roxo com anéis de gelo | ![Gigante índigo e ouro](docs/img/mundo-indigo.jpg)<br>Gigante índigo e ouro | ![Gigante magenta](docs/img/mundo-magenta.jpg)<br>Gigante magenta |
-| ![Superterra com superanel](docs/img/mundo-superanel.jpg)<br>Superterra com superanel | ![Superanel tingido por tolinas](docs/img/mundo-superanel-rosa.jpg)<br>Superanel tingido por tolinas | ![Gigante sem faixas, de ventos caóticos](docs/img/mundo-marmore.jpg)<br>Gigante sem faixas, de ventos caóticos |
-| ![Mundo oceânico](docs/img/mundo-oceanico.jpg)<br>Mundo oceânico | ![Mares púrpura](docs/img/mundo-mar-purpura.jpg)<br>Mares púrpura | ![Mundo de florestas](docs/img/mundo-florestas.jpg)<br>Mundo de florestas |
-| ![Hiceânico: oceano sob céu de hidrogênio](docs/img/mundo-hiceanico.jpg)<br>Hiceânico: oceano sob céu de hidrogênio | ![Primordial, com 336 milhões de anos](docs/img/mundo-primordial.jpg)<br>Primordial, com 336 milhões de anos | ![Megaterra de lava](docs/img/mundo-lava.jpg)<br>Megaterra de lava |
-
-As fichas são coesas. Tudo sai de uma cadeia só: a idade da estrela limita a do planeta, a luz recebida e a massa decidem se há ar, e o ar decide a temperatura. Por isso nenhum mundo gerado é mais velho que a sua estrela, um mundo sólido só tem ar estável a partir de 600 milhões de anos e mares a partir de 1 bilhão, e água líquida só existe na zona habitável. Uma régua mostra onde o planeta está em relação a ela, e testes automáticos conferem essas regras em dezenas de milhares de mundos.
-
-A temperatura também precisa fechar com a aparência. Os testes refazem a conta por fora do gerador (luz absorvida igual a calor emitido) e reprovam o mundo que não bate:
-
-- Sem ar, vale a temperatura de equilíbrio, com o brilho da própria superfície e um resto de calor interno.
-- Rocha acima de cerca de 1.080 °C aparece derretida. Um planeta recém-nascido só continua derretido por inteiro se a gravidade dele segura uma atmosfera de vapor, que prende o calor. Os pequenos esfriam depressa e criam crosta.
-- Gás carbônico que passa do ponto de congelar cai como neve e deixa o ar.
-- Num mundo de lava, o ar é a própria rocha evaporada, e fica mais espesso quanto mais quente é o lado do dia.
-- Cinturões e luas pequenas não existem onde a poeira evaporaria.
-
-Outros testes conferem o resto da física: as órbitas vizinhas guardam a distância que a gravidade exige, nenhuma lua está dentro do limite de Roche nem longe a ponto de escapar, a matéria do interior fecha com a densidade, e a vida complexa só surge depois de 3,8 bilhões de anos, com mais chance quanto mais velho o mundo.
-
-Ninguém sabe com que frequência a vida aparece. O jogo respeita o que se conhece (temperatura, pressão, idade, água e tipo de estrela) e, no que ninguém mediu, escolhe um universo generoso: cerca de um terço dos mundos com continentes tem plantas, e mais da metade dos que passam de 7 bilhões de anos.
-
-![Ficha de um gigante gasoso gerado](docs/img/tela-mundo-gerado.jpg)
-
-### Sistemas estelares
-
-Nove em cada dez estrelas geradas da Via Láctea têm planetas, e mais de um em cada cinco sistemas é enorme: chegam a 20 planetas, mais de cem luas e cinco cinturões.
-
-| Sistema Solar | Sistema gerado, com 18 planetas e 133 luas |
-|:-:|:-:|
-| ![O Sistema Solar visto de cima, com as órbitas](docs/img/tela-sistema-solar.jpg) | ![Sistema HZS HN6803-L7V7, com 18 planetas, 133 luas e 4 cinturões](docs/img/tela-sistema-enorme.jpg) |
-
 ## O jogo de magnata
 
 1. **Explore.** Voe livremente ou use a Bússola Cósmica, que leva a qualquer objeto real e lista as galáxias em volta da nave, com filtros por tipo e preço.
@@ -337,7 +394,7 @@ Uma placa de vídeo dedicada faz diferença. Em notebooks com duas placas, o nav
 
 ## Situação do projeto
 
-O jogo está em desenvolvimento. A exploração e a compra de galáxias já funcionam. O próximo passo é a economia: as galáxias compradas ainda não rendem dinheiro.
+O jogo está em desenvolvimento. Já funcionam a viagem por todo o universo, o pouso, a exploração a pé e com veículo e a compra de galáxias. O próximo passo é a economia: as galáxias compradas ainda não rendem dinheiro.
 
 A estrutura do código, as decisões técnicas e os cuidados ao alterar o universo estão em **[docs/ARQUITETURA.md](docs/ARQUITETURA.md)**.
 
