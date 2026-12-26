@@ -11,15 +11,16 @@ const val = (value) => ({ value }), clamp = (x, a = 0, b = 1) => Math.max(a, Mat
 const NEAR = 1.3, SHOW = [0.85, 0.5], RINGED = [0.16, 0.08], ROCKY = [1.1, 0.8]; // altitudes, em raios: onde os blocos começam a ser feitos e onde a malha aparece
 const REACH = 3;        // um bloco se divide quando a nave está a menos disto, em lados dele
 const SHARED = ['uSeed', 'uAx', 'uP0', 'uP1', 'uP2', 'uP3', 'uP4', 'uRough', 'uCrater', 'uBoulder', 'uBilobe', 'uRavioli', 'uTopShape', 'uBend', 'uSpec', 'uMark', 'uMarkC', 'uMarks', 'uSun', 'uSunCol', 'uSunSize', 'uAmb', 'uOcc']; // o chão de uma rocha usa os números do material dela
+const AIR_V = ['uRay', 'uHaze', 'uCloudCol', 'uCloudDark'], AIR_F = ['uMie', 'uH', 'uTop', 'uDust', 'uCloudH', 'uCloudFull', 'uCloudSpin']; // ar e nuvens, copiados da esfera
 const KEEP = 1800, FADE = 0.4, UPLOADS = 24; // blocos guardados; segundos para um bloco novo assumir a forma; blocos enviados à placa por quadro
 
 export class Terrain {
   constructor(renderer) {
     this.renderer = renderer; this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = false; this.quality = 1; this.body = null; this.turn = 0; this.alpha = 0; this.ready = false; this.waiting = 0; this.count = 0; this.done = []; this.jobs = new Map(); this.next = 0; this.drawn = [];
     const v3 = () => val(new THREE.Vector3()), f = () => val(0);
-    this.ball = new THREE.ShaderMaterial({ vertexShader: terrainVert, fragmentShader: terrainFrag, uniforms: { uMorph: val(new THREE.Vector4()), uOrigin: v3(), uLocal: v3(), uCore: v3(), uFar: val(30), uT0: val(null), uT1: val(null), uRing: val(null), uRingR: val(new THREE.Vector4()), uW: val(256), uR: val(1), uFlat: f(), uSpec: f(), uGlow: f(), uBump: val(1), uLamp: f(), uTone: f(), uGlowCol: v3(), uToBody: val(new THREE.Matrix3()), uSun: v3(), uSunCol: v3(), uCam: v3(), uPx: val(1), uFade: val(1), uSunSize: f(), uTime: f(), uAmb: f(), uOcc: val(Array.from({ length: 4 }, () => new THREE.Vector4())) } });
+    this.ball = new THREE.ShaderMaterial({ vertexShader: terrainVert, fragmentShader: terrainFrag, uniforms: { uMorph: val(new THREE.Vector4()), uOrigin: v3(), uLocal: v3(), uCore: v3(), uFar: val(30), uT0: val(null), uT1: val(null), uRing: val(null), uRingR: val(new THREE.Vector4()), uW: val(256), uR: val(1), uFlat: f(), uSpec: f(), uGlow: f(), uBump: val(1), uLamp: f(), uTone: f(), uGlowCol: v3(), uToBody: val(new THREE.Matrix3()), uSun: v3(), uSunCol: v3(), uCam: v3(), uPx: val(1), uFade: val(1), uSunSize: f(), uTime: f(), uAmb: f(), uOcc: val(Array.from({ length: 4 }, () => new THREE.Vector4())), ...Object.fromEntries([...AIR_V, 'uSeed', 'uSeaCol', 'uShelf', 'uP2', 'uP3'].map((k) => [k, v3()])), ...Object.fromEntries([...AIR_F, 'uAlt', 'uGain', 'uNight', 'uDay', 'uSea', 'uTall', 'uFreq', 'uIce', 'uEye', 'uReal'].map((k) => [k, f()])) } });
     this.rock = new THREE.ShaderMaterial({ vertexShader: rockGroundVert, fragmentShader: rockGroundFrag, uniforms: { ...Object.fromEntries(['uMorph', 'uOrigin', 'uLocal', 'uCore', 'uFar', 'uR', 'uLamp', 'uTone', 'uToBody', 'uCam', 'uPx', 'uFade', 'uTime'].map((k) => [k, this.ball.uniforms[k]])), uUp: v3() } }); this.mat = this.ball;
-    this.cover = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ vertexShader: coverVert, fragmentShader: coverFrag, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uTex: val(null), uA: val(0) } }));
+    this.cover = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ vertexShader: coverVert, fragmentShader: coverFrag, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uTex: val(null), uA: val(0), uTan: val(new THREE.Vector2()), uFloor: val(1), ...Object.fromEntries([...AIR_V, ...AIR_F, 'uAlt', 'uGain', 'uT0', 'uW', 'uR', 'uFlat', 'uToBody', 'uCam', 'uSun', 'uSunCol', 'uSunSize', 'uPx', 'uAmb', 'uOcc'].map((k) => [k, this.ball.uniforms[k]])) } })); // o céu lê os números do chão
     this.cover.frustumCulled = false; this.cover.visible = false; this.index = new THREE.BufferAttribute(indices(), 1); this.target = null; this.workers = null;
   }
 
@@ -34,9 +35,9 @@ export class Terrain {
   /** O chão das rochas passa a ler os números deste material. */
   share(rock) { for (const k of SHARED) this.rock.uniforms[k] = rock.uniforms[k]; }
   /** Troca de corpo: descarta os blocos do anterior. @param image textura do mapa real, se houver */
-  use(b, image) {
+  use(b, image, dress) {
     if (this.body === b) return; this.clear(); if (!b) return;
-    this.body = b; this.spec = groundSpec(b); this.mat = this.spec.rock ? this.rock : this.ball; this.core = (this.spec.rock?.C ?? [0, 0, 0]).map((x) => x * this.spec.R); this.pull = this.spec.rock && rockUp(this.spec.rock); this.form = this.pull && makeGround(this.spec).rock.rock; this.deep = deepest(this.spec.R) + (this.pull && this.spec.R < 5000 ? 2 : 0); /* em asteroides de metros, um triângulo de 1,4 m já é uma faceta visível */ this.turn++; const { spec, turn } = this;
+    this.body = b; this.spec = groundSpec(b); this.mat = this.spec.rock ? this.rock : this.ball; this.core = (this.spec.rock?.C ?? [0, 0, 0]).map((x) => x * this.spec.R); this.pull = this.spec.rock && rockUp(this.spec.rock); this.form = this.pull && makeGround(this.spec).rock.rock; this.deep = deepest(this.spec.R) + (this.pull && this.spec.R < 5000 ? 2 : 0); /* em asteroides de metros, um triângulo de 1,4 m já é uma faceta visível */ if (!this.spec.rock) dress(this.ball.uniforms, this.spec); this.turn++; const { spec, turn } = this;
     const go = (maps) => { if (this.turn !== turn) return maps?.forEach((m) => m.close()); this.workers.forEach(({ w }, i) => w.postMessage({ turn, spec, map: maps?.[i] }, maps ? [maps[i]] : [])); this.roots = Array.from({ length: 6 }, (_, f) => this.node(f, 0, 0, 0)); };
     if (spec.map && image && !image.failed) Promise.all(this.workers.map(() => createImageBitmap(image.image))).then(go, () => go(null)); else go(null);
   }
@@ -48,7 +49,7 @@ export class Terrain {
   ask(n, rank) { if (!n.asked) this.wish.push([rank, n]); }
   receive() {
     let left = UPLOADS; while (this.done.length && left-- > 0) {
-      const [n, c] = this.done.shift(); if (!this.all.has(n)) continue; const g = new THREE.BufferGeometry(); g.setIndex(this.index); g.setAttribute('position', new THREE.BufferAttribute(c.pos, 3)); g.setAttribute('low', new THREE.BufferAttribute(c.low, 3)); g.setAttribute('nrm', new THREE.BufferAttribute(c.nrm, 4, true)); g.setAttribute('lowN', new THREE.BufferAttribute(c.lowN, 4, true));
+      const [n, c] = this.done.shift(); if (!this.all.has(n)) continue; const g = new THREE.BufferGeometry(); g.setIndex(this.index); g.setAttribute('position', new THREE.BufferAttribute(c.pos, 3)); g.setAttribute('low', new THREE.BufferAttribute(c.low, 3)); g.setAttribute('nrm', new THREE.BufferAttribute(c.nrm, 4, true)); g.setAttribute('lowN', new THREE.BufferAttribute(c.lowN, 4, true)); if (!this.pull) g.setAttribute('wet', new THREE.BufferAttribute(c.wet, 1));
       const m = new THREE.Mesh(g, this.mat), local = c.origin.map((x) => ((x % 1024) + 1024) % 1024); m.frustumCulled = false; m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false;
       m.onBeforeRender = () => { const u = this.mat.uniforms; u.uMorph.value.set(...this.morphOf(n), this.pull ? 1 / this.spec.R : 0); u.uOrigin.value.set(...c.origin.map((x, i) => x + this.core[i])); u.uLocal.value.set(...local); this.mat.uniformsNeedUpdate = true; }; n.c = c; n.mesh = m;
     }
@@ -69,10 +70,10 @@ export class Terrain {
    * @param e corpo mais próximo { b, rel, d }, com `rel` em anos-luz @param ball material da esfera dele, já com a luz deste quadro
    * @returns malha que cobre a esfera, ou null se o chão não aparece
    */
-  update(e, cam, { dt, px, w, h, ball, image } = {}) {
+  update(e, cam, { dt, px, w, h, ball, image, dress } = {}) {
     const b = e?.b, alt = b ? e.d / b.R - 1 : Infinity; this.cover.visible = false;
     if (this.broken || !b || alt > NEAR * (this.body === b ? 1.1 : 1) * (b.round === false ? 1.2 : 1) || !landable(b) || !this.hire()) { if (this.body) this.clear(); return null; }
-    if (image && !image.ready) return null; this.use(b, image); this.receive(); if (!this.roots) { this.waiting = 6; return null; }
+    if (image && !image.ready) return null; this.use(b, image, dress); this.receive(); if (!this.roots) { this.waiting = 6; return null; }
     this.tick = (this.tick ?? 0) + 1; this.clock = (this.clock ?? 0) + dt; this.wish = []; this.drawn = []; this.shown = []; const { R } = this.spec, u = this.mat.uniforms; this.axes = axesOf(b);
     const rock = !!this.spec.rock, eye = this.eye = toBody(this.axes, e.rel.map((x) => -x * LY_M)).map((x, i) => x - this.core[i]), a = this.axes, low = R * (1 - (b.flat ?? 0)) - this.spec.tall * 1.6, high = R + this.spec.tall * 1.8, r = Math.hypot(...eye);
     this.world = (this.world ??= new THREE.Matrix4()).set(a[0], a[3], a[6], 0, a[1], a[4], a[7], 0, a[2], a[5], a[8], 0, 0, 0, 0, 1); this.horizon = rock ? Infinity : Math.sqrt(Math.max(0, r * r - low * low)) + Math.sqrt(high * high - low * low); this.reach = REACH * clamp(this.quality, 0.6, 1.4);
@@ -83,10 +84,10 @@ export class Terrain {
     // Só aparece depois que o chão em volta tem detalhe suficiente
     const [far, near] = rock ? ROCKY : b.rings ? RINGED : SHOW; this.ready ||= !this.waiting; const goal = this.ready ? smooth(far, near, alt) : 0; this.alpha = goal < this.alpha ? goal : Math.min(goal, this.alpha + dt * 2.5); this.count = this.shown.length; if (this.alpha <= 0) return null;
     const s = ball.uniforms, site = this.ready && this.probe(e.rel.map((x) => -x)), gap = site ? site.alt : alt * R; if (rock) this.share(ball); else {
-    for (const k of ['uT0', 'uT1', 'uW', 'uRing', 'uSpec', 'uGlow', 'uSunSize', 'uTime', 'uAmb', 'uFlat']) u[k].value = s[k].value; for (const k of ['uRingR', 'uGlowCol', 'uSun', 'uSunCol']) u[k].value.copy(s[k].value); s.uOcc.value.forEach((o, i) => u.uOcc.value[i].copy(o)); u.uBump.value = this.spec.bump ** (1 - smooth(0.35, 0.03, alt)); }
-    u.uR.value = R; u.uPx.value = px; u.uTone.value = 0.5 * smooth(0.5, 0.05, rock ? gap / R : alt); u.uFar.value = Math.log2(1 + (r + R * (rock ? 1.5 : 1)) * 1.1); const up = rock ? site ? toBody(a, site.up) : eye.map((x) => x / r) : eye.map((x) => x / r), S = s.uSun.value; if (rock) { u.uUp.value.set(...up); u.uCore.value.set(...this.core); } u.uLamp.value = 0.9 * smooth(0.06, -0.06, up[0] * S.x + up[1] * S.y + up[2] * S.z) * smooth(4000, 300, gap);
+    for (const k of ['uT0', 'uT1', 'uW', 'uRing', 'uSpec', 'uGlow', 'uNight', 'uSunSize', 'uTime', 'uAmb', 'uFlat', ...AIR_F]) u[k].value = s[k].value; for (const k of ['uRingR', 'uGlowCol', 'uSun', 'uSunCol', 'uCam', ...AIR_V]) u[k].value.copy(s[k].value); u.uAlt.value = Math.hypot(eye[0], eye[1], eye[2] / (1 - this.spec.flat)) / R - 1; u.uGain.value = 1 + (0.15 + 0.6 * smooth(0.12, 0.02, (u.uRay.value.x + u.uRay.value.y + u.uRay.value.z) / 3)) * smooth(6, 1, u.uAlt.value / Math.max(u.uH.value, 1e-4)); s.uOcc.value.forEach((o, i) => u.uOcc.value[i].copy(o)); u.uBump.value = this.spec.bump ** (1 - smooth(0.35, 0.03, alt)); }
+    u.uR.value = R; u.uPx.value = px; u.uTone.value = 0.5 * smooth(0.5, 0.05, rock ? gap / R : alt); u.uFar.value = Math.log2(1 + (r + R * (rock ? 1.5 : 1)) * 1.1); const up = rock ? site ? toBody(a, site.up) : eye.map((x) => x / r) : eye.map((x) => x / r), S = s.uSun.value; if (rock) { u.uUp.value.set(...up); u.uCore.value.set(...this.core); } const dusk = !rock && u.uH.value > 0 ? 0.09 : 0; /* com ar, o crepúsculo ainda ilumina */ u.uLamp.value = 0.9 * smooth(0.06 - dusk, -0.06 - dusk, up[0] * S.x + up[1] * S.y + up[2] * S.z) * smooth(4000, 300, gap);
     const m = this.world.elements, V = new THREE.Matrix3().set(m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]); u.uToBody.value.copy(V.multiply(new THREE.Matrix3().setFromMatrix4(cam.matrixWorld)));
-    this.paint(cam, w, h); this.cover.material.uniforms.uTex.value = this.target.texture; this.cover.material.uniforms.uA.value = this.alpha; this.cover.visible = true; return this.cover;
+    this.paint(cam, w, h); this.cover.material.uniforms.uTex.value = this.target.texture; this.cover.material.uniforms.uA.value = this.alpha; this.cover.material.uniforms.uTan.value.set(tx, ty); this.cover.material.uniforms.uFloor.value = 1 - this.spec.tall * 1.6 / R; if (rock) this.ball.uniforms.uH.value = 0; this.cover.visible = true; return this.cover;
   }
   paint(cam, w, h) {
     const R = this.renderer, t = this.target ??= new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4, depthBuffer: true, depthTexture: null }); if (t.width !== w || t.height !== h) t.setSize(w, h);
@@ -118,5 +119,5 @@ export class Terrain {
   }
   get triangles() { return this.count * GRID * GRID * 2; }
   /** Um bloco mínimo, para o aquecimento compilar o shader. */
-  sample() { const g = new THREE.BufferGeometry(); for (const [n, k] of [['position', 3], ['low', 3], ['nrm', 4], ['lowN', 4]]) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(3 * k).fill(0.5), k)); return g; }
+  sample() { const g = new THREE.BufferGeometry(); for (const [n, k] of [['position', 3], ['low', 3], ['nrm', 4], ['lowN', 4], ['wet', 1]]) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(3 * k).fill(0.5), k)); return g; }
 }

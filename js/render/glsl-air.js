@@ -1,0 +1,52 @@
+// O ar dos mundos sólidos e gasosos. A mesma conta pinta o planeta visto do espaço (planetFrag), o chão de perto (terrainFrag) e o céu
+// visto do chão (skyFrag): por isso a descida atravessa a atmosfera sem salto. Tudo em raios do corpo, já com o achatamento desfeito.
+// Quem usa declara antes: uSun, uSunCol, uAmb e eclipse(), do bloco LIGHT, e o ruído do bloco NOISE.
+
+export const AIR = /* glsl */`
+uniform vec3 uRay,uHaze; uniform float uMie,uH,uTop,uDust;
+/** Quanto ar a luz atravessa em uma direção inclinada, em vezes o que há acima do ponto (função de Chapman). c: cosseno com a vertical */
+float chap(float x,float c){ float k=sqrt(1.5707963*x), a=k/((k-1.)*abs(c)+1.); return c>=0.?a:min(1e4,2.*k*exp(min(60.,x*(1.-sqrt(max(0.,1.-c*c)))))-a); }
+/** Luz espalhada entre t0 e t1 do raio, em N passos. T: quanto do fundo passa. Sq e Tq: o mesmo, só até tq. deep: raio abaixo do qual a luz já passou por um teto de nuvens */
+vec3 airTo(vec3 o,vec3 d,float t0,float t1,float tq,float deep,int N,out vec3 T,out vec3 Sq,out vec3 Tq){
+  vec3 sum=vec3(0.),tau=vec3(0.),ext=uRay+uMie*1.1; float mu=dot(d,uSun), pr=.75*(1.+mu*mu), g=.72, pm=.36*(1.-g*g)/pow(max(1.+g*g-2.*g*mu,1e-3),1.5)+.35;
+  vec3 haze=uMie*mix(uHaze,vec3(.42,.57,.7),uDust*smoothstep(.75,1.,mu)); // a poeira fina de Marte espalha para a frente mais azul que vermelho: o poente lá é azulado
+  float tm=clamp(-dot(o,d),t0,t1), A=tm-t0, B=t1-tm; int n=A<=1e-6?0:B<=1e-6?N:N/2; Sq=vec3(0.); Tq=vec3(1.); // passos mais curtos perto do ponto mais baixo do raio
+  for(int i=0;i<N;i++){ bool up=i>=n; float m=up?float(N-n):float(n), j=up?float(i-n):float(n-1-i), a=(j+.5)/m, b0=j/m, b1=(j+1.)/m, k=up?B:-A, x=tm+k*a*a, ds=abs(k)*(b1*b1-b0*b0);
+    vec3 p=o+d*x; float r=length(p), den=exp(-max(0.,r-1.)/uH)*ds/uH, c=dot(p,uSun)/r, lit=c<0.?smoothstep(1.-uH*3.,1.,r*sqrt(1.-c*c)):1.; vec3 dt=ext*den;
+    float way=exp(-max(0.,r-1.)/uH)*chap(r/uH,c); vec3 od=(ext+uRay.b*vec3(.07,.13,0.))*way, s=exp(-tau-dt*.5), q=s*den*(r<deep?exp(-od*.9)*lit*(uRay+uMie)*uHaze*uHaze*.6:exp(-od*.9)*lit*(uRay*pr+haze*pm)+exp(-ext*log(1.+way)*1.1)*smoothstep(-.21,.05,c)*mix(uRay*vec3(.3,.55,1.25)+uMie*uHaze*.15,(uRay+uMie*uHaze*.3)*.12,smoothstep(-.05,.35,c))); // od inclui o ozônio, que tira o verde do poente. A última parcela é a luz que já se espalhou mais de uma vez: ela mantém o céu azul depois que o Sol se põe
+    float lo=up?tm+B*b0*b0:tm-A*b1*b1, w=clamp((tq-lo)/max(ds,1e-9),0.,1.); Sq+=q*w; Tq*=exp(-dt*w); sum+=q; tau+=dt; }
+  vec3 L=uSunCol*.38*eclipse(o+d*tm); Sq*=L; T=exp(-tau); return sum*L; }
+vec3 air(vec3 o,vec3 d,float t0,float t1,int N,out vec3 T){ vec3 a,b; return airTo(o,d,t0,t1,-1.,0.,N,T,a,b); }
+/** Cor da luz da estrela depois de atravessar o ar, no chão. c: cosseno com a vertical */
+vec3 sunTint(float c){ return uH>0.?exp(-(uRay+uMie*.6)*min(chap(1./uH,max(c,0.)),40.)*.75):vec3(1.); }
+/** Claridade que o céu espalha sobre o chão */
+vec3 skyGlow(float c){ return uH>0.?(uRay*1.6+uMie*uHaze*.6)*max(smoothstep(-.15,.4,c),.5*smoothstep(-.2,.02,c))*.2:vec3(0.); }
+`;
+
+// Camada de nuvens vista de qualquer altura, com o mapa de nuvens do planeta. Precisa ainda de uT0, uW, uR (raio em metros) e uPx.
+export const DECK = /* glsl */`
+uniform float uCloudH,uCloudFull,uCloudSpin,uAlt,uGain; /* uGain: a vista se acostuma à luz do chão */ uniform vec3 uCloudCol,uCloudDark;
+float deckMap(vec3 p,float foot){ return textureLod(uT0,vec2(fract((atan(p.y,p.x)-uCloudSpin)/6.2831853+.5),asin(clamp(p.z,-1.,1.))/3.14159265+.5),log2(max(foot*uW/6.2831853,1e-4))).a; }
+/** O mapa tem um ponto a cada dezenas de quilômetros; daí para baixo, a forma vem do ruído, até o tamanho de um ponto da tela */
+float deckAt(vec3 p,float foot){
+  float k=deckMap(p,foot); if(k<.004) return 0.; float c=cos(uCloudSpin),s=sin(uCloudSpin); vec3 q=vec3(c*p.x+s*p.y,c*p.y-s*p.x,p.z);
+  float f=uW*.13, a=.5, n=0., t=0.; for(int i=0;i<7;i++){ float g=a*smoothstep(1.2,.3,foot*f); if(g<=0.) break; n+=g*(n3(q*f+float(i)*7.3)-.5); t+=g; f*=2.07; a*=.56; }
+  float w=1.-.85*smoothstep(.02,.4,uAlt);   // do alto, o próprio mapa, como em planetFrag
+  return uCloudFull>.5?clamp(k+n*.5*w,0.,1.):clamp(mix(k,(k-.06)*1.15,w)+n*1.7*w*smoothstep(0.,.3,k)*(1.-.35*k),0.,1.); }
+/** Nuvem no caminho do raio: cor e opacidade; tq é a distância até ela */
+vec4 deck(vec3 o,vec3 d,float t1,out float tq){
+  tq=-1.; if(uCloudH<=0.) return vec4(0.); float D=1.+uAlt, C=1.+uCloudH, b=dot(o,d), c0=(uAlt-uCloudH)*(D+C), q=b*b-c0; if(q<0.) return vec4(0.); q=sqrt(q);
+  bool under=c0<0.; if(under) tq=b>0.?-c0/(b+q):q-b; else { if(b>=0.) return vec4(0.); tq=c0/(q-b); } if(tq>t1){ tq=-1.; return vec4(0.); }
+  vec3 p=normalize(o+d*tq); float mu=max(abs(dot(p,d)),.01), foot=tq/uPx/sqrt(mu), k=deckAt(p,foot); if(k<=0.) return vec4(0.);
+  float ndl=dot(p,uSun), k1=deckMap(normalize(p+uSun*uCloudH*2.5),foot*1.4), day=pow(max(0.,ndl*.92+.08),.9); vec3 L=uSunCol*eclipse(p), light=L*sunTint(ndl), sky=L*skyGlow(ndl), c; float al;
+  if(uCloudFull>.5){ al=min(1.,k*3.); c=mix(uCloudDark,uCloudCol,smoothstep(.5,1.,k)); c*=under?(day*light*.42+sky*.4)*mix(.72,1.08,k):day*light+sky*.7; }
+  else { float cs=clamp(1.+(k-k1)*1.4,.55,1.35), m=max(0.,dot(d,uSun)); al=k*mix(1.,.9,mu); c=uCloudCol*(under?light*max(0.,ndl*.9+.1)*(mix(1.02,.5,k*k)+pow(m,12.)*(1.-k)*1.2):max(0.,ndl)*light*1.05*cs); c+=uCloudCol*sky*1.2; }
+  return vec4(c+uCloudCol*uAmb*.6,al*smoothstep(.006,.03,mu)); }
+/** Junta tudo o que há entre a nave e t1: ar, nuvens e, ao cruzá-las, neblina. back: cor do fundo; pass: quanto dele passa */
+vec3 veil(vec3 o,vec3 d,float t0,float t1,int N,vec3 back,out vec3 pass){
+  vec3 T,Sq,Tq; float tq; vec4 k=deck(o,d,t1,tq); vec3 S=airTo(o,d,t0,t1,k.a>0.?tq:-1.,uCloudFull>.5&&uCloudH>0.?1.+uCloudH:0.,N,T,Sq,Tq), c=S+T*back; pass=T;
+  if(k.a>0.){ c=mix(Sq+Tq*k.a*k.rgb+(1.-k.a)*(S-Sq+T*back),S+T*mix(back,k.rgb,k.a),smoothstep(.04,.4,uAlt)); pass*=1.-k.a; }   // do alto, como em planetFrag: as nuvens sob o ar todo
+  if(uCloudH>0.){ float w=(uAlt-uCloudH)*uR/(uCloudFull>.5?900.:260.); if(abs(w)<2.5){ vec3 p=normalize(o); float ndl=dot(p,uSun), f=exp(-w*w)*smoothstep(.1,.6,deckAt(p,200./uR))*(1.-exp(-t1*uR/220.));
+    c=mix(c,uCloudCol*uSunCol*(sunTint(ndl)*max(0.,ndl*.92+.08)*mix(.45,.8,smoothstep(-1.,1.,w))+skyGlow(ndl)),f); pass*=1.-f; } }
+  return c; }
+`;

@@ -45,31 +45,31 @@ export class Mason {
     return cubic(row(j - 1), row(j), row(j + 1), row(j + 2), t);
   }
 
-  /** @returns { origin: centro em metros, no referencial do corpo; pos, low: posições; nrm, lowN: normais e tom; rad } */
+  /** @returns { origin: centro em metros, no referencial do corpo; pos, low: posições; nrm, lowN: normais e tom; wet: profundidade da água, em alturas do relevo, negativa em terra; rad } */
   build(f, level, ix, iy) {
     const { g } = this, { R, spec } = g, n = 2 ** level, step = 2 / n / GRID, u0 = -1 + 2 * ix / n, v0 = -1 + 2 * iy / n, side = sideOf(R, level), squash = 1 - spec.flat;
-    const last = Math.max(1, Math.round(Math.log2(side / GRID * 3))), seen = last <= g.top; // menor grade de detalhe que esta malha consegue mostrar
-    const P = new Float64Array(W * W * 3), C = new Float64Array(W * W * 3), tone = new Float32Array(W * W), k0 = faceDir(f, u0 + 1 / n, v0 + 1 / n), l0 = Math.hypot(...k0), c0 = k0.map((x) => x / l0), rock = !!g.rock, b0 = this.base(f, u0 + 1 / n, v0 + 1 / n, level, c0), q0 = rock ? R + b0 : R, h0 = b0 + (seen ? g.detail(c0[0] * q0, c0[1] * q0, c0[2] * q0, last).h : 0), origin = c0.map((x, i) => x * (R + h0) * (i === 2 ? squash : 1));
+    const last = Math.max(1, Math.round(Math.log2(side / GRID * 3))), seen = last <= g.top, { sea } = g; // menor grade de detalhe que esta malha consegue mostrar
+    const P = new Float64Array(W * W * 3), C = new Float64Array(W * W * 3), tone = new Float32Array(W * W), deep = new Float32Array(W * W), k0 = faceDir(f, u0 + 1 / n, v0 + 1 / n), l0 = Math.hypot(...k0), c0 = k0.map((x) => x / l0), rock = !!g.rock, b0 = this.base(f, u0 + 1 / n, v0 + 1 / n, level, c0), q0 = rock ? R + b0 : R, h0 = Math.max(sea, b0 + (seen ? g.detail(c0[0] * q0, c0[1] * q0, c0[2] * q0, last).h * g.calm(b0) : 0)), origin = c0.map((x, i) => x * (R + h0) * (i === 2 ? squash : 1));
     const put = (A, k, d, r) => { A[k] = d[0] * r - origin[0]; A[k + 1] = d[1] * r - origin[1]; A[k + 2] = d[2] * r * squash - origin[2]; };
     for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
       const u = u0 + (i - PAD) * step, v = v0 + (j - PAD) * step, d = faceDir(f, u, v), l = Math.hypot(d[0], d[1], d[2]); d[0] /= l; d[1] /= l; d[2] /= l;
-      const h = this.base(f, u, v, level, d), k = (j * W + i) * 3; let a = h, c = level === WIDE && !((i | j) & 1) ? g.height(d[0], d[1], d[2]) * g.tall : h; /* o bloco maior ainda usa a conta exata */ if (seen) { const q = rock ? R + h : R, e = g.detail(d[0] * q, d[1] * q, d[2] * q, last); a += e.h; tone[j * W + i] = e.tone; const t = R + c; c += rock && c !== h ? g.detail(d[0] * t, d[1] * t, d[2] * t, last).coarse : e.coarse; } // o detalhe das rochas segue a superfície, e não uma esfera
-      put(P, k, d, R + a); put(C, k, d, R + c);
+      const h = this.base(f, u, v, level, d), k = (j * W + i) * 3; let a = h, c = level === WIDE && !((i | j) & 1) ? g.height(d[0], d[1], d[2]) * g.tall : h; /* o bloco maior ainda usa a conta exata */ if (seen && (sea === -Infinity || Math.max(h, c) > sea - 80)) { const q = rock ? R + h : R, e = g.detail(d[0] * q, d[1] * q, d[2] * q, last); a += e.h * g.calm(h); tone[j * W + i] = e.tone; const t = R + c; c += rock && c !== h ? g.detail(d[0] * t, d[1] * t, d[2] * t, last).coarse : e.coarse * g.calm(c); } // o detalhe das rochas segue a superfície, e não uma esfera
+      deep[j * W + i] = sea === -Infinity ? -1 : (sea - a) / g.tall; put(P, k, d, R + Math.max(sea, a)); put(C, k, d, R + Math.max(sea, c));
     }
     // Malha do bloco maior: só os vértices pares são dela; os outros caem no meio das arestas e diagonais dela
     const mid = (k, a, b) => { for (let q = 0; q < 3; q++) C[k + q] = (C[a + q] + C[b + q]) / 2; }, at = (i, j) => (j * W + i) * 3;
     for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const x = (i - PAD) & 1, y = (j - PAD) & 1; if (!x && !y) continue; const k = at(i, j), i1 = Math.max(0, i - x), j1 = Math.max(0, j - y), i2 = Math.min(W - 1, i + x), j2 = Math.min(W - 1, j + y); mid(k, at(i1, j1), at(i2, j2)); }
-    const pos = new Float32Array(VERTS * 3), low = new Float32Array(VERTS * 3), nrm = new Int16Array(VERTS * 4), lowN = new Int16Array(VERTS * 4); let rad = 0;
+    const pos = new Float32Array(VERTS * 3), low = new Float32Array(VERTS * 3), nrm = new Int16Array(VERTS * 4), lowN = new Int16Array(VERTS * 4), wet = new Float32Array(VERTS); let rad = 0;
     const normal = (A, i, j, s, B, o) => { const a = at(i + s, j), b = at(i - s, j), c = at(i, j + s), d = at(i, j - s), x1 = A[a] - A[b], y1 = A[a + 1] - A[b + 1], z1 = A[a + 2] - A[b + 2], x2 = A[c] - A[d], y2 = A[c + 1] - A[d + 1], z2 = A[c + 2] - A[d + 2], x = y1 * z2 - z1 * y2, y = z1 * x2 - x1 * z2, z = x1 * y2 - y1 * x2, l = 32767 / Math.hypot(x, y, z); B[o] = x * l; B[o + 1] = y * l; B[o + 2] = z * l; };
     for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) {
-      const k = at(i + PAD, j + PAD), o = j * V + i; for (let q = 0; q < 3; q++) { pos[o * 3 + q] = P[k + q]; low[o * 3 + q] = C[k + q]; } rad = Math.max(rad, Math.hypot(P[k], P[k + 1], P[k + 2]));
+      const k = at(i + PAD, j + PAD), o = j * V + i; for (let q = 0; q < 3; q++) { pos[o * 3 + q] = P[k + q]; low[o * 3 + q] = C[k + q]; } wet[o] = deep[(j + PAD) * W + i + PAD]; rad = Math.max(rad, Math.hypot(P[k], P[k + 1], P[k + 2]));
       normal(P, i + PAD, j + PAD, 1, nrm, o * 4); nrm[o * 4 + 3] = tone[(j + PAD) * W + i + PAD] * 32767; if (!(i & 1) && !(j & 1)) normal(C, i + PAD, j + PAD, 2, lowN, o * 4);
     }
     for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) { const x = i & 1, y = j & 1; if (!x && !y) continue; const o = (j * V + i) * 4, a = ((j - y) * V + i - x) * 4, b = ((j + y) * V + i + x) * 4; for (let q = 0; q < 3; q++) lowN[o + q] = (lowN[a + q] + lowN[b + q]) / 2; }
     for (let o = 0; o < V * V; o++) lowN[o * 4 + 3] = nrm[o * 4 + 3];
     const drop = side * 0.03, down = origin.map((x) => -x / Math.hypot(...origin) * drop);
-    for (let e = 0; e < 4; e++) for (let k = 0; k < V; k++) { const a = edgeVertex(e, k), o = V * V + e * V + k; for (let q = 0; q < 3; q++) { pos[o * 3 + q] = pos[a * 3 + q] + down[q]; low[o * 3 + q] = low[a * 3 + q] + down[q]; } for (let q = 0; q < 4; q++) { nrm[o * 4 + q] = nrm[a * 4 + q]; lowN[o * 4 + q] = lowN[a * 4 + q]; } }
-    return { origin, pos, low, nrm, lowN, rad };
+    for (let e = 0; e < 4; e++) for (let k = 0; k < V; k++) { const a = edgeVertex(e, k), o = V * V + e * V + k; wet[o] = wet[a]; for (let q = 0; q < 3; q++) { pos[o * 3 + q] = pos[a * 3 + q] + down[q]; low[o * 3 + q] = low[a * 3 + q] + down[q]; } for (let q = 0; q < 4; q++) { nrm[o * 4 + q] = nrm[a * 4 + q]; lowN[o * 4 + q] = lowN[a * 4 + q]; } }
+    return { origin, pos, low, nrm, lowN, wet, rad };
   }
 }
 

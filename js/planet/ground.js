@@ -5,7 +5,7 @@
 // `detail` continua dali para baixo, até a escala de metros, com um sorteio de inteiros que não depende da placa.
 // Sem Three.js nem DOM: roda nos processos paralelos (js/render/terrain-worker.js) e nos testes.
 import { hash, makeRng } from '../core/rng.js';
-import { airOf, lookOf } from './looks.js';
+import { lookOf } from './looks.js';
 import { makeRock, rockSpec } from './rock.js';
 
 const F = Math.fround, floor = Math.floor, abs = Math.abs, exp = Math.exp, RAD = Math.PI / 180;
@@ -13,10 +13,10 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x), smooth = (a, b, x) => { 
 export const LY_M = 9.4607e15;
 const OCT = 7; // oitavas do mapa de 2.048 pontos
 
-/** Por enquanto, só mundos sólidos e sem ar, redondos ou irregulares. */
+/** Todo mundo com superfície: sólido ou coberto de água, com ou sem ar, redondo ou irregular. */
 export function landable(b) {
   if (!b?.body || b.gas) return false;
-  return b.landable ??= lookOf(b).mode !== 'gas' && !airOf(b);
+  return b.landable ??= lookOf(b).mode !== 'gas';
 }
 
 /** Tudo o que o cálculo do chão precisa saber de um corpo, em números simples, para ir a outro processo. */
@@ -25,8 +25,8 @@ export function groundSpec(b) {
   if (o.mode === 'rock') return { id: b.id, S, R, tall: R, flat: 0, seed: hash(b.seed, 0x6d0), map: null, bump: 1, rock: rockSpec(b, o), look: { crater: o.crater, crack: 0 }, marks: [] }; // a forma inteira é relevo
   // Montanhas mais altas onde a gravidade é fraca, até o limite de uma fração do raio
   const tall = o.relief * Math.min(0.012 * R, 4200 / Math.sqrt(Math.max(0.004, b.gravity)));
-  return { id: b.id, S, R, tall, flat: b.flat ?? 0, seed: hash(b.seed, 0x6d0), map: o.map ?? null, bump: 0.02 * o.relief * R / tall,
-    look: Object.fromEntries(['freq', 'relief', 'ridge', 'dune', 'crater', 'crack', 'lava', 'belt'].map((k) => [k, o[k]])),
+  return { id: b.id, S, R, tall, flat: b.flat ?? 0, seed: hash(b.seed, 0x6d0), map: o.extra ?? o.map ?? null, real: !!o.extra, bump: 0.02 * o.relief * R / tall,
+    look: Object.fromEntries(['freq', 'relief', 'ridge', 'dune', 'crater', 'crack', 'lava', 'belt', 'sea'].map((k) => [k, o[k]])),
     marks: o.marks.slice(0, 8).map((m) => ({ type: m.type, r: m.r, k: m.k, d: [Math.cos(m.lat * RAD) * Math.cos(m.lon * RAD), Math.cos(m.lat * RAD) * Math.sin(m.lon * RAD), Math.sin(m.lat * RAD)] })) };
 }
 
@@ -91,13 +91,16 @@ export function makeGround(spec, image = null) {
   function height(x, y, z) {
     if (rock) return rock.reach(x, y, z) - 1;
     const f = L.freq, qx = x * f + S[0], qy = y * f + S[1], qz = z * f + S[2]; let h;
+    if (spec.real) { // Terra: a altitude vem do mapa, que guarda a raiz quadrada dela: 0,15 é o nível do mar, e 0,95, o topo do Everest
+      const e = light(x, y, z); const up = Math.max(0, e - 0.15) / 0.8; return e < 0.1 ? (e - 0.1) * 3 : 0.008 * smooth(0.1, 0.17, e) + up * up * 8848 / tall + (fbm(qx * 24, qy * 24, qz * 24, 4) - 0.5) * 0.6 * up;
+    }
     if (image) h = light(x, y, z) * 1.1 + (fbm(qx * 9, qy * 9, qz * 9, OCT) - 0.5) * 0.7 * L.relief;
     else {
       const a = qx * 1.4, b = qy * 1.4, c = qz * 1.4; h = (fbm(qx + (n3(a, b, c) - 0.5) * 0.8, qy + (n3(a + 17.3, b + 17.3, c + 17.3) - 0.5) * 0.8, qz + (n3(a + 41.7, b + 41.7, c + 41.7) - 0.5) * 0.8, OCT) - 0.5) * 3;
       if (L.ridge > 0) { const m = smooth(-0.1, 0.6, h + (n3(qx * 2.1 + 5, qy * 2.1 + 5, qz * 2.1 + 5) - 0.5) * 1.2); if (m > 0) h += (ridge(qx * 3.1, qy * 3.1, qz * 3.1, OCT) - 0.25) * L.ridge * m * 0.9; }
       if (L.dune > 0) h += Math.sin((x * 23 + y * 9 + z * 61) * 2.4 + fbm(qx * 5, qy * 5, qz * 5, 3) * 22) * 0.05 * L.dune * smooth(0.45, 0.65, n3(qx * 2 + 9, qy * 2 + 9, qz * 2 + 9));
     }
-    if (L.crater > 0) { let g = 2.6, A = 1; for (let k = 0; k < OCT; k++) { h += pits(x * g + S[0] * 1.3 + k * 5, y * g + S[1] * 1.3 + k * 5, z * g + S[2] * 1.3 + k * 5, Math.min(0.8, 0.42 * L.crater + 0.05 * k)) / g * 13 * Math.min(1, L.crater) * A; g *= 1.95; A *= 0.95; } }
+    if (L.crater > 0) { let g = 2.6, A = L.sea > -1.5 ? smooth(L.sea - 0.05, L.sea + 0.1, h) : 1; if (A > 0) for (let k = 0; k < OCT; k++) { h += pits(x * g + S[0] * 1.3 + k * 5, y * g + S[1] * 1.3 + k * 5, z * g + S[2] * 1.3 + k * 5, Math.min(0.8, 0.42 * L.crater + 0.05 * k)) / g * 13 * Math.min(1, L.crater) * A; g *= 1.95; A *= 0.95; } }
     if (L.crack > 0) h -= cracks(x + S[0] * 0.1, y + S[1] * 0.1, z + S[2] * 0.1) * 0.25 * L.crack;
     if (L.lava > 0) h -= 0.35 * L.lava * smooth(0.12, 0, abs(fbm(qx * 2.6, qy * 2.6, qz * 2.6, 4) - 0.5));
     if (L.belt > 0) h += 1.1 * L.belt * exp(-((z * 28) ** 2)) * (0.6 + 0.8 * n3(x * 30, y * 30, z * 30));
@@ -129,5 +132,7 @@ export function makeGround(spec, image = null) {
       h += ((d < 1 ? (d2 - 1) * 0.42 : 0) + 0.11 * exp(-rim * rim)) * r * s * age; if (u > 0.86) fresh += (u - 0.86) * 4 * smooth(2.3, 0.7, d);
     } return h * (0.7 + 0.3 * wild);
   }
-  return { spec, height, detail, top, R, tall, rock };
+  // Mar: uma superfície lisa, na altura em que solidFrag o pinta. O detalhe diminui perto dela, para o litoral não virar mil ilhas
+  const sea = L.sea > -1.5 ? L.sea * tall : -Infinity, calm = (h) => (sea === -Infinity ? 1 : h - sea < -80 ? 0 : 0.05 + 0.95 * smooth(0, 900, h - sea));
+  return { spec, height, detail, top, R, tall, rock, sea, calm };
 }

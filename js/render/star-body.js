@@ -32,7 +32,7 @@ function style(st) {
 export class Body {
   constructor(scene, order) {
     this.mat = new THREE.ShaderMaterial({ vertexShader: bodyVert, fragmentShader: bodyFrag, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-      uniforms: { uCamRot: val(new THREE.Matrix3()), uTan: val(new THREE.Vector2()), uCam: val(new THREE.Vector3()), uCol: val(new THREE.Vector3()), uCool: val(new THREE.Vector3()),
+      uniforms: { uCamRot: val(new THREE.Matrix3()), uTan: val(new THREE.Vector2()), uCam: val(new THREE.Vector3()), uCol: val(new THREE.Vector3()), uCool: val(new THREE.Vector3()), uAir: val(new THREE.Vector3(1, 1, 1)),
         ...Object.fromEntries(['uPx', 'uFade', 'uTime', 'uSeed', 'uKind', 'uGran', 'uContrast', 'uSpots', 'uLimb', 'uLight', 'uCorona', 'uProm', 'uSoft', 'uWind', 'uOblate', 'uSpin', 'uBeam', 'uField', 'uSpotSize'].map((n) => [n, val(0)])) } });
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = order; this.mesh.visible = false; scene.add(this.mesh);
   }

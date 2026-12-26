@@ -15,17 +15,18 @@ const find = (id) => starById(id, galaxyById), body = (id) => bodyById(`0.0.0.0.
 const flat = { W: 4, H: 2, data: new Float32Array(8).fill(0.5) }, mason = (b) => { const s = groundSpec(b); return new Mason(makeGround(s, s.map ? flat : null)); };
 const worlds = ['sol/mercurio', 'sol/ceres', 'sol/plutao', '252000000/d', '6252000000/d', '16252000000/d-1', '1452000000/h-2'].map(body);
 const rocks = ['sol/marte-fobos', 'sol/itokawa', 'sol/kleopatra', 'sol/eros', '1452000000/h-7', '2252000000/hb329'].map(body);
+const airy = ['sol/terra', 'sol/marte', 'sol/venus', 'sol/saturno-tita', '3452000000/h', '2912000000/i', '102000000/h'].map(body);
 const at = (c, k, from = 'pos') => [0, 1, 2].map((q) => c.origin[q] + c[from][k * 3 + q]), gap = (a, b) => len(a.map((x, i) => x - b[i]));
 
-test('pouso: só em corpos sólidos e sem ar, redondos ou irregulares', () => {
-  for (const b of [...worlds, ...rocks]) assert.ok(landable(b), b.name); for (const b of rocks) assert.equal(b.round, false); assert.ok(landable(body('sol/terra-lua')));
-  for (const n of ['terra', 'venus', 'marte', 'jupiter', 'saturno-tita']) assert.ok(!landable(body(`sol/${n}`)), n);
+test('pouso: em todo corpo com superfície, com ou sem ar, e nunca em gigantes gasosos', () => {
+  for (const b of [...worlds, ...airy, ...rocks]) assert.ok(landable(b), b.name); for (const b of rocks) assert.equal(b.round, false); assert.ok(landable(body('sol/terra-lua')));
+  for (const n of ['jupiter', 'saturno', 'urano', 'netuno']) assert.ok(!landable(body(`sol/${n}`)), n);
 });
 test('terreno: o mesmo corpo tem sempre o mesmo relevo, em qualquer ordem', () => {
   for (const b of [...worlds.slice(0, 4), ...rocks.slice(0, 3)]) { const a = mason(b), c = mason(b); c.build(3, 12, 7, 9); assert.deepEqual(a.build(2, 13, 4001, 2222).pos, c.build(2, 13, 4001, 2222).pos); }
 });
 test('terreno: blocos vizinhos têm a borda no mesmo lugar, e o bloco maior continua nos menores', () => {
-  for (const b of [...worlds, ...rocks]) {
+  for (const b of [...worlds, ...airy, ...rocks]) {
     const m = mason(b), deep = deepest(m.g.R); for (const level of [3, 9, deep].filter((l) => l <= Math.max(3, deep))) {
       const n = 2 ** level, x = Math.floor(n * 0.37), y = Math.floor(n * 0.61), a = m.build(2, level, x, y), r = m.build(2, level, x + 1, y), tol = Math.max(2e-3, sideOf(m.g.R, level) * 1e-6);
       for (let j = 0; j < V; j++) for (const from of ['pos', 'low']) assert.ok(gap(at(a, j * V + GRID, from), at(r, j * V, from)) < tol, `${b.name}, nível ${level}: borda aberta`);
@@ -38,7 +39,7 @@ test('terreno: a face e a posição de uma direção voltam a ela', () => {
   for (let f = 0; f < 6; f++) for (const [u, v] of [[0.3, -0.8], [-0.99, 0.5], [0, 0]]) { const s = faceOf(faceDir(f, u, v)); assert.equal(s.f, f); assert.ok(Math.abs(s.u - u) < 1e-9 && Math.abs(s.v - v) < 1e-9); }
 });
 test('colisão: usa os mesmos triângulos que estão na tela', () => {
-  for (const b of [...worlds, ...rocks]) {
+  for (const b of [...worlds, ...airy, ...rocks]) {
     const m = mason(b), level = deepest(m.g.R), n = 2 ** level, c = m.build(0, level, n >> 1, n >> 2);
     for (const [i, j, s, t] of [[3, 5, 0.6, 0.2], [20, 9, 0.1, 0.7], [31, 31, 0.5, 0.4]]) for (const mix of [0, 0.4, 1]) {
       const k = j * V + i, P = (o) => at(c, o).map((x, q) => x + (c.low[o * 3 + q] - c.pos[o * 3 + q]) * mix), A = P(k), D = P(k + V + 1), B = s > t ? P(k + 1) : P(k + V), [wb, wd] = s > t ? [s - t, t] : [t - s, s], p = A.map((x, q) => x * (1 - wb - wd) + B[q] * wb + D[q] * wd), l = len(p), h = hitGrid(c, i, j, p.map((x) => x / l), mix);
@@ -68,4 +69,25 @@ test('perto do chão: a descida desacelera, a nave para no toque e consegue sair
   let alt = 5e5, t = 0; while (alt > EYE + 0.5 && t < 60) { alt -= groundCap(alt, 1) / 120; t += 1 / 120; assert.ok(alt > EYE, 'atravessou o chão'); } assert.ok(t < 20, `${t} s`);
   let gap = 5e4; t = 0; while (gap > 0.02 && t < 60) { gap -= Math.min(gap, sinkRate(gap) / 120); t += 1 / 120; } assert.ok(t < 20, `pouso em ${t} s`);
   assert.ok(groundCap(EYE, -1) >= 50, 'decolar não é preso pelo limite'); assert.ok(10 ** SPEED_MIN * LY_M <= 1.001 && LIFT * LY_M > 10);
+});
+test('mar: liso no nível em que o mapa o pinta, e nenhum chão fica abaixo dele', () => {
+  const wide = (b, W = 64, H = 32) => { const s = groundSpec(b), data = Float32Array.from({ length: W * H }, (_, i) => (i % W < W / 2 ? 0 : 0.6)); return new Mason(makeGround(s, s.map ? { W, H, data } : null)); }; let coast = 0;
+  for (const b of airy) {
+    const m = wide(b), { sea, R, tall } = m.g; if (sea === -Infinity) { assert.equal(b.id.includes('/marte') || b.id.includes('/venus'), true, b.name); continue; }
+    for (const [f, level, x, y] of [[0, 2, 1, 2], [2, 3, 3, 4], [4, 9, 200, 301], [1, 12, 900, 2000]]) {
+      const c = m.build(f, level, x, y); let wet = 0;
+      for (let k = 0; k < V * V; k++) { const p = at(c, k), h = Math.hypot(p[0], p[1], p[2] / (1 - m.g.spec.flat)) - R, w = c.wet[k]; assert.ok(h > sea - 1, `${b.name}: ${h} m`); if (w > 0) { wet++; assert.ok(Math.abs(h - sea) < 1, `${b.name}: água a ${h - sea} m do nível do mar`); } else assert.ok(Math.abs(h - sea + w * tall) < 1); }
+      if (wet && wet < V * V) coast++;
+    }
+  }
+  assert.ok(coast > 0, 'algum bloco tem litoral');
+});
+test('Terra: a altitude é a do mapa real', () => {
+  const s = groundSpec(body('sol/terra')), h = (e) => { const g = makeGround(s, { W: 4, H: 2, data: new Float32Array(8).fill(e) }); let t = 0; for (let i = 0; i < 60; i++) { const a = i * 2.4, z = (i + 0.5) / 60; t += g.height(Math.sqrt(1 - z * z) * Math.cos(a), Math.sqrt(1 - z * z) * Math.sin(a), z) / 60; } return t * g.tall; };
+  assert.ok(h(0) < -300, 'mar'); for (const [e, m, tol] of [[0.17, 40, 60], [0.46, 1400, 500], [0.82, 6200, 900], [0.95, 8848, 700]]) assert.ok(Math.abs(h(e) - m) < tol, `${e}: ${h(e)} m`);
+});
+test('ar: planeta, chão e céu usam a mesma conta, e os shaders são textos inteiros', async () => {
+  const [air, planet, ground] = await Promise.all(['air', 'planet', 'terrain'].map((n) => import(`../js/render/glsl-${n}.js`)));
+  for (const s of [planet.planetFrag, ground.terrainFrag, ground.coverFrag]) assert.ok(s.includes(air.AIR)); for (const s of [ground.terrainFrag, ground.coverFrag]) assert.ok(s.includes(air.DECK));
+  for (const m of [air, planet, ground]) for (const [k, s] of Object.entries(m)) { assert.equal(typeof s, 'string', k); assert.ok(!s.includes('undefined'), k); for (const [a, b] of ['()', '{}', '[]']) assert.equal(s.split(a).length, s.split(b).length, `${k}: ${a}${b}`); }
 });

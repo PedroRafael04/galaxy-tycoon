@@ -193,7 +193,7 @@ Os mapas vêm do [NASA 3D Resources](https://github.com/nasa/NASA-3D-Resources) 
 
 ## Terreno e pouso
 
-Vale para corpos sólidos e sem ar, redondos ou irregulares (`landable`, em `js/planet/ground.js`). Nos outros, a nave para na barreira antiga (`floorOf`).
+Vale para todo corpo com superfície, com ou sem ar, redondo ou irregular (`landable`, em `js/planet/ground.js`). Nos gigantes gasosos, a nave para na barreira antiga (`floorOf`).
 
 - **Relevo** (`ground.js`): `height` repete no processador a função `height` de `glsl-planet.js`. `Math.fround` imita os 32 bits da placa; sem isso, o sorteio diverge. **Quem mudar uma precisa mudar a outra.** `detail` acrescenta o que é menor que o mapa: ruído e crateras em grades de 2^k metros. Nada disso usa o gerador de sorteios do universo.
 - **Blocos** (`chunk.js`): um cubo inflado em esfera, com cada face dividida em quatro até a escala de metros. Todo bloco tem 32 × 32 quadrados e uma saia que esconde frestas.
@@ -204,6 +204,17 @@ Vale para corpos sólidos e sem ar, redondos ou irregulares (`landable`, em `js/
 - **Velocidade:** `groundCap` e `sinkRate`, em `throttle.js`, trabalham em metros por segundo.
 - **Rotação:** `Planets.turn` gira a nave junto com o mundo (`Ship.carry`), para o chão não correr embaixo dela.
 - **Save:** `ground` guarda posição e orientação no referencial do corpo. É opcional, e saves antigos continuam valendo. Ao abrir, a nave pousada espera até 10 segundos pelo terreno.
+
+### Ar, céu e mar
+
+- **Uma conta só** (`glsl-air.js`): `airTo` soma a luz espalhada ao longo de um raio. `planetFrag` (esfera), `terrainFrag` (chão) e `coverFrag` (céu) usam a mesma função, e por isso não há salto na descida. Quem mudar a cor do ar muda os três.
+- **Quem desenha o quê:** o chão aplica o ar em cada ponto dele. `coverFrag` pinta o céu onde não há chão, mas só com o terreno opaco. Enquanto ele aparece aos poucos, o ar é o da esfera. Depois, `uGone` deixa na esfera só os anéis.
+- **Poente:** o ozônio (parcela de `od`) tira o verde, e uma parcela de luz já espalhada mais de uma vez mantém o azul depois que o Sol se põe. `dust` (Marte e desertos) deixa azulado o clarão em volta da estrela.
+- **Nuvens** (`DECK`): uma casca fina com o mapa de nuvens do planeta, vista de cima, de baixo ou de dentro (neblina). O ruído completa o que é menor que o mapa. `Planets.winds` guarda o giro delas, que perto do chão cai para um vento de 15 m/s.
+- **Olho:** `uGain` clareia a cena perto do chão. `Planets.dazzle` apaga as estrelas de dia, por `Engine.light`, e `Planets.through` avermelha a estrela no poente (`uAir`).
+- **Mar:** `makeGround` devolve `sea` (nível, em metros) e `calm` (o detalhe diminui perto dele). A malha para no nível do mar, e o atributo `wet` guarda a profundidade. De perto, a margem sai dele; de longe, do mapa.
+- **Terra:** a altitude está no azul de `earth-extra.jpg`, em raiz quadrada: 0,15 é o nível do mar, e 0,95, o topo do Everest.
+- **Cuidado:** uma crase em um comentário dentro do GLSL fecha o texto do shader. O teste "ar" pega isso.
 
 ### Corpos irregulares
 

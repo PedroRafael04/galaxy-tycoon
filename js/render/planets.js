@@ -12,6 +12,7 @@ import { orbitPoint, systemOf } from '../planet/system.js';
 import { pointFrag, pointVert, RSUN_LY } from './glsl-stars.js';
 import { Terrain } from './terrain.js';
 import { angleOf, setAngle, turnOf } from '../planet/spin.js';
+import { LY_M } from '../config.js';
 import { beltFrag, beltVert, bodyVert, gasFrag, lineFrag, lineVert, planetFrag, quadVert, rockFrag, solidFrag } from './glsl-planet.js';
 
 const val = (value) => ({ value }), clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), RAD = Math.PI / 180;
@@ -46,11 +47,11 @@ function ringTexture(r) {
 export class Planets {
   constructor(renderer, scene) {
     this.renderer = renderer; this.scene = scene; this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), null); this.quad.frustumCulled = false; this.bakeScene = new THREE.Scene(); this.bakeScene.add(this.quad); this.flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); blank.needsUpdate = true; this.blank = blank; this.images = new Map(); this.maps = new Map(); this.rings = new Map(); this.quality = 1; this.pace = 1; /* fatias maiores quando a placa tem folga */ this.lines = true; this.near = []; this.shown = []; this.system = null; this.size = 0; this.closest = null;
+    const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); blank.needsUpdate = true; this.blank = blank; this.images = new Map(); this.maps = new Map(); this.winds = new Map(); /* giro das nuvens de cada corpo */ this.glare = 0; this.rings = new Map(); this.quality = 1; this.pace = 1; /* fatias maiores quando a placa tem folga */ this.lines = true; this.near = []; this.shown = []; this.system = null; this.size = 0; this.closest = null;
     this.solid = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: quadVert, fragmentShader: solidFrag, ...FULL, uniforms: { ...vecs(['uSeed', 'uP0', 'uP1', 'uP2', 'uP3', 'uP4', 'uSeaCol', 'uShelf', 'uVegCol', 'uTwoCol', 'uCrackCol', 'uTint']), ...floats(['uW', 'uCrater', 'uRay', 'uCrack', 'uRidge', 'uDune', 'uVolc', 'uLava', 'uFreq', 'uRelief', 'uSea', 'uVeg', 'uIce', 'uTwo', 'uBelt', 'uMare', 'uEye', 'uHot', 'uSoft', 'uGain', 'uMapOn', 'uExtraOn', 'uCover', 'uStyle', 'uBloom']), uOct: val(6), uMap: val(blank), uExtra: val(blank), uMark: four(8), uMarkC: four(8), uMarkK: val(new Array(8).fill(1)), uMarks: val(0) } });
     this.gas = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: quadVert, fragmentShader: gasFrag, ...FULL, uniforms: { ...vecs(['uSeed', 'uP0', 'uP1', 'uP2', 'uP3', 'uP4', 'uTint']), ...floats(['uW', 'uBands', 'uTurb', 'uContrast', 'uWisps', 'uHex', 'uPolar', 'uMapOn', 'uWash', 'uSwirl', 'uGrad', 'uAurora']), uMap: val(blank), uStorms: val(0), uStorm: four(8), uStormC: four(8), uMark: four(8), uMarkC: four(8), uMarkK: val(new Array(8).fill(1)), uMarks: val(0) } });
     const mesh = (mat) => { const m = new THREE.Mesh(this.quad.geometry, mat); m.frustumCulled = false; m.visible = false; scene.add(m); return m; };
-    this.makeBall = () => new THREE.ShaderMaterial({ vertexShader: bodyVert, fragmentShader: planetFrag, ...OVER, uniforms: { ...LIGHTS(), uT0: val(blank), uT1: val(blank), uRing: val(blank), uRingR: val(new THREE.Vector4(0, 0, 0, 0)), ...vecs(['uGlowCol', 'uCloudCol', 'uCloudDark', 'uRay', 'uHaze', 'uRingTint']), ...floats(['uW', 'uFlat', 'uSpin', 'uCloudSpin', 'uCloudH', 'uCloudFull', 'uGas', 'uSpec', 'uGlow', 'uNight', 'uDay', 'uFlow', 'uDetail', 'uBands', 'uGrow', 'uGone', 'uMie', 'uH', 'uTop']) } });
+    this.makeBall = () => new THREE.ShaderMaterial({ vertexShader: bodyVert, fragmentShader: planetFrag, ...OVER, uniforms: { ...LIGHTS(), uT0: val(blank), uT1: val(blank), uRing: val(blank), uRingR: val(new THREE.Vector4(0, 0, 0, 0)), ...vecs(['uGlowCol', 'uCloudCol', 'uCloudDark', 'uRay', 'uHaze', 'uRingTint']), ...floats(['uW', 'uFlat', 'uSpin', 'uCloudSpin', 'uCloudH', 'uCloudFull', 'uGas', 'uSpec', 'uGlow', 'uNight', 'uDay', 'uFlow', 'uDetail', 'uBands', 'uGrow', 'uGone', 'uMie', 'uH', 'uTop', 'uDust']) } });
     this.makeRock = () => new THREE.ShaderMaterial({ vertexShader: bodyVert, fragmentShader: rockFrag, ...OVER, uniforms: { ...LIGHTS(), ...vecs(['uSeed', 'uAx', 'uP0', 'uP1', 'uP2', 'uP3', 'uP4']), ...floats(['uSpin', 'uRough', 'uCrater', 'uBoulder', 'uBilobe', 'uRavioli', 'uTopShape', 'uBend', 'uSpec']), uMark: four(4), uMarkC: four(4), uMarks: val(0) } });
     this.balls = Array.from({ length: POOL }, () => mesh(this.makeBall())); this.rocks = Array.from({ length: ROCKS }, () => mesh(this.makeRock()));
     // Corpos distantes: pontos com o brilho da luz refletida, na mesma escala das estrelas
@@ -114,7 +115,7 @@ export class Planets {
     const gas = o.mode === 'gas', c = o.clouds; u.uFlat.value = b.flat ?? 0; u.uGas.value = gas ? 1 : 0; u.uSpec.value = o.spec ?? 0; u.uDetail.value = gas ? 0 : 1; u.uBands.value = o.bands ?? 0; u.uFlow.value = gas ? 0.05 : 0;
     const T = b.Teq ?? b.T, hot = lin('#ff5a14').lerp(lin('#ffd08a'), clamp((T - 1500) / 1800)); u.uGlowCol.value.copy(o.aurora ? lin(o.aurora) : gas ? hot : o.extra ? lin('#ffc36b') : lin(o.glowCol ?? '#ff5a12')); u.uGlow.value = o.aurora ? 0.55 : gas ? 1.5 * (o.glow ?? 0) : o.extra ? 1.1 : o.lava || o.volc ? 3.2 : 0; u.uNight.value = o.extra || o.aurora ? 1 : 0; u.uDay.value = gas ? o.day ?? 0 : 0;
     u.uCloudH.value = c?.cover > 0 ? c.height : 0; u.uCloudFull.value = c?.style ? 1 : 0; u.uCloudCol.value.copy(lin(c?.col ?? '#ffffff')); u.uCloudDark.value.copy(lin(c?.dark ?? '#dddddd'));
-    u.uH.value = air?.H ?? 0; u.uTop.value = air ? air.H * 9 : 0; u.uRay.value.set(...(air?.ray ?? [0, 0, 0])); u.uMie.value = air?.mie ?? 0; u.uHaze.value.set(...(air?.haze ?? [1, 1, 1]));
+    u.uH.value = air?.H ?? 0; u.uTop.value = air ? air.H * 9 : 0; u.uRay.value.set(...(air?.ray ?? [0, 0, 0])); u.uMie.value = air?.mie ?? 0; u.uDust.value = air?.dust ?? 0; u.uHaze.value.set(...(air?.haze ?? [1, 1, 1]));
     if (b.rings) { u.uRing.value = this.ringOf(b); u.uRingR.value.set(b.rings.in, b.rings.out, b.rings.alpha, 0); } else u.uRingR.value.set(0, 0, 0, 0);
   }
   reachOf(b) { const { air, look } = visual(b); return Math.max(look.mode === 'rock' ? 1.2 : 1 + (air ? air.H * 9 : 0), b.rings ? b.rings.out : 0); }
@@ -128,7 +129,7 @@ export class Planets {
     const X = side(v.x, v.z, tx), Y = side(v.y, v.z, t); mesh.visible = !!X && !!Y && X[0] < X[1] && Y[0] < Y[1] && (low || !(v.z > E * R)); if (!mesh.visible) return false; const pad = 2 / px; u.uRect.value.set(X[0] - pad, Y[0] - pad, X[1] + pad, Y[1] + pad);
     const lamp = sun ? L : this.lampOf(b, L), S = sun ?? L.star.map((x, i) => x + b.h.sun.d[i] - rel[i]), sd = Math.hypot(...S); u.uSun.value.set(S[0] / sd, S[1] / sd, S[2] / sd).applyMatrix3(inv); u.uSunCol.value.copy(lamp.color); u.uSunSize.value = sun ? 0.005 : clamp(lamp.size / sd, 0.0005, 0.35); u.uPx.value = px; u.uFade.value = fade; u.uTime.value = time % 9000; u.uAmb.value = lamp.dark ? 0.05 : 0.006;
     const occ = u.uOcc.value; let n = 0; if (!sun) for (const o of this.neighbours(b)) { if (n > 3) break; const r = o.d.map((x, i) => (x - b.d[i]) / R); v.set(...r).applyMatrix3(inv); occ[n++].set(v.x, v.y, v.z, o.R / R); } while (n < 4) occ[n++].set(0, 0, 0, 0);
-    if (u.uT0) { const m = this.maps.get(b.id); if (!m?.rt) { mesh.visible = false; return false; } u.uT0.value = m.rt.textures[0]; u.uT1.value = m.rt.textures[1]; u.uW.value = m.W; u.uCloudSpin.value = b.locked ? 0 : (time * 0.0011) % (Math.PI * 2); }
+    if (u.uT0) { const m = this.maps.get(b.id); if (!m?.rt) { mesh.visible = false; return false; } u.uT0.value = m.rt.textures[0]; u.uT1.value = m.rt.textures[1]; u.uW.value = m.W; u.uCloudSpin.value = b.locked ? 0 : this.winds.get(b.id) ?? 0; }
     return true;
   }
   /** Luz do anfitrião de um corpo. Em volta de um buraco negro sem disco só há a claridade tênue das estrelas, reforçada para se ver a forma do mundo. */
@@ -172,7 +173,7 @@ export class Planets {
   update(host, cam, { px, dpr, dt, time, light, ref, selected, trip, ship, w, h }) {
     const sys = host && systemOf(host.s); this.host = host; this.tick = (this.tick ?? 0) + 1; const live = sys?.alive && host.d < Math.max(sys.radius * 60, 0.002); this.enter(live ? sys : null); this.shown = []; this.size = 0; if (!live) { this.terrain.update(null); return []; }
     this.camRot = new THREE.Matrix3().setFromMatrix4(cam.matrixWorld); this.camInv = cam.quaternion.clone().invert(); const st = host.s, L = { star: host.rel, sol: st.id.endsWith('*sol'), lamps: new Map() };
-    const near = this.near = sys.bodies.map((b) => { const rel = ship.vectorTo(b), d = Math.hypot(...rel); return { b, rel, d, r: b.R / d * px }; }); let first = null; for (const e of near) if (!first || e.d / e.b.R < first.d / first.b.R) first = e; this.closest = first; // sem passar pela estrela: host.rel erra dezenas de quilômetros, mais que um asteroide inteiro
+    const near = this.near = sys.bodies.map((b) => { const rel = ship.vectorTo(b), d = Math.hypot(...rel); return { b, rel, d, r: b.R / d * px }; }); let first = null; for (const e of near) if (!first || e.d / e.b.R < first.d / first.b.R) first = e; this.closest = first; this.glare = this.dazzle(host.rel); // sem passar pela estrela: host.rel erra dezenas de quilômetros, mais que um asteroide inteiro
     // Pontos
     const P = this.dots.geometry.attributes; let n = 0;
     for (const e of near) { const { b, rel, d } = e, w = visual(b), c = (w.dot ??= lin(w.look.pal[2])), m = Math.max(c.x, c.y, c.z), { s: lit, d: at } = b.h.sun, vis = lit.L, from = [b.d[0] - at[0], b.d[1] - at[1], b.d[2] - at[2]], toStar = Math.hypot(...from), cos = (rel[0] * from[0] + rel[1] * from[1] + rel[2] * from[2]) / (d * toStar), phase = 0.06 + 0.94 * ((1 + cos) / 2) ** 1.5, big = b.kind === 'planet' ? 3 : 1; if (n >= DOTS) break;
@@ -197,12 +198,27 @@ export class Planets {
   /** O chão do corpo mais próximo, que toma o lugar da esfera conforme a nave desce. */
   ground(e, ball, seen, out, cam, view) {
     const o = visual(e.b).look, u = ball.material.uniforms, rock = o.mode === 'rock'; if (!rock) u.uGone.value = 0; if (!seen && !(e.d < e.b.R * (rock ? 1.9 : 1.2))) { if (this.terrain.body && this.terrain.body !== e.b) this.terrain.update(null); return; }
-    if (!rock && !u.uT0.value) return; const cover = this.terrain.update(e, cam, { ...view, ball: ball.material, image: o.map && this.image(o.map) }); if (!cover) return;
+    if (!rock && !u.uT0.value) return; const cover = this.terrain.update(e, cam, { ...view, ball: ball.material, image: (o.extra ?? o.map) && this.image(o.extra ?? o.map), dress: (U, spec) => {
+      for (const [k, v] of Object.entries({ uSea: o.sea, uTall: spec.tall, uFreq: o.freq, uIce: o.ice, uEye: o.eye, uReal: o.extra ? 1 : 0 })) U[k].value = v; for (const [k, c] of Object.entries({ uSeaCol: o.seaCol, uShelf: o.shelf, uP2: o.pal[2], uP3: o.pal[3] })) U[k].value.copy(lin(c)); U.uSeed.value.set(...spec.S);
+    } }); if (!cover) return;
     out.push({ mesh: cover, d: e.d * 0.9999 }); if (this.terrain.alpha >= 1) { if (!rock) u.uGone.value = 1; ball.visible = !rock && !!e.b.rings; }
+  }
+  /** Ar em volta da nave: { air, thick: quanto resta acima dela, up, x: raios de curvatura em alturas do ar }, ou null no vácuo. */
+  aloft() {
+    const c = this.closest, air = c && visual(c.b).air; if (!air || visual(c.b).look.mode === 'gas') return null; const r = c.d / c.b.R, h = (r - 1) / air.H; return h > 9 ? null : { air, thick: Math.exp(-Math.max(0, h)), up: c.rel.map((x) => -x / c.d), x: r / air.H, b: c.b, rel: c.rel };
+  }
+  /** Cor que o ar dá a uma estrela vista na direção `rel`: vermelha no poente. O brilho total quem tira é o céu, ao cobri-la. */
+  through(rel) {
+    const a = this.aloft(); if (!a) return [1, 1, 1]; const d = Math.hypot(...rel), c = Math.max(0, rel.reduce((s, x, i) => s + x * a.up[i], 0) / d), k = Math.sqrt(1.5708 * a.x), way = a.thick * k / ((k - 1) * c + 1), T = a.air.ray.map((x) => Math.exp(-(x + a.air.mie * 1.1) * way)), m = (T[0] + T[1] + T[2]) / 3; return T.map((x) => x / Math.max(m, 1e-6));
+  }
+  /** Quanto o céu claro ofusca as estrelas, de 0 a 1. */
+  dazzle(star) {
+    const a = this.aloft(); if (!a || !star) return 0; const S = star.map((x, i) => x + a.b.h.sun.d[i] - a.rel[i]), c = S.reduce((s, x, i) => s + x * a.up[i], 0) / Math.hypot(...S), { ray, mie } = a.air; return 1 - Math.exp(-45 * ((ray[0] + ray[1] + ray[2]) / 3 + mie) * a.thick * smooth(-0.17, 0.1, c));
   }
   /** Avança a rotação dos corpos. Perto do chão ela desacelera, e a nave acompanha o solo. */
   turn(time, ship) {
     const dt = clamp(time - (this.then ?? time), 0, 0.1); this.then = time; if (!dt) return; const c = this.closest, low = c && ship.anchor === c.b.pos && c.b.gas !== true ? smooth(0.6, 0.2, c.d / c.b.R - 1) : 0;
+    for (const { b } of this.near) if (!b.locked && visual(b).look.clouds) this.winds.set(b.id, ((this.winds.get(b.id) ?? 0) + dt * 0.0011 ** (1 - (b === c?.b ? low : 0)) * (15 / (b.R * LY_M)) ** (b === c?.b ? low : 0)) % (Math.PI * 2)); // de perto, um vento de 15 m/s
     for (const { b } of this.near) { const own = low && b === c.b ? low : 0, a = turnOf(b, dt, own); if (!a) continue; setAngle(b, angleOf(b) + a); if (own) ship.carry(b, a * own); }
   }
 

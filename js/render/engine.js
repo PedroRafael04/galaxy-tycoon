@@ -124,7 +124,8 @@ export class Engine {
     const big = this.bodies.update(bodies, cam, { px, time }) / (this.h * this.dpr * 0.5);
     const worlds = this.planets.update(host, cam, { px, dpr: this.dpr, dt, time, light: this.light, ref: this.stars.mat.uniforms.uRef.value, selected: chosen?.body ? chosen : null, trip: !!ship.trip, ship, w: Math.round(this.w * this.dpr), h: Math.round(this.h * this.dpr) });
     const stack = [...this.bodies.pool.filter((b) => b.mesh.visible), ...worlds].sort((a, b) => b.d - a.d); stack.forEach((e, i) => { e.mesh.renderOrder = 1100 + i; }); // o mais distante é pintado antes
-    this.light += ((1 / (1 + 2.6 * Math.min(1.5, big) + 0.7 * Math.min(1, this.planets.size / (this.h * this.dpr * 0.5)))) - this.light) * Math.min(1, dt * 4);
+    for (const b of this.bodies.pool) if (b.mesh.visible) b.mat.uniforms.uAir.value.set(...this.planets.through(b.rel));
+    this.light += (((1 - (worlds.length ? this.planets.glare : 0)) / (1 + 2.6 * Math.min(1.5, big) + 0.7 * Math.min(1, this.planets.size / (this.h * this.dpr * 0.5)))) - this.light) * Math.min(1, dt * 4);
     this.nebulae.update(inside ? first.g : null, first?.rel.map((x) => -x), (n) => ship.vectorTo(n), chosen?.neb ? chosen : null, cam, { px, dpr: this.dpr, dt, time, fade: inside, light: this.light, ref: this.stars.mat.uniforms.uRef.value, w: this.w, h: this.h });
     const nucleus = this.nucleus.update(first, cam, { px, time });
     const goal = this.goal ?? (ship.trip && !ship.trip.g.star && !ship.trip.g.neb && !ship.trip.g.body ? ship.trip.g : null);

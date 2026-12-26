@@ -4,6 +4,7 @@
 // 2. planetFrag desenha a esfera com esses mapas, a atmosfera, as nuvens, os anéis e as sombras.
 // 3. rockFrag desenha corpos irregulares marchando raios contra uma forma deformada, sem mapa.
 import { SAFE } from './glsl.js';
+import { AIR } from './glsl-air.js';
 
 export const NOISE = /* glsl */`${SAFE}
 float h31(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
@@ -137,26 +138,17 @@ varying vec3 vD; uniform vec3 uCam,uSun,uSunCol; uniform float uPx,uFade,uSunSiz
 float eclipse(vec3 p){ float l=1.; for(int i=0;i<4;i++){ if(uOcc[i].w<=0.) continue; vec3 v=uOcc[i].xyz-p; float a=dot(v,uSun); if(a<=0.) continue; float b=length(v-uSun*a), pen=max(a*uSunSize,uOcc[i].w*.02); l*=mix(1.,smoothstep(uOcc[i].w-pen,uOcc[i].w+pen,b),min(1.,sq(uOcc[i].w/max(pen,1e-6)))); } return l; }
 `;
 
-export const planetFrag = /* glsl */`${NOISE}${LIGHT}
+export const planetFrag = /* glsl */`${NOISE}${LIGHT}${AIR}
 uniform sampler2D uT0,uT1,uRing; uniform vec4 uRingR; uniform vec3 uRingTint; uniform float uW,uFlat,uSpin,uCloudSpin,uCloudH,uCloudFull,uGas,uSpec,uGlow,uNight,uDay,uFlow,uDetail,uBands,uGrow,uGone;
-uniform vec3 uGlowCol,uCloudCol,uCloudDark,uRay,uHaze; uniform float uMie,uH,uTop;
+uniform vec3 uGlowCol,uCloudCol,uCloudDark;
 const float PI=3.14159265;
 vec2 uvOf(vec3 p,float a){ return vec2(fract((atan(p.y,p.x)-a)/(2.*PI)+.5),asin(clamp(p.z,-1.,1.))/PI+.5); }
-float chap(float x,float c){ float k=sqrt(1.5707963*x), a=k/((k-1.)*abs(c)+1.); return c>=0.?a:min(1e4,2.*k*exp(min(60.,x*(1.-sqrt(max(0.,1.-c*c)))))-a); }
 vec4 ringAt(float r,float foot){ if(r<uRingR.x||r>uRingR.y) return vec4(0.); float u=(r-uRingR.x)/(uRingR.y-uRingR.x), l=log2(max(1.,foot/(uRingR.y-uRingR.x)*float(textureSize(uRing,0).x))); vec4 c=textureLod(uRing,vec2(u,.5),l); return vec4(c.rgb,c.a*uRingR.z); }
-/** Luz espalhada entre t0 e t1 do raio; devolve a transmitância em T. */
-vec3 air(vec3 o,vec3 d,float t0,float t1,out vec3 T){
-  vec3 sum=vec3(0.),tau=vec3(0.),ext=uRay+uMie*1.1; float mu=dot(d,uSun), pr=.75*(1.+mu*mu), g=.72, pm=.36*(1.-g*g)/pow(max(1.+g*g-2.*g*mu,1e-3),1.5)+.35; const int N=12;
-  float tm=clamp(-dot(o,d),t0,t1), ds; // passos mais curtos perto do ponto mais baixo do raio
-  for(int i=0;i<N;i++){ float a=(float(i)+.5)/float(N)*2.-1., b0=(float(i))/float(N)*2.-1., b1=(float(i)+1.)/float(N)*2.-1.; float x=tm+(a<0.?-(tm-t0):(t1-tm))*a*a, y0=tm+(b0<0.?-(tm-t0):(t1-tm))*b0*b0, y1=tm+(b1<0.?-(tm-t0):(t1-tm))*b1*b1; ds=y1-y0;
-    vec3 p=o+d*x; float r=length(p), den=exp(-max(0.,r-1.)/uH)*ds/uH; float c=dot(p,uSun)/r; vec3 dt=ext*den; float lit=1.; if(c<0.){ float b=r*sqrt(1.-c*c); lit=smoothstep(1.-uH*1.5,1.+uH*2.,b); }
-    vec3 s=exp(-tau-dt*.5-ext*exp(-max(0.,r-1.)/uH)*chap(r/uH,c)*.9); sum+=den*s*lit*(uRay*pr+uMie*uHaze*pm); tau+=dt; }
-  T=exp(-tau); return sum*uSunCol*.38*eclipse(o+d*tm); }
 void main(){
   float z=1./(1.-uFlat); vec3 o=uCam,d=normalize(vD); float foot0=1./uPx; o.z*=z; d.z*=z; float dl=length(d); d/=dl; vec3 S=uSun;
   float D=length(o), tc=-dot(o,d), b2=max(0.,dot(o,o)-tc*tc), b=sqrt(b2); vec3 col=vec3(0.); float T=1.;   // T: quanto do fundo passa
   float px=max(abs(tc),.02)*foot0, cover=tc>0.||D<1.?1.-smoothstep(1.-px*.6,1.+px*.6,b):0., th=tc-sqrt(max(0.,1.-min(b2,.99999)));
-  if(uGone>.5) cover=0.;   // a malha do chão está no lugar da esfera, e sobram os anéis
+  if(uGone>.5) cover=0.;   // a malha do chão e o céu dela estão no lugar da esfera e do ar, e sobram os anéis
   // Anel no caminho do raio
   vec4 ring=vec4(0.); float tr=-1.; if(uRingR.y>0.&&abs(d.z)>1e-6){ tr=-o.z/d.z; if(tr>0.){ vec3 P=o+d*tr; float r=length(P.xy), f=tr*foot0/max(.08,abs(d.z)); ring=ringAt(r,f);
       if(ring.a>0.){ bool same=(o.z>0.)==(S.z>0.); float sh=1., a=dot(P,S); if(a<0.) sh=smoothstep(.985,1.015,length(P-S*a)); float face=.5+.5*smoothstep(0.,.35,abs(S.z)); float fw=pow(max(0.,dot(d,S)),6.);
@@ -177,8 +169,7 @@ void main(){
       N=normalize(Ng-(E*s.x+U*s.y)); }
     float shade=max(0.,dot(N,S)); lit=shade*smoothstep(-.02,.06,ndl); if(uGas>.5) lit=.86*pow(max(0.,ndl*.94+.06),.9)*(.66+.34*sqrt(mu));
     float ec=eclipse(p); if(uRingR.y>0.&&abs(S.z)>1e-3){ float k=-p.z/S.z; if(k>0.) ec*=1.-.9*ringAt(length((p+S*k).xy),foot*2.).a; }
-    vec3 sunT=vec3(1.); if(uH>0.) sunT=exp(-(uRay+uMie*.6)*min(chap(1./uH,max(ndl,0.)),40.)*.75);
-    vec3 light=uSunCol*ec*sunT, sky=uSunCol*ec*(uRay*1.6+uMie*uHaze*.6)*smoothstep(-.15,.4,ndl)*.2; if(uGas>.5||uH<=0.) sky=vec3(0.);
+    vec3 light=uSunCol*ec*sunTint(ndl), sky=uGas>.5?vec3(0.):uSunCol*ec*skyGlow(ndl);
     vec3 r=c*(lit*light+sky+uAmb);
     if(uSpec>0.||m.z>0.){ vec3 H=normalize(V+S); float nh=max(0.,dot(m.z>.5?Ng:N,H)), fr=.02+.98*pow(1.-max(0.,dot(V,H)),5.); r+=light*m.z*(pow(nh,520.)*fr*26.+pow(nh,60.)*.04)*smoothstep(0.,.1,ndl); r+=light*uSpec*pow(nh,18.)*.25*shade*(1.-m.z); }
     if(uGlow>0.){ float g=m.w, dark=mix(1.,smoothstep(.12,-.1,ndl),uNight), hot=mix(1.,.25+1.4*smoothstep(-.35,1.,ndl),uDay); r+=uGlowCol*uGlow*g*g*dark*hot; }
@@ -187,10 +178,10 @@ void main(){
       if(det>0.&&k>.02&&k<.98) k=clamp(k+(fbm(q*exp2(floor(log2(.12/max(foot,1e-7)))),3)-.5)*.35*det,0.,1.);
       if(uCloudFull>.5){ vec3 cc=mix(uCloudDark,uCloudCol,smoothstep(.5,1.,k)); r=mix(r,cc*(pow(max(0.,ndl*.92+.08),.9)*light+sky*.7),min(1.,k*3.)); }
       else { r*=1.-.55*k1*smoothstep(0.,.2,ndl); float cs=clamp(1.+(k-k1)*1.4,.55,1.35), al=k*mix(1.,.9,mu); r=mix(r,uCloudCol*(max(0.,ndl)*light*1.05*cs+sky*1.2+uAmb),al); } }
-    vec3 At=vec3(1.),As=vec3(0.); if(uH>0.){ float R2=1.+uTop, q0=R2*R2-b2, t0=max(0.,tc-sqrt(max(0.,q0))); As=air(o,d,t0,th,At); }
+    vec3 At=vec3(1.),As=vec3(0.); if(uH>0.){ float R2=1.+uTop, q0=R2*R2-b2, t0=max(0.,tc-sqrt(max(0.,q0))); As=air(o,d,t0,th,12,At); }
     col+=T*cover*(r*At+As);
   }
-  if(cover<1.&&uH>0.){ float R2=1.+uTop, q0=R2*R2-b2; if(q0>0.&&(tc>0.||D<R2)){ float s=sqrt(q0), t0=max(0.,tc-s), t1=tc+s; vec3 At, As=air(o,d,t0,t1,At); float k=T*(1.-cover); if(!front&&ring.a>0.){ col+=k*(As+At*ring.rgb*ring.a); T*=mix(1.,(1.-ring.a)*dot(At,vec3(.333)),1.-cover); ring.a=0.; } else { col+=k*As; T*=mix(1.,dot(At,vec3(.333)),1.-cover); } } }
+  if(cover<1.&&uH>0.&&uGone<.5){ float R2=1.+uTop, q0=R2*R2-b2; if(q0>0.&&(tc>0.||D<R2)){ float s=sqrt(q0), t0=max(0.,tc-s), t1=tc+s; vec3 At, As=air(o,d,t0,t1,12,At); float k=T*(1.-cover); if(!front&&ring.a>0.){ col+=k*(As+At*ring.rgb*ring.a); T*=mix(1.,(1.-ring.a)*dot(At,vec3(.333)),1.-cover); ring.a=0.; } else { col+=k*As; T*=mix(1.,dot(At,vec3(.333)),1.-cover); } } }
   if(!front&&ring.a>0.){ col+=T*(1.-cover)*ring.rgb*ring.a; T*=mix(1.,1.-ring.a,1.-cover); }
   T*=1.-cover; gl_FragColor=safe(vec4(col,1.-T)*uFade);
 }`;

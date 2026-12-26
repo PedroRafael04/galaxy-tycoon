@@ -43,7 +43,7 @@ void main(){ vD=uCamRot*vec3(position.xy*uTan,-1.); gl_Position=vec4(position.xy
 /** Tudo em raios da estrela, com o eixo de rotação em z. */
 export const bodyFrag = /* glsl */`
 varying vec3 vD;${SAFE}
-uniform vec3 uCam,uCol,uCool; uniform float uPx,uFade,uTime,uSeed,uKind,uGran,uContrast,uSpots,uLimb,uLight,uCorona,uProm,uSoft,uWind,uOblate,uSpin,uBeam,uField,uSpotSize;
+uniform vec3 uCam,uCol,uCool,uAir; uniform float uPx,uFade,uTime,uSeed,uKind,uGran,uContrast,uSpots,uLimb,uLight,uCorona,uProm,uSoft,uWind,uOblate,uSpin,uBeam,uField,uSpotSize;
 vec3 h33(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }
 float h31(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
 float n3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
@@ -111,5 +111,5 @@ void main(){
     if(t>0.&&!(b<1.&&t>tc)){ float ah=abs(h),w=.16+.13*ah+px, dist2=length(o+d*t-ax*h);
       col+=mix(uCol,vec3(.75,.85,1.),.5)*exp(-dist2*dist2/(w*w))*uBeam*smoothstep(.7,1.5,ah)*(.12+1./(1.+ah*.35))*(.55+.45*n3(vec3(ah*2.-uTime*6.,sign(h)*4.,uSeed)))*exp(-ah*.03); }
   }
-  gl_FragColor=safe(vec4(col*uFade,cover*uFade));
+  gl_FragColor=safe(vec4(col*uAir*uFade,cover*uFade));
 }`;

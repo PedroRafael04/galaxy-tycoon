@@ -6,7 +6,6 @@ import { describeStar } from '../stellar/star.js';
 import { describeNebula } from '../nebula/describe.js';
 import { describeBody } from '../planet/describe.js';
 import { RSUN_LY } from '../render/glsl-stars.js';
-import { landable } from '../planet/ground.js';
 import { EARTH, relative, len } from '../universe/position.js';
 import { SpeedBar } from './speed-bar.js';
 import { EYE } from '../flight/throttle.js';
@@ -42,7 +41,7 @@ export class Hud {
   }
 
   /** Explica por que não dá para pousar aqui. */
-  tell(b) { this.note = !b ? 'Não há nenhum mundo por perto para pousar' : b.gas ? `${b.name} não tem chão: é feito de gás` : !landable(b) ? `Ainda não dá para pousar em mundos com ar, como ${b.name}` : `Aproxime-se de ${b.name} para pousar`; this.until = performance.now() + 3500; }
+  tell(b) { this.note = !b ? 'Não há nenhum mundo por perto para pousar' : b.gas ? `${b.name} não tem chão: é feito de gás` : `Aproxime-se de ${b.name} para pousar`; this.until = performance.now() + 3500; }
 
   mark(g, cls, ship, cam, w, h, seen) {
     const rel = ship.vectorTo(g), d = len(rel), v = this.v.set(rel[0] / d, rel[1] / d, rel[2] / d).applyQuaternion(cam.quaternion.clone().invert());
