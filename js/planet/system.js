@@ -180,6 +180,23 @@ function random(sys) {
   for (const h of sys.hosts) grow(sys, h);
   const outs = sys.hosts.map((h) => h.out ?? 0); sys.span = Math.max(...outs);
   sys.radius = Math.max(sys.span * 3.6, ...sys.belts.map((b) => b.out * 1.1)) * AU_LY;
+  for (const h of sys.hosts) if (h.out) comets(sys, h);
+}
+/**
+ * Cometas: sobras geladas do disco, em órbitas muito esticadas. Vieram depois (0.28.0), por isso têm sorteio próprio e entram no fim da lista:
+ * nenhum outro corpo muda de lugar, nome ou identificador. Os de período curto ficam entre os planetas; os outros vêm de muito além do último.
+ */
+function comets(sys, h) {
+  const { star, used } = sys, { L, R } = h.s, rng = makeRng(hash(star.seed, 0xc03e7, ...(h.key ? [text(h.key)] : []))), snow = Math.sqrt(L / Math.max(0.01, 0.33 - h.extra)); // além de `snow` o gelo resiste
+  if (h.extra > 0.3 || rng() < 0.12) return;
+  for (let i = 0, n = rng.int(1, h.rich ? 8 : 5); i < n; i++) {
+    const code = minor(rng, used), seed = hash(star.seed, text(code), 0xc0), r = makeRng(seed), near = r() < 0.6, e = near ? r.range(0.35, 0.8) : r.range(0.75, 0.92), inc = near ? r.gauss() * 12 : r.range(4, 176);
+    let a = Math.max(snow * r.range(1.02, 1.6), h.out * (near ? r.range(0.4, 1.5) : 10 ** r.range(0.35, 1.2))); a = Math.min(a, 6000, h.hi * 0.95 / (1 + e)); if (a < snow) continue;
+    a = Math.max(a, Math.max(R * RSUN_AU * 5, h.lo) / (1 - e)); if (a * (1 + e) > h.hi) continue; // nem rente à estrela, nem onde a outra o arrancaria
+    const km = 10 ** r.range(-0.35, 1.35), light = L / a ** 2 + h.extra, T = equilibrium(light, 1, 0.04);
+    const b = { h, key: code.toLowerCase(), kind: 'comet', name: `C/${code}`, seed, look: 'comet', M: 4.19 * km ** 3 * 1e9 * r.range(350, 750) / EARTH_KG, R0: km, bulk: 'ice', cls: 'captured', group: 'Cometas', age: star.age - h.wait - delay({ kind: 'comet' }, r), Teq0: T, light, A: 0.04, P: 0, water: 0, T, round: false, axes: [r.range(1.05, 2.1), 1, r.range(0.6, 0.98)], shape: { bilobe: r() < 0.4 ? r.range(0.4, 1.05) : 0 }, orbit: orbit(r, a, e, inc) };
+    if (b.age <= 0) continue; b.core = interior(b, r); finish(b, sys);
+  }
 }
 function grow(sys, h) {
   const { star, pair } = sys, { kind, m, L, R } = h.s, rng = makeRng(hash(star.seed, 0x5157e4, ...(h.key ? [text(h.key)] : []))), hole = kind === 'bh', dead = kind === 'wd' || kind === 'ns' || hole;

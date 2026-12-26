@@ -15,6 +15,7 @@ Não há etapa de build: são módulos ES e Three.js 0.170 via CDN.
 | `js/stellar/` | Censo das estrelas, densidade, evolução estelar, estrelas reais, ficha |
 | `js/planet/` | Sistemas estelares: gerador, física, aparência, ficha, banco de mundos reais, relevo e rotação |
 | `js/nebula/` | Catálogo de nebulosas de cada galáxia, aparência e ficha |
+| `js/compass/` | Busca da Bússola Cósmica: tipos, filtros, varredura e processo paralelo |
 | `js/render/` | Campo de pontos, galáxias volumétricas, céu interno, estrelas de perto, buraco negro, shaders |
 | `js/flight/` | Nave, assistência, viagem automática, entrada, passeio a pé e no veículo |
 | `js/game/` | Saldo, propriedades, salvamento, configurações |
@@ -22,7 +23,7 @@ Não há etapa de build: são módulos ES e Three.js 0.170 via CDN.
 | `assets/maps/` | Mapas reais da Terra, da Lua, de Marte, de Júpiter e de três luas de Júpiter |
 | `tools/` | Geradores do banco do Grupo Local, do catálogo de estrelas, das formas das nebulosas, dos exoplanetas e das luas |
 
-`universe`, `stellar` e `game` não dependem de Three.js nem do DOM. Novas regras de economia entram em `js/game/`; preços por kg, em `js/universe/resources.js`.
+`universe`, `stellar`, `compass` e `game` não dependem de Three.js nem do DOM. Novas regras de economia entram em `js/game/`; preços por kg, em `js/universe/resources.js`.
 
 ## Decisões de arquitetura
 
@@ -141,7 +142,15 @@ Massa e idade seguem a função de massa de Kroupa. `evolution.js` transforma as
 
 ## Bússola Cósmica
 
-É a única busca do jogo. Na aba Galáxias, os filtros "Perto" mostram as até 700 galáxias em volta da nave (`act.around`) e se refazem quando ela muda de vizinhança, exceto com o cursor sobre a lista. A busca por nome vale para as reais e para essas vizinhas.
+É a única busca do jogo. Junta o banco de objetos reais, de qualquer lugar, e o que é gerado em volta da nave.
+
+- **Tipos e filtros** (`js/compass/kinds.js`): `KINDS` descreve cada tipo com filtros, ordens, nomes e cartão. Para criar um filtro, basta acrescentá-lo ali: o painel se monta sozinho. `pure` marca o teste que só olha o estado da estrela (`s.s`) e serve à poda; `deep`, o que precisa montar o sistema, a parte cara (cerca de 0,3 ms).
+- **Varredura** (`js/compass/scan.js`): `nearby` percorre o censo com uma fila de prioridade, da caixa mais próxima à mais distante. Por isso tudo até `until` já foi visto, e a linha de estado pode dizer até onde a busca está completa. `Search.advance(ms)` trabalha em fatias e para em `page` (200 achados), `time` (8 s) ou `done`.
+- **Poda** (`bound`): para filtros `pure`, calcula a partir de qual posição na população nenhuma estrela serve, e descarta caixas inteiras. Os testes comparam o resultado com a varredura sem poda.
+- **Raio** (`RADII`): em anos-luz, até 1.000; em milhões de anos-luz para galáxias e supermassivos (`scaleOf`). Nebulosas são procuradas na galáxia inteira. O buraco negro central fora do raio vem à parte, em `core`.
+- **Processo paralelo** (`js/compass/worker.js`): a página envia `{ turn, q }` e recebe relatórios só com texto e números. Cada consulta tem um número, e resposta de consulta velha é ignorada. Se o navegador recusar o processo, `Seeker` (`js/ui/compass.js`) roda a mesma busca em fatias de 5 ms por quadro. O processo tem o próprio censo, e não disputa com o do desenho.
+- **Movimento:** `act.moving()` diz se há viagem automática ou velocidade. O painel fica `inert` e a busca é cancelada; 300 ms depois de parar, ela se refaz. A pé, a nave conta como parada. Orbitar com o mouse muda a nave de lugar sem velocidade: o deslocamento é conferido a cada 0,5 s.
+- **Lista:** os cartões são reaproveitados pelo id, para as fotos não piscarem enquanto os resultados chegam. `js/ui/album.js` pinta as miniaturas e serve também às Propriedades.
 
 ## Estrelas duplas e buracos negros estelares
 
@@ -193,6 +202,7 @@ Pulsares e magnetares acrescentados depois levam `late: true` e ocupam os últim
 - **Exoplanetas** (`js/data/exoplanets.js`): 948 planetas de 407 sistemas, gerados por `tools/build_exoplanets.py` a partir do [Open Exoplanet Catalogue](https://github.com/OpenExoplanetCatalogue/open_exoplanet_catalogue) (MIT). `planet-notes.js` traz a curadoria dos célebres. Órbita, massa e raio são medidos quando a ficha não diz "estimado"; aparência, atmosfera e clima são hipóteses do modelo.
 - **Estrela real sem planeta conhecido** não ganha planetas inventados.
 - **Sorteados** (`js/planet/system.js`): cerca de 90% das estrelas têm sistema. Entre as que mais se veem no céu, gigantes e massivas, são de 70% a 85%, por licença poética (`CHANCE`): é a chance delas que o jogador percebe ao voar, e `npm test` a confere. Tipo e metalicidade da estrela, linha do gelo, luz recebida e gravidade decidem o que se forma, quem segura atmosfera e que classe resulta (`physics.js`). O sorteio usa a semente da estrela e não toca no RNG do censo.
+- **Cometas** (`comets`): de um a cinco por anfitrião com órbitas externas, com sorteio próprio, feito depois de todos os outros. Nenhum corpo anterior à 0.28 mudou: `tests/compass.test.js` guarda a impressão digital de 59.250 deles.
 - **Sistemas enormes** (`scale`): cerca de um em cada quatro, com 9 a 20 planetas pedidos, luas em maior número e até cinco cinturões. O sorteio é à parte. O passo entre as órbitas respeita o raio de Hill mútuo, e os vãos extras recebem os cinturões. O desenho aceita até 400 corpos (`DOTS`, em `js/render/planets.js`).
 - **Coesão** (`weather` em `physics.js`): estrela → idade do corpo → luz → ar → mar → pressão → temperatura → classe → vida, sempre nessa ordem. `AGES` guarda as idades mínimas (crosta 0,004 na zona amena, oceano de magma perto da estrela 0,1, ar 0,6, mar 1, micróbios 1,5 e florestas 3,8 bilhões de anos), `delay` diz quanto tempo depois da estrela cada tipo de corpo nasce, e `habitable` calcula a zona habitável de Kopparapu et al. (2014). Na zona, a pressão de gás carbônico é calculada para chegar à temperatura, como faz o ciclo do carbono. `tests/coherence.js` lista as contradições proibidas; ao criar uma classe, acrescente ali as regras dela.
 - **Órbitas** (`nearestStable`): um planeta nasce a pelo menos 4 raios de Hill mútuos do vizinho de dentro e fora do limite de Roche da estrela; se o sorteio o põe mais perto, a órbita é empurrada para fora antes de o clima ser calculado. Luas ficam entre o limite de Roche e o de fuga (Domingos et al., 2006), e nenhum gigante passa de 2% da massa da estrela.

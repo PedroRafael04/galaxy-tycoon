@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Versão 0.27.0" src="https://img.shields.io/badge/vers%C3%A3o-0.27.0-a9e5c0?labelColor=0a1a14">
+  <img alt="Versão 0.28.0" src="https://img.shields.io/badge/vers%C3%A3o-0.28.0-a9e5c0?labelColor=0a1a14">
   <img alt="Three.js 0.170" src="https://img.shields.io/badge/three.js-0.170-a9e5c0?labelColor=0a1a14">
   <img alt="WebGL 2" src="https://img.shields.io/badge/WebGL-2-a9e5c0?labelColor=0a1a14">
   <img alt="Sem etapa de build" src="https://img.shields.io/badge/build-nenhum-a9e5c0?labelColor=0a1a14">
@@ -43,6 +43,7 @@ A volta também vale. Esta é uma descida só, no mesmo mundo e no mesmo lugar, 
 
 | Versão | O que chegou |
 |:-:|---|
+| **0.28** | [Bússola Cósmica](#bússola-cósmica) refeita: procura sete tipos de objeto, com filtros próprios, em volta da nave e no banco real, em qualquer galáxia. Os sistemas gerados ganharam cometas |
 | **0.27** | [Notebooks](#como-rodar): o jogo não trava mais ao abrir a Bússola e os sistemas, e se recupera sozinho quando a placa de vídeo reinicia |
 | **0.26** | [Vida](#vida) mais abundante, com plantas em todo mundo de ar respirável, e [nuvens em três camadas](#céu-e-nuvens), distribuídas por igual |
 | **0.25** | [Exploração a pé e com veículo](#a-pé-e-de-veículo), com pedras e grama |
@@ -260,7 +261,7 @@ Quando têm uma estrela por perto, podem roubar gás dela e ganhar um disco bril
 
 ![Gigante de gelo em volta de um buraco negro, iluminado só pela claridade da galáxia](docs/img/mundo-buraco-negro.jpg)
 
-A Bússola Cósmica lista os mais próximos no filtro "Perto: buracos negros".
+A [Bússola Cósmica](#bússola-cósmica) lista os mais próximos: escolha "Buraco negro".
 
 ## Estrelas
 
@@ -306,9 +307,27 @@ Dentro da Roseta:
 
 ![O interior da Nebulosa da Roseta](docs/img/dentro-da-roseta.jpg)
 
+## Bússola Cósmica
+
+A tecla `C` abre a busca. Escolha o que procurar, e aparecem os filtros daquele tipo:
+
+| Tipo | Filtros |
+|---|---|
+| Galáxia | tipo, tamanho, quantidade de estrelas, núcleo, estrelas nascendo, compra |
+| Estrela | tipo, tamanho, planetas, luas, cometas, dupla ou solitária, idade |
+| Planeta e lua | tipo, tamanho, atmosfera, vida e o tipo dela, temperatura, entre outros |
+| Cometa | cometa ou asteroide, tamanho, tempo da volta, órbita, formato |
+| Buraco negro | estelar ou supermassivo, massa, rotação, disco, companheira |
+| Nebulosa | tipo, tamanho, idade |
+
+- **Perto de você:** a busca olha os objetos gerados em volta da nave, em qualquer galáxia do universo. O raio vai de 10 a 1.000 anos-luz. Galáxias e buracos negros supermassivos ficam mais longe uns dos outros, e por isso usam milhões de anos-luz.
+- **Banco real:** Saturno, Betelgeuse ou Andrômeda aparecem pelo nome mesmo a dezenas de bilhões de anos-luz da Terra. `Enter` abre a ficha do melhor resultado.
+- **Em movimento:** o painel congela. Quando a nave para, a busca se refaz sozinha no lugar novo.
+- **Muitos resultados:** a busca para em 200, dos mais próximos aos mais distantes, e continua se você pedir.
+
 ## O jogo de magnata
 
-1. **Explore.** Voe livremente ou use a Bússola Cósmica, que leva a qualquer objeto real e lista as galáxias em volta da nave, com filtros por tipo e preço.
+1. **Explore.** Voe livremente ou use a Bússola Cósmica.
 2. **Avalie.** O preço de uma galáxia é o valor dos elementos químicos que ela contém, de hidrogênio a ouro, por cotações de referência.
 3. **Compre.** O contrato traz as cláusulas da galáxia escolhida. Assine, pague e receba o selo de quitado.
 4. **Administre.** As propriedades ficam no catálogo, com viagem rápida.

@@ -93,7 +93,7 @@
 <link rel="modulepreload" href="js/ui/arrival.js">
 <link rel="modulepreload" href="js/ui/contract.js">
 <link rel="modulepreload" href="js/ui/dossier.js">
-<link rel="modulepreload" href="js/ui/drawer.js">
+<link rel="modulepreload" href="js/ui/drawer.js"><link rel="modulepreload" href="js/ui/album.js"><link rel="modulepreload" href="js/ui/compass.js"><link rel="modulepreload" href="js/compass/kinds.js"><link rel="modulepreload" href="js/compass/scan.js"><link rel="modulepreload" href="js/compass/worker.js">
 <link rel="modulepreload" href="js/ui/guilloche.js">
 <link rel="modulepreload" href="js/ui/hud.js">
 <link rel="modulepreload" href="js/ui/loader.js">
@@ -147,13 +147,29 @@
 
 <aside id="drawer" hidden aria-labelledby="w-title">
   <header><h2 id="w-title">Bússola Cósmica</h2><button id="w-close" class="x" type="button" aria-label="Fechar">×</button></header>
-  <p id="w-sum"></p>
-  <div class="swap" id="w-swap" role="group" aria-label="O que procurar"><button data-set="compass" type="button">Galáxias</button><button data-set="stars" type="button">Estrelas</button><button data-set="planets" type="button">Planetas</button><button data-set="nebulae" type="button">Nebulosas</button></div>
-  <div class="tools">
-    <input id="w-search" type="search" placeholder="Nome ou classe" aria-label="Buscar por nome ou classe">
-    <select id="w-filter" aria-label="Filtrar"></select><select id="w-sort" aria-label="Ordenar"></select>
+  <div id="k" class="leaf" hidden>
+    <p id="k-stop" role="status">Nave em movimento. A Bússola volta quando você parar (barra de espaço).</p>
+    <div id="k-body" class="leaf">
+      <div id="k-types" role="group" aria-label="O que procurar"></div>
+      <form id="k-form" role="search"><input id="k-search" type="search" autocomplete="off" aria-label="Nome, código ou número"><button type="submit">Buscar</button></form>
+      <div id="k-scroll">
+        <div id="k-filters"></div>
+        <div id="k-reach"><p id="k-reach-label"></p><div id="k-radius" class="swap" role="group" aria-labelledby="k-reach-label"></div></div>
+        <div id="k-origin" class="swap" role="group" aria-label="Onde procurar"><button type="button" data-from="all">Tudo</button><button type="button" data-from="near">Perto de você</button><button type="button" data-from="real">Banco real</button></div>
+        <button id="k-clear" type="button" hidden>Limpar filtros</button>
+        <button id="k-status" type="button" aria-live="polite" title="Ir para os resultados"></button>
+        <ul id="k-list" class="found"></ul>
+      </div>
+    </div>
   </div>
-  <ul id="w-list"></ul>
+  <div id="w" class="leaf" hidden>
+    <p id="w-sum"></p>
+    <div class="tools">
+      <input id="w-search" type="search" placeholder="Nome ou classe" aria-label="Buscar por nome ou classe">
+      <select id="w-filter" aria-label="Filtrar"></select><select id="w-sort" aria-label="Ordenar"></select>
+    </div>
+    <ul id="w-list" class="found"></ul>
+  </div>
 </aside>
 
 <aside id="dossier" hidden aria-labelledby="d-name">
@@ -225,7 +241,7 @@
     <div><dt>Roda do mouse</dt><dd>acelerador: dez cliques deixam a nave dez vezes mais rápida</dd></div><div><dt>+ −</dt><dd>acelerador, enquanto a tecla estiver pressionada</dd></div><div><dt>Shift</dt><dd>dez vezes mais rápido</dd></div>
     <div><dt>Botão direito</dt><dd>orbitar o planeta, a estrela, a nebulosa, a galáxia ou o buraco negro</dd></div><div><dt>Clique</dt><dd>selecionar uma galáxia ou, dentro dela, o buraco negro central, uma estrela, nebulosa, planeta, lua ou asteroide</dd></div>
     <div><dt>G</dt><dd>viajar até a selecionada</dd></div><div><dt>I, B</dt><dd>entrar na galáxia, mergulhar no buraco negro</dd></div><div><dt>N, L</dt><dd>entrar no sistema da estrela, mostrar ou esconder as órbitas</dd></div>
-    <div><dt>C</dt><dd>Bússola Cósmica: objetos reais e tudo o que está perto de você</dd></div><div><dt>P</dt><dd>propriedades</dd></div><div><dt>Espaço</dt><dd>parar</dd></div><div><dt>Esc</dt><dd>fechar o que estiver aberto e, depois, pausar</dd></div>
+    <div><dt>C</dt><dd>Bússola Cósmica: procura galáxias, estrelas, planetas, luas, cometas, buracos negros e nebulosas, reais ou gerados perto de você. Enter abre a ficha do que você digitou</dd></div><div><dt>P</dt><dd>propriedades</dd></div><div><dt>Espaço</dt><dd>parar</dd></div><div><dt>Esc</dt><dd>fechar o que estiver aberto e, depois, pausar</dd></div>
     <div><dt>T</dt><dd>pousar ou decolar, perto de um mundo com chão</dd></div><div><dt>X</dt><dd>com a nave pousada: sair, entrar no veículo ou voltar à nave</dd></div><div><dt>Fora da nave</dt><dd>W A S D para andar ou dirigir, Shift para correr, espaço para pular ou frear, arrastar para olhar, roda do mouse para afastar a câmera do veículo</dd></div><div><dt>O, V</dt><dd>modo órbita, assistência de aproximação</dd></div><div><dt>H, M</dt><dd>esconder a interface, medidor de desempenho</dd></div>
   </dl>
   <p>No celular: arraste para girar, segure Avançar para voar e use dois dedos ou a barra para acelerar.</p>

@@ -8,13 +8,13 @@ import { PRESETS, Settings, lighter } from './game/settings.js';
 import { galaxyById } from './universe/cells.js';
 import { describe } from './universe/galaxy.js';
 import { coreById, coreOf, isCore } from './universe/core.js';
-import { censusOf, starById } from './stellar/census.js';
+import { reachOf, starById } from './stellar/census.js';
 import { describeStar } from './stellar/star.js';
 import { len } from './universe/position.js';
-import { pairOf } from './stellar/binary.js';
+
 import { bodyById, nameWith, systemOf } from './planet/system.js';
 import { systemCount } from './ui/planet-sheet.js';
-import { catalogOf, nebulaById } from './nebula/catalog.js';
+import { nebulaById } from './nebula/catalog.js';
 import { Dossier } from './ui/dossier.js';
 import { Contract } from './ui/contract.js';
 import { Drawer } from './ui/drawer.js';
@@ -53,12 +53,10 @@ function start() {
     system(s) { if (outside()) return; const star = s.star === true ? s : s.star, sys = star && systemOf(star); if (!sys?.alive) return; dossier.starTab = 'system'; act.select(star); ship.travelSystem(sys); closeSmall(); },
     byId, systemHere: () => engine.planets.system,
     current: () => inside,
-    byNumber: (g, n) => censusOf(g).byNumber(n),
-    byCode: (g, code) => censusOf(g).byCode(code),
-    nebulae: (g, ok) => { const c = catalogOf(g); if (!c.prepare(40)) return null; const eye = g === inside ? ship.vectorTo(g).map((x) => -x) : [0, 0, 0]; return { counts: c.counts.seen, list: c.nearest(eye, 80, ok).map(([j]) => c.at(j)) }; },
-    /** Vizinhança da nave nesta galáxia. kind: 'hole' buracos negros, 'pair' estrelas duplas, 'duo' planetas de duas estrelas. */
-    nearStars(g, kind) { const c = censusOf(g), eye = g === inside ? ship.vectorTo(g).map((x) => -x) : c.home ?? [g.R * 0.4, 0, 0]; if (kind === 'hole') return c.nearest(eye, 80, true); const all = c.nearest(eye, 700).filter((s) => pairOf(s)); return (kind === 'duo' ? all.filter((s) => systemOf(s).bodies.some((b) => b.h?.key === 'AB')) : all).slice(0, 80); },
-    nebulaByCode: (g, code) => catalogOf(g).search(code),
+    /** Onde a nave está, a galáxia em volta dela (ou a mais próxima) e se ela está em movimento. A pé, a nave está parada. */
+    here: () => ship.position(), around: () => inside ?? near?.g ?? null, moving: () => !ship.out && (!!ship.trip || ship.realSpeed > 0),
+    /** Pode haver estrelas da galáxia mais próxima a `r` anos-luz da nave? */
+    near: (r) => { const g = inside ?? near?.g; return !!g && len(ship.vectorTo(g)) - r < g.R * reachOf(g); },
     dive(g) { if (outside()) return; act.select(coreOf(g) ?? g); if (describe(g).bh.none) return; ship.travel(g, 'hole'); closeSmall(); },
     close() { act.select(null); },
     contract(g) { contract.open(g); },
@@ -69,12 +67,7 @@ function start() {
     distance: (g) => len(ship.vectorTo(g)),
     throttle: (x) => ship.setThrottle(x),
     opened() { if (tight()) act.select(null); },
-    /** Galáxias em volta da nave, da mais próxima à mais distante. */
-    around() {
-      const seen = new Map();
-      for (const l of engine.field.levels) if (l.center) for (const g of l.items) { const ly = act.distance(g); if (ly < l.size * 4.5) seen.set(g, ly); }
-      return [...seen].map(([g, ly]) => ({ g, ly })).sort((a, b) => a.ly - b.ly).slice(0, 700);
-    },
+
   };
   const outside = () => { if (ship.out) hud.say('Volte à nave antes de viajar'); return !!ship.out; };
   const closeSmall = () => { if (narrow()) { if (drawer.mode) drawer.open(drawer.mode); $('#dossier').hidden = true; } };
